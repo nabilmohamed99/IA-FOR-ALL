@@ -1,0 +1,7 @@
+.private
+.next-private
+playwright-report
+test-results
+*.mhtml
+*_complete_files
+.env*
