@@ -1,0 +1,1592 @@
+{
+  "id": "llm-fundamentals/post-training/overview",
+  "title": "Overview",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We ended pretraining with a "
+        },
+        {
+          "text": "base model",
+          "kind": "strong"
+        },
+        {
+          "text": ". It can use patterns learned from text to perform tasks, sometimes from just a few examples in the prompt. But producing a plausible continuation is not the same as reliably answering a user's request. We saw both the possibilities and the limitations of prompting in "
+        },
+        {
+          "text": "the pretraining overview",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/overview#what-prompting-changed",
+          "lessonId": "llm-fundamentals/pre-training/overview"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Brown et al., 2020, Sections 2 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what changes when we turn that model into an assistant?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Post-training",
+          "kind": "strong"
+        },
+        {
+          "text": " adapts the pretrained model using additional data and training objectives. For example, InstructGPT learned from demonstrations of desired responses and then from comparisons between responses. The aim was to make its answers more useful to the people evaluating them. It still made mistakes. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Sections 3 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand that change, we will start with the behavior we want from the model. Then we can ask how to represent a conversation, what training should teach, and which parameters need to change."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-completion-trap",
+      "level": 1,
+      "title": "The Completion Trap"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider the prompt \"What is the capital of France?\" An assistant should answer the question. But a document containing that line could also be a geography quiz, followed by another question. Both are possible continuations of text. A base model can answer questions, but its training objective alone does not specify an assistant's role. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can use that same question to compare the pretrained and instruction-tuned versions of "
+        },
+        {
+          "text": "Gemma 3 1B",
+          "kind": "strong"
+        },
+        {
+          "text": ". Google's checkpoints use "
+        },
+        {
+          "text": "pt",
+          "kind": "code"
+        },
+        {
+          "text": " for pretrained and "
+        },
+        {
+          "text": "it",
+          "kind": "code"
+        },
+        {
+          "text": " for instruction-tuned. Accessing the model files on Hugging Face requires accepting Google's terms and signing in with an account that has access. "
+        },
+        {
+          "text": "Google, Gemma 3 model card",
+          "kind": "link",
+          "href": "https://huggingface.co/google/gemma-3-1b-it"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before we compare the models, we need an environment that can run the examples. The code below targets Python 3.10 or later with a CUDA-enabled PyTorch installation and an NVIDIA GPU that supports BF16. The library interfaces are those in Transformers 5.18.0, TRL 1.14.1, PEFT 0.21.2, and bitsandbytes 0.50.2. Use a separate environment for these versions, and run each model-loading example in a fresh process or notebook runtime so earlier models do not occupy GPU memory. "
+        },
+        {
+          "text": "Transformers release",
+          "kind": "link",
+          "href": "https://pypi.org/project/transformers/5.18.0/"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "TRL release",
+          "kind": "link",
+          "href": "https://pypi.org/project/trl/1.14.1/"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "PEFT release",
+          "kind": "link",
+          "href": "https://pypi.org/project/peft/0.21.2/"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "bitsandbytes release",
+          "kind": "link",
+          "href": "https://pypi.org/project/bitsandbytes/0.50.2/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To set up that environment, install a CUDA build of PyTorch 2.5 or later first. Then install the libraries below and authenticate the runtime with a Hugging Face token for the account that accepted the model terms. This last step connects the code environment to your account, since signing in to the website alone does not authenticate the runtime. "
+        },
+        {
+          "text": "Transformers package requirements",
+          "kind": "link",
+          "href": "https://github.com/huggingface/transformers/blob/v5.18.0/setup.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hugging Face, Authentication",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/huggingface_hub/quick-start#authentication"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "python -m pip install \"transformers==5.18.0\" \"trl==1.14.1\" \"peft==0.21.2\" \"bitsandbytes==0.50.2\"\nhf auth login",
+      "language": "bash"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the environment ready, we can return to the geography question. First, give the base model a plain text prompt."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom transformers import pipeline\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):\n    raise RuntimeError(\"This example requires a BF16-capable CUDA GPU.\")\n\npipe = pipeline(\n    \"text-generation\",\n    model=\"google/gemma-3-1b-pt\",\n    device=0,\n    dtype=torch.bfloat16,\n)\noutput = pipe(\n    \"What is the capital of France?\",\n    max_new_tokens=50,\n    do_sample=False,\n    return_full_text=False,\n)\nprint(output[0][\"generated_text\"])",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now keep the question the same, but pass it to the instruction-tuned model as a user message. Run this second example in a fresh runtime."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom transformers import pipeline\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):\n    raise RuntimeError(\"This example requires a BF16-capable CUDA GPU.\")\n\npipe = pipeline(\n    \"text-generation\",\n    model=\"google/gemma-3-1b-it\",\n    device=0,\n    dtype=torch.bfloat16,\n)\nmessages = [{\"role\": \"user\", \"content\": \"What is the capital of France?\"}]\noutput = pipe(messages, max_new_tokens=50, do_sample=False)\nprint(output[0][\"generated_text\"][-1][\"content\"])",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that the second call passes a message list. This lets the pipeline apply the model's chat template. Both models still generate a continuation, one token at a time, but the instruction-tuned model has also been trained to use a conversation format. "
+        },
+        {
+          "text": "Hugging Face, Chat templates",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/chat_templating"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When you run the examples, compare whether each model answers directly and whether it continues with another speaker's turn. Keep in mind what we changed along the way. Both the checkpoint and the input format are different, so this illustrates their intended use rather than isolating the effect of one training stage. And a single question cannot establish how reliable either model is."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "chat-templates",
+      "level": 1,
+      "title": "Chat Templates"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why does the instruction-tuned example receive a list of messages when the base model receives a string?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The list is a convenient way for us to represent a conversation. Before it reaches the model, a "
+        },
+        {
+          "text": "chat template",
+          "kind": "strong"
+        },
+        {
+          "text": " turns the roles and messages into a sequence of tokens. The model still processes that sequence using the architecture we already studied. "
+        },
+        {
+          "text": "Hugging Face, Chat templates",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/chat_templating"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before looking at Gemma's template, consider a conversation pattern we could write ourselves. We can place that pattern in a base model's prompt, using the in-context learning we covered earlier without changing the weights. The following is an illustrative prompt, not a recorded model output. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Human: Say hello.\nAI: Hello.\nHuman: What is the capital of France?\nAI:",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, the final "
+        },
+        {
+          "text": "AI:",
+          "kind": "code"
+        },
+        {
+          "text": " gives the model a pattern to continue. But it does not impose a rule that only one assistant turn may be generated. So there are two parts to keep track of as we move to a chat template. We need a format for the conversation and a way to decide when generation should stop."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-to-use-chat-templates-in-code",
+      "level": 2,
+      "title": "How To Use Chat Templates In Code"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let’s start with the format. Gemma marks the beginning and end of each turn, and the tokenizer handles these markers for us. Notice how the Python role "
+        },
+        {
+          "text": "assistant",
+          "kind": "code"
+        },
+        {
+          "text": " becomes "
+        },
+        {
+          "text": "model",
+          "kind": "code"
+        },
+        {
+          "text": " in the rendered conversation below. "
+        },
+        {
+          "text": "Google, Gemma prompt formatting",
+          "kind": "link",
+          "href": "https://ai.google.dev/gemma/docs/core/prompt-structure"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from transformers import AutoTokenizer\n\ntokenizer = AutoTokenizer.from_pretrained(\"google/gemma-3-1b-it\")\nchat = [\n    {\"role\": \"user\", \"content\": \"Hello.\"},\n    {\"role\": \"assistant\", \"content\": \"Hello. How can I help?\"},\n    {\"role\": \"user\", \"content\": \"What is 2+2?\"},\n]\nformatted_prompt = tokenizer.apply_chat_template(\n    chat,\n    tokenize=False,\n    add_generation_prompt=True,\n)\nprint(formatted_prompt)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The rendered text shows where each turn begins and ends. It finishes with the beginning of an assistant response, ready for the model to continue."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "<bos><start_of_turn>user\nHello.<end_of_turn>\n<start_of_turn>model\nHello. How can I help?<end_of_turn>\n<start_of_turn>user\nWhat is 2+2?<end_of_turn>\n<start_of_turn>model",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That final line is what "
+        },
+        {
+          "text": "add_generation_prompt=True",
+          "kind": "code"
+        },
+        {
+          "text": " adds. We are asking the model to continue from the start of its reply. When formatting completed conversations for training, though, we use "
+        },
+        {
+          "text": "False",
+          "kind": "code"
+        },
+        {
+          "text": ", because the demonstration already contains the assistant's response. "
+        },
+        {
+          "text": "Hugging Face, Chat templates",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/chat_templating"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But putting those markers in place is only part of the process. Training gives the model examples of how to use them, so the markers alone do not create instruction-following behavior."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And this brings us back to stopping. The model can learn to emit an end-of-turn marker, but the generation code must recognize a stopping token or reach another stopping condition, such as its length limit. "
+        },
+        {
+          "text": "Google, Gemma prompt formatting",
+          "kind": "link",
+          "href": "https://ai.google.dev/gemma/docs/core/prompt-structure"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hugging Face, Generation configuration",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main_classes/text_generation"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we need the format and the learned behavior to agree. When we fine-tune our own model below, we will use the same template when preparing the training conversations and when asking the trained model a question."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-post-training-pipeline",
+      "level": 1,
+      "title": "The Post-Training Pipeline"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a way to represent a conversation, but we still need to teach the model how to respond within it. That brings us to the feedback we use to change its weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One way to provide that feedback is to show the response we want. With "
+        },
+        {
+          "text": "supervised fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": ", we give the model demonstrations of desired responses and train it to predict them."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also compare possible responses and say which we prefer. That is the feedback used in "
+        },
+        {
+          "text": "preference optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ". InstructGPT used demonstrations first, then trained a reward model from comparisons and used that reward model for reinforcement learning. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But those comparisons do not have to pass through a separately trained reward model. "
+        },
+        {
+          "text": "Direct Preference Optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or DPO, trains from preferred and rejected responses without a separate reward-model training stage. We will work through that distinction in "
+        },
+        {
+          "text": "the preference optimization chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Rafailov et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So demonstrations and comparisons provide different forms of feedback. What they teach can still overlap. A demonstration can show a careful explanation or an appropriate refusal. A comparison can favor correctness, clarity, or adherence to an instruction. Neither stage guarantees that every later response will be correct or safe. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Sections 3.4 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the behavior we want can involve more than how an answer is presented. The Llama 3 report describes post-training work on coding, reasoning, and tool use as well as conversation. So quality and coverage both matter when choosing this data, just as they did when we chose pretraining data. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 1 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once we have chosen the feedback, another decision remains. Which parameters should that feedback update? "
+        },
+        {
+          "text": "SFT describes the training signal. Full fine-tuning and LoRA describe which parameters we update.",
+          "kind": "strong"
+        },
+        {
+          "text": " So we can use the same demonstration data with either approach. "
+        },
+        {
+          "text": "Hu et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "full-fine-tuning",
+      "level": 1,
+      "title": "Full Fine-Tuning"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let’s begin by allowing all of the model's parameters to change. This is "
+        },
+        {
+          "text": "full fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": ". For our SFT example, we can reuse the next-token loss and backpropagation from "
+        },
+        {
+          "text": "Training the Stack",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", now applied to conversations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can put that into code with "
+        },
+        {
+          "text": "SFTTrainer",
+          "kind": "code"
+        },
+        {
+          "text": " from Hugging Face's TRL library, which handles the training loop. We load pretrained weights and use the instruction-tuned checkpoint's tokenizer to supply the Gemma conversation template."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the distinction we made earlier between formatting and learned behavior. The template supplies formatting, not the instruction-tuned model's learned weights. "
+        },
+        {
+          "text": "Hugging Face, SFT Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Next we need conversations for the model to learn from. For this small demonstration, we take the first 1,000 conversations from TRL's version of Capybara, which stores a list of messages in each row."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We then keep only conversations whose formatted length fits within 512 tokens, so the retained subset may be smaller than 1,000. This keeps the example short without cutting a response halfway through. The filter checks length, so it does not tell us whether a demonstration is good. "
+        },
+        {
+          "text": "TRL, Capybara dataset",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/trl-lib/Capybara"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom datasets import load_dataset\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nfrom trl import SFTConfig, SFTTrainer\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):\n    raise RuntimeError(\"This example requires a BF16-capable CUDA GPU.\")\n\nmodel_name = \"google/gemma-3-1b-pt\"\ntokenizer = AutoTokenizer.from_pretrained(\"google/gemma-3-1b-it\")\ndataset = load_dataset(\"trl-lib/Capybara\", split=\"train[:1000]\")\ndataset = dataset.filter(\n    lambda row: len(tokenizer.apply_chat_template(\n        row[\"messages\"], tokenize=True, add_generation_prompt=False\n    )) <= 512\n)\nif len(dataset) == 0:\n    raise ValueError(\"No conversations fit the 512-token limit.\")\nprint(f\"Retained conversations: {len(dataset)}\")\nprint(tokenizer.apply_chat_template(\n    dataset[0][\"messages\"], tokenize=False, add_generation_prompt=False\n))\n\nmodel = AutoModelForCausalLM.from_pretrained(\n    model_name,\n    dtype=torch.bfloat16,\n)\nmodel.config.use_cache = False\nargs = SFTConfig(\n    output_dir=\"./gemma-ft\",\n    num_train_epochs=1,\n    per_device_train_batch_size=1,\n    gradient_accumulation_steps=4,\n    learning_rate=2e-5,\n    max_length=512,\n    packing=False,\n    bf16=True,\n    fp16=False,\n    gradient_checkpointing=True,\n    optim=\"adamw_torch\",\n    completion_only_loss=False,\n    assistant_only_loss=False,\n    eos_token=\"<end_of_turn>\",\n    logging_steps=10,\n    save_strategy=\"no\",\n    report_to=\"none\",\n    seed=42,\n)\ntrainer = SFTTrainer(\n    model=model,\n    train_dataset=dataset,\n    processing_class=tokenizer,\n    args=args,\n)\ntrainer.train()\ntrainer.save_model(\"./gemma-ft-saved\")\ntokenizer.save_pretrained(\"./gemma-ft-saved\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that "
+        },
+        {
+          "text": "completion_only_loss",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "assistant_only_loss",
+          "kind": "code"
+        },
+        {
+          "text": " are both set to "
+        },
+        {
+          "text": "False",
+          "kind": "code"
+        },
+        {
+          "text": ". So this example trains on the full conversation, excluding padding. We could also choose to score only assistant responses. We will examine that choice in "
+        },
+        {
+          "text": "Instruction Masking",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#instruction-masking",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Hugging Face, SFT Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That gives us a full fine-tuning setup. But allowing every parameter to change also has a memory cost. Alongside the weights, training needs gradients, optimizer state, and intermediate activations. Their sizes depend on the precision, optimizer, sequence length, and batch size. We covered these components in "
+        },
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Hugging Face, Model memory anatomy",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/model_memory_anatomy"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a model that fits for generation may still be too large to train this way on the same GPU. Can we adapt it while updating fewer parameters?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "parameter-efficient-fine-tuning-peft",
+      "level": 1,
+      "title": "Parameter Efficient Fine-Tuning (PEFT)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is the idea behind "
+        },
+        {
+          "text": "parameter-efficient fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": ", or PEFT. We restrict the parameters that training changes. "
+        },
+        {
+          "text": "LoRA",
+          "kind": "strong"
+        },
+        {
+          "text": " does this by freezing the existing weights and adding smaller trainable matrices. This reduces the number of parameters that need their own gradients and optimizer state. "
+        },
+        {
+          "text": "Hu et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But freezing the model does not remove it from the computation. We still need memory for its weights and activations. So reducing the trainable parameters addresses part of the memory cost, and its percentage reduction is not the percentage reduction in total training memory. "
+        },
+        {
+          "text": "Hu et al., 2021, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lora-low-rank-adaptation",
+      "level": 2,
+      "title": "LoRA (Low-Rank Adaptation)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see how LoRA represents that update with fewer trainable parameters, consider one weight matrix "
+        },
+        {
+          "kind": "math",
+          "text": "W"
+        },
+        {
+          "text": ". We can describe a fine-tuned version as the original matrix plus an update."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_{\\mathrm{new}} = W + \\Delta W"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a "
+        },
+        {
+          "kind": "math",
+          "text": "4096 \\times 4096"
+        },
+        {
+          "text": " matrix, an unrestricted update has 16,777,216 entries. Now suppose we learn the update through two smaller matrices instead. This is the approach LoRA takes. Following the LoRA paper's notation, "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "4096 \\times r"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "r \\times 4096"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Hu et al., 2021, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The two factors work together through their product. With the usual LoRA scaling, we write the update as"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\Delta W = \\frac{\\alpha}{r}BA"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " is the chosen rank limit and "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha/r"
+        },
+        {
+          "text": " scales the update. The product has rank at most "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Hu et al., 2021, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the four steps to follow how the update is represented, then change "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " to compare the factor shapes and trainable parameter counts. This example keeps "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha=32"
+        },
+        {
+          "text": ", so changing "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " also changes the scale "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha/r"
+        },
+        {
+          "text": ". The matrix shapes are schematic."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Four stages show the frozen matrix W, the trainable factors B and A, an update with the same shape as W, and its addition to W. The rank control changes the factor dimensions and trainable parameter counts for one 4,096 by 4,096 matrix.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " has the same shape as "
+        },
+        {
+          "kind": "math",
+          "text": "W"
+        },
+        {
+          "text": ", even though its trainable representation consists of the two smaller factors. LoRA learns these factors directly, rather than first learning a full update and then compressing it. So the factorization restricts the updates training can find. Whether that restriction works well is an empirical question, not a consequence of every fine-tuning task being simple. "
+        },
+        {
+          "text": "Hu et al., 2021, Sections 4 and 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For "
+        },
+        {
+          "kind": "math",
+          "text": "r=16"
+        },
+        {
+          "text": ", the two factors contain "
+        },
+        {
+          "kind": "math",
+          "text": "4096 \\times 16 + 16 \\times 4096 = 131{,}072"
+        },
+        {
+          "text": " parameters. So for this one matrix, we have about 99.22% fewer trainable parameters than in the unrestricted update. The original matrix remains stored and frozen, so the percentage shown does not measure the reduction in total training memory. "
+        },
+        {
+          "text": "Hu et al., 2021, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To apply that idea to the model, we also need to choose which matrices receive adapters. The following example adds them only to the query and value projections. With "
+        },
+        {
+          "text": "lora_alpha=32",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "r=16",
+          "kind": "code"
+        },
+        {
+          "text": ", the ordinary LoRA scale is 2. The target modules are explicit so that we know which transformations receive adapters. "
+        },
+        {
+          "text": "Hugging Face, LoRA configuration",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/peft/package_reference/lora"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom transformers import AutoModelForCausalLM\nfrom peft import LoraConfig, TaskType, get_peft_model\n\nmodel = AutoModelForCausalLM.from_pretrained(\n    \"google/gemma-3-1b-pt\",\n    dtype=torch.bfloat16,\n)\npeft_config = LoraConfig(\n    task_type=TaskType.CAUSAL_LM,\n    r=16,\n    lora_alpha=32,\n    lora_dropout=0.05,\n    target_modules=[\"q_proj\", \"v_proj\"],\n    bias=\"none\",\n)\nmodel = get_peft_model(model, peft_config)\nmodel.print_trainable_parameters()",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With that choice of target modules, we can count the trainable parameters. For Gemma 3 1B's published dimensions, these rank-16 query and value adapters contain 1,490,944 parameters. That is about 0.15% of the model including the adapters. As in the single-matrix example, this counts parameters rather than measuring training speed or GPU memory. "
+        },
+        {
+          "text": "Google, Gemma model configuration",
+          "kind": "link",
+          "href": "https://github.com/google/gemma_pytorch/blob/main/gemma/config.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And those smaller adapters still work alongside the original weights. During a forward pass, the frozen transformation and the adapter path both contribute to the output. Ordinary LoRA updates can also be merged into compatible base weights for inference, though keeping adapters separate makes it possible to switch them on or off. "
+        },
+        {
+          "text": "Hugging Face, LoRA merging",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/peft/developer_guides/lora#merge-lora-weights-into-the-base-model"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "qlora-quantized-lora",
+      "level": 2,
+      "title": "QLoRA (Quantized LoRA)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So LoRA reduces the state associated with trainable parameters, while keeping the base weights in place. Those frozen weights can still be large. A hypothetical 70B-parameter model needs about 140 GB just for a 16-bit weight payload, using decimal gigabytes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can address that remaining weight payload with "
+        },
+        {
+          "text": "QLoRA",
+          "kind": "strong"
+        },
+        {
+          "text": ", which stores the frozen base weights in a 4-bit representation. The required weights are dequantized for higher-precision computation, and gradients pass through the computation to train the adapters. The optimizer leaves the base weights frozen. "
+        },
+        {
+          "text": "Dettmers et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.14314"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Use the method buttons to compare full fine-tuning, LoRA and QLoRA, then play the four stages. In the QLoRA update stage, toggle memory pressure to show optimizer paging."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Full fine-tuning, LoRA and QLoRA compared through weight storage, forward computation, backpropagation and updates. QLoRA keeps frozen base weights in 4-bit storage, uses higher-precision computation and updates the adapters. A memory-pressure view shows optimizer-state paging. The weight payload bars are idealized and exclude training overhead.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that QLoRA separates weight storage from computation. The frozen base is stored in 4 bits, but its weights are dequantized for higher-precision computation. Gradients pass through that computation, while weight gradients and optimizer updates are limited to the adapters. "
+        },
+        {
+          "text": "Dettmers et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2305.14314v1#S3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The paper uses BF16 computation and BF16 adapters, although libraries may keep trainable adapters in a higher precision. The paging option shows optimizer-state pages moving between GPU and CPU memory when needed. "
+        },
+        {
+          "text": "Dettmers et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2305.14314v1#S3"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hugging Face, PeftModel",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/peft/package_reference/peft_model#peft.PeftModel"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Returning to the same idealized 70B example, a 4-bit payload would be about 35 GB. But that calculation only covers the weight payload. Quantization metadata, tensors kept in higher precision, adapters, optimizer state, and activations also need space, so actual memory is higher. Dividing the bit width by four therefore does not divide the total training memory by four."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original method makes more specific choices about weight storage and training memory. For weight storage, it uses "
+        },
+        {
+          "text": "NF4",
+          "kind": "strong"
+        },
+        {
+          "text": ", a format designed for normally distributed weights. "
+        },
+        {
+          "text": "Double quantization",
+          "kind": "strong"
+        },
+        {
+          "text": " then compresses the quantization scales, while "
+        },
+        {
+          "text": "paged optimizers",
+          "kind": "strong"
+        },
+        {
+          "text": " move optimizer-state pages between GPU and CPU memory to handle memory pressure. "
+        },
+        {
+          "text": "Dettmers et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.14314"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now put those choices into a training run. This time we add adapters across the Transformer blocks' linear layers, rather than only the query and value projections used above. The code prepares the quantized model for training and places it on one GPU. "
+        },
+        {
+          "text": "Hugging Face, Quantization with PEFT",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/peft/developer_guides/quantization"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hugging Face, bitsandbytes integration",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/quantization/bitsandbytes"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom datasets import load_dataset\nfrom transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig\nfrom peft import LoraConfig, prepare_model_for_kbit_training\nfrom trl import SFTConfig, SFTTrainer\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):\n    raise RuntimeError(\"This example requires a BF16-capable CUDA GPU.\")\n\nmodel_name = \"google/gemma-3-1b-pt\"\ntokenizer = AutoTokenizer.from_pretrained(\"google/gemma-3-1b-it\")\ndataset = load_dataset(\"trl-lib/Capybara\", split=\"train[:1000]\")\ndataset = dataset.filter(\n    lambda row: len(tokenizer.apply_chat_template(\n        row[\"messages\"], tokenize=True, add_generation_prompt=False\n    )) <= 512\n)\nif len(dataset) == 0:\n    raise ValueError(\"No conversations fit the 512-token limit.\")\nprint(f\"Retained conversations: {len(dataset)}\")\nprint(tokenizer.apply_chat_template(\n    dataset[0][\"messages\"], tokenize=False, add_generation_prompt=False\n))\n\nbnb_config = BitsAndBytesConfig(\n    load_in_4bit=True,\n    bnb_4bit_quant_type=\"nf4\",\n    bnb_4bit_use_double_quant=True,\n    bnb_4bit_compute_dtype=torch.bfloat16,\n)\nmodel = AutoModelForCausalLM.from_pretrained(\n    model_name,\n    quantization_config=bnb_config,\n    dtype=torch.bfloat16,\n    device_map={\"\": 0},\n)\nmodel.config.use_cache = False\nmodel = prepare_model_for_kbit_training(\n    model,\n    use_gradient_checkpointing=False,\n)\npeft_config = LoraConfig(\n    task_type=\"CAUSAL_LM\",\n    r=16,\n    lora_alpha=32,\n    lora_dropout=0.05,\n    target_modules=\"all-linear\",\n    bias=\"none\",\n)\nargs = SFTConfig(\n    output_dir=\"./gemma-qlora\",\n    num_train_epochs=1,\n    per_device_train_batch_size=1,\n    gradient_accumulation_steps=4,\n    learning_rate=2e-4,\n    max_length=512,\n    packing=False,\n    bf16=True,\n    fp16=False,\n    gradient_checkpointing=True,\n    optim=\"paged_adamw_32bit\",\n    completion_only_loss=False,\n    assistant_only_loss=False,\n    eos_token=\"<end_of_turn>\",\n    logging_steps=10,\n    save_strategy=\"no\",\n    report_to=\"none\",\n    seed=42,\n)\ntrainer = SFTTrainer(\n    model=model,\n    train_dataset=dataset,\n    processing_class=tokenizer,\n    peft_config=peft_config,\n    args=args,\n)\ntrainer.train()\ntrainer.save_model(\"./gemma-qlora-saved\")\ntokenizer.save_pretrained(\"./gemma-qlora-saved\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We are still training on the same conversations with the same next-token objective. But now the base weights stay frozen and the adapters receive the updates."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The learning rate changes too. It is an illustrative adapter-training setting, not a value established as best for this dataset. TRL documents that adapter training commonly uses a different learning-rate scale from full tuning. So we would choose it through evaluation, along with the number of training passes. "
+        },
+        {
+          "text": "Hugging Face, SFT Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Loading Your Fine-Tuned Model",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once the run finishes, we need to know what was saved before we can load it again. The PEFT checkpoint contains the adapter configuration and weights rather than a full copy of the base model. The code also saves the tokenizer, so the conversation template travels with our experiment. "
+        },
+        {
+          "text": "Hugging Face, PEFT checkpoint format",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/peft/developer_guides/checkpoint"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because the checkpoint contains the adapter, we first load the same quantized base in a fresh runtime and then attach the saved adapter. We can compare generation with the adapter disabled and enabled, keeping the prompt, quantized base, and decoding settings the same. "
+        },
+        {
+          "text": "Hugging Face, PeftModel",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/peft/package_reference/peft_model"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig\nfrom peft import PeftModel\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):\n    raise RuntimeError(\"This example requires a BF16-capable CUDA GPU.\")\n\nadapter_path = \"./gemma-qlora-saved\"\ntokenizer = AutoTokenizer.from_pretrained(adapter_path)\nbnb_config = BitsAndBytesConfig(\n    load_in_4bit=True,\n    bnb_4bit_quant_type=\"nf4\",\n    bnb_4bit_use_double_quant=True,\n    bnb_4bit_compute_dtype=torch.bfloat16,\n)\nbase_model = AutoModelForCausalLM.from_pretrained(\n    \"google/gemma-3-1b-pt\",\n    quantization_config=bnb_config,\n    dtype=torch.bfloat16,\n    device_map={\"\": 0},\n)\nmodel = PeftModel.from_pretrained(base_model, adapter_path)\nmodel.eval()\nmodel.config.use_cache = True\n\nmessages = [{\"role\": \"user\", \"content\": \"What is the capital of France?\"}]\ninputs = tokenizer.apply_chat_template(\n    messages,\n    tokenize=True,\n    add_generation_prompt=True,\n    return_dict=True,\n    return_tensors=\"pt\",\n).to(model.device)\nstop_id = tokenizer.convert_tokens_to_ids(\"<end_of_turn>\")\nbase_eos = model.generation_config.eos_token_id\nstop_ids = list(base_eos) if isinstance(base_eos, list) else [base_eos]\nstop_ids = [token_id for token_id in stop_ids if token_id is not None]\nif stop_id not in stop_ids:\n    stop_ids.append(stop_id)\n\ndef generate_reply():\n    with torch.inference_mode():\n        outputs = model.generate(\n            **inputs,\n            max_new_tokens=80,\n            do_sample=False,\n            eos_token_id=stop_ids,\n            pad_token_id=tokenizer.pad_token_id,\n        )\n    return tokenizer.decode(\n        outputs[0, inputs[\"input_ids\"].shape[1]:],\n        skip_special_tokens=True,\n    )\n\nwith model.disable_adapter():\n    base_reply = generate_reply()\ntuned_reply = generate_reply()\n\nprint(\"BASE MODEL\")\nprint(base_reply)\nprint(\"WITH ADAPTER\")\nprint(tuned_reply)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This brings us back to the comparison that opened the chapter, but with a different setup. Disabling the adapter gives us the base model under the same conversation prompt used with the adapter enabled. In the opening example, we changed both Google's checkpoint and its input format. Here we keep the base model and input format fixed while switching the adapter off and on."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we now have the pieces of a small fine-tuning experiment and a way to compare its outputs. The question that remains is whether the model became a better assistant. To answer that, we need held-out requests and checks for both the behavior we wanted to improve and capabilities we wanted to retain, as we discussed in "
+        },
+        {
+          "text": "Evaluation During Pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is where "
+        },
+        {
+          "text": "Supervised Fine-Tuning",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ", the next chapter, picks up. We will look at which demonstrations to collect, how to assign loss within a conversation, and how to tell whether the resulting responses are actually more useful."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Training Language Models to Follow Instructions with Human Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google, Gemma 3 Model Card",
+                "kind": "link",
+                "href": "https://huggingface.co/google/gemma-3-1b-it"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Transformers 5.18.0 Release",
+                "kind": "link",
+                "href": "https://pypi.org/project/transformers/5.18.0/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, TRL 1.14.1 Release",
+                "kind": "link",
+                "href": "https://pypi.org/project/trl/1.14.1/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, PEFT 0.21.2 Release",
+                "kind": "link",
+                "href": "https://pypi.org/project/peft/0.21.2/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "bitsandbytes, 0.50.2 Release",
+                "kind": "link",
+                "href": "https://pypi.org/project/bitsandbytes/0.50.2/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Transformers 5.18.0 Package Requirements",
+                "kind": "link",
+                "href": "https://github.com/huggingface/transformers/blob/v5.18.0/setup.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Authentication",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/huggingface_hub/quick-start#authentication"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Chat Templates",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/chat_templating"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google, Gemma Formatting and System Instructions",
+                "kind": "link",
+                "href": "https://ai.google.dev/gemma/docs/core/prompt-structure"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Generation Configuration",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/main_classes/text_generation"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rafailov et al., Direct Preference Optimization: Your Language Model is Secretly a Reward Model",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.18290"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Llama Team, The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hu et al., LoRA: Low-Rank Adaptation of Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2106.09685"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, SFT Trainer",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "TRL, Capybara Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/trl-lib/Capybara"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Model Memory Anatomy",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/model_memory_anatomy"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, LoRA Configuration",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/peft/package_reference/lora"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google, Gemma Model Configuration",
+                "kind": "link",
+                "href": "https://github.com/google/gemma_pytorch/blob/main/gemma/config.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, LoRA Merging",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/peft/developer_guides/lora#merge-lora-weights-into-the-base-model"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dettmers et al., QLoRA: Efficient Finetuning of Quantized LLMs",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.14314"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, PeftModel",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/peft/package_reference/peft_model"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Quantization with PEFT",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/peft/developer_guides/quantization"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Bitsandbytes Integration",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/quantization/bitsandbytes"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, PEFT Checkpoint Format",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/peft/developer_guides/checkpoint"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

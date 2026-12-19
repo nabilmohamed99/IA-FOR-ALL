@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { existsSync } from "node:fs";
+
+const fullCourseAvailable=Boolean(process.env.ACADEMY_TEST_LOCAL_URL)||existsSync("course-data/manifest.json");
 
 test("parcours complet · l’accueil ouvre les leçons et leurs visualisations", async({page})=>{
-  test.skip(!process.env.ACADEMY_TEST_LOCAL_URL, "Serveur local du parcours complet requis");
+  test.skip(!fullCourseAvailable, "Parcours complet requis");
   test.setTimeout(90_000);
   await page.goto("/fr",{waitUntil:"domcontentloaded"});
   await page.getByRole("link",{name:"Commencer à apprendre",exact:true}).click();
@@ -21,7 +24,7 @@ test("parcours complet · l’accueil ouvre les leçons et leurs visualisations"
 });
 
 test("parcours complet · Attention, langues et calculs", async({page})=>{
-  test.skip(!process.env.ACADEMY_TEST_LOCAL_URL, "Serveur local du parcours complet requis");
+  test.skip(!fullCourseAvailable, "Parcours complet requis");
   test.setTimeout(180_000);
   const errors:string[]=[];
   page.on("pageerror",(error)=>errors.push(error.message));
@@ -75,7 +78,7 @@ test("parcours complet · Attention, langues et calculs", async({page})=>{
 });
 
 test("parcours complet · RoPE et addition sinusoïdale", async({page})=>{
-  test.skip(!process.env.ACADEMY_TEST_LOCAL_URL, "Serveur local du parcours complet requis");
+  test.skip(!fullCourseAvailable, "Parcours complet requis");
   test.setTimeout(90_000);
   await page.goto("/fr/courses/llm-fundamentals/pre-training/training-objectives-and-architectural-details#rope",{waitUntil:"domcontentloaded"});
   const sinusoidal=page.getByTestId("sinusoidal_shift");
@@ -90,7 +93,7 @@ test("parcours complet · RoPE et addition sinusoïdale", async({page})=>{
 });
 
 test("parcours complet · les SVG animés et la vidéo d’origine sont accessibles",async({page})=>{
-  test.skip(!process.env.ACADEMY_TEST_LOCAL_URL,"Serveur local du parcours complet requis");
+  test.skip(!fullCourseAvailable,"Parcours complet requis");
   test.setTimeout(120_000);
   const intro="/courses/vlm/foundations/introduction";
   const sourceFiles:string[]=[];
@@ -108,4 +111,15 @@ test("parcours complet · les SVG animés et la vidéo d’origine sont accessib
   await page.goto("/fr/courses/advanced/mixture-of-experts/mixture-of-experts-moe",{waitUntil:"domcontentloaded"});
   await expect(page.getByTestId("course-video").getByRole("link",{name:"Voir la vidéo sur YouTube"}))
     .toHaveAttribute("href","https://www.youtube.com/watch?v=48GRiu-TMmg");
+});
+
+test("parcours complet · les quiz disponibles des deux chapitres incomplets sont accessibles", async({page})=>{
+  test.skip(!fullCourseAvailable,"Parcours complet requis");
+  for(const locale of ["fr","en"]) {
+    for(const chapter of ["linear-attention","optimizers"]) {
+      await page.goto(`/${locale}/courses/advanced/${chapter}/chapter-quiz`);
+      await expect(page.getByTestId("full-lesson-content")).toHaveAttribute("lang",locale);
+      await expect(page.getByTestId("full-lesson-content").locator(".archive-notice")).toBeVisible();
+    }
+  }
 });

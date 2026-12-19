@@ -1,0 +1,1476 @@
+{
+  "id": "llm-fundamentals/architecture/the-embedding-layer",
+  "title": "The Embedding Layer",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "Tokenization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": ", we turned text into token IDs. With the same "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " vocabulary, "
+        },
+        {
+          "text": "The cat is",
+          "kind": "code"
+        },
+        {
+          "text": " becomes "
+        },
+        {
+          "text": "[976, 9059, 382]",
+          "kind": "code"
+        },
+        {
+          "text": ". But those numbers only identify entries in a vocabulary."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The ID 9059 tells us which token to look up, in this case "
+        },
+        {
+          "text": " cat",
+          "kind": "code"
+        },
+        {
+          "text": " with its leading space. It does not tell us how that token relates to "
+        },
+        {
+          "text": " dog",
+          "kind": "code"
+        },
+        {
+          "text": " or "
+        },
+        {
+          "text": " kitten",
+          "kind": "code"
+        },
+        {
+          "text": ". A nearby ID does not necessarily represent a similar word."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So our next step is to give each token a "
+        },
+        {
+          "text": "learned vector",
+          "kind": "strong"
+        },
+        {
+          "text": " that the rest of the model can use. This is what the embedding layer provides."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The highlighted input stage contains token and position embeddings in the original GPT architecture.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This diagram follows the original GPT architecture. Its highlighted box includes both token and position embeddings. Here, we'll focus on the token part, then take up position in the next chapter. The 12-layer stack and task-classification branch belong to that historical setup. "
+        },
+        {
+          "text": "Radford et al., 2018, figure 1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "one-hot-encoding",
+      "level": 1,
+      "title": "One-Hot Encoding"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's first try a representation that only records which token we have. This is called "
+        },
+        {
+          "text": "one-hot encoding",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose our toy vocabulary has five entries, "
+        },
+        {
+          "text": "[\"The\", \"cat\", \"is\", \"playing\", \".\"]",
+          "kind": "code"
+        },
+        {
+          "text": ", with IDs from 0 to 4. These are illustrative IDs, separate from the real tokenizer above."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To represent "
+        },
+        {
+          "text": "The",
+          "kind": "code"
+        },
+        {
+          "text": ", we make a vector of length five, put a "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " at index 0, and fill the other positions with zeros. For "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", the "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " moves to index 1."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "\"The\" → [1, 0, 0, 0, 0]\n\"cat\" → [0, 1, 0, 0, 0]",
+      "language": "text"
+    },
+    {
+      "kind": "embed",
+      "title": "One-hot vectors for a toy vocabulary with five entries, including punctuation.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This preserves each token's identity. But it gives every pair of distinct tokens the same geometric relationship. Two different one-hot vectors have a dot product of zero and a Euclidean distance of "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{2}"
+        },
+        {
+          "text": ". Changing the location of the "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " does not make "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " closer to "
+        },
+        {
+          "text": "kitten",
+          "kind": "code"
+        },
+        {
+          "text": " than to "
+        },
+        {
+          "text": "airplane",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is also a storage issue if we write out every entry. With a vocabulary of 50,000 tokens, each vector contains 49,999 zeros and one "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": ". We can avoid storing those zeros by keeping just the token ID, but the ID alone still does not supply a learned representation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the question is how to turn that identity into numbers the model can adjust during training.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "dense-embeddings",
+      "level": 1,
+      "title": "Dense Embeddings"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A "
+        },
+        {
+          "text": "dense embedding",
+          "kind": "strong"
+        },
+        {
+          "text": " represents each token with a fixed-length list of learned numbers. Its length is the "
+        },
+        {
+          "text": "embedding dimension",
+          "kind": "strong"
+        },
+        {
+          "text": ", which we choose when designing the model."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, we might replace a 50,000-entry one-hot vector with a vector containing 512 learned values. The numbers below are illustrative."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "One-hot representation with 50,000 entries\n\"cat\" → [0, 0, 0, ..., 1, ..., 0, 0, 0]\n\nDense embedding with 512 entries\n\"cat\" → [0.2, -0.5, 0.8, ..., 0.3]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Unlike the fixed zeros and ones, these values can change as the model learns. Tokens used in similar ways can develop useful similarities in their representations. Learning such vectors jointly with a language model is the idea behind distributed word representations in "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is nothing mandatory about 512. The original Transformer paper calls this width "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\text{model}}"
+        },
+        {
+          "text": ", which also gives the number of values in each token embedding. In Table 3, the "
+        },
+        {
+          "text": "base",
+          "kind": "strong"
+        },
+        {
+          "text": " model uses "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\text{model}} = 512"
+        },
+        {
+          "text": ", while the "
+        },
+        {
+          "text": "big",
+          "kind": "strong"
+        },
+        {
+          "text": " configuration uses "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\text{model}} = 1024"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Vaswani et al., table 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S6.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The largest, "
+        },
+        {
+          "text": "175-billion-parameter GPT-3",
+          "kind": "strong"
+        },
+        {
+          "text": " used 12,288 dimensions. These are different model configurations, not a single width used by all Transformers. "
+        },
+        {
+          "text": "Brown et al., table 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.T1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What do those dimensions represent? For each token, the model learns a numerical value along each dimension. We do not normally assign one coordinate to \"size\" and another to \"furriness.\" Useful information can be spread across several coordinates, and individual axes need not have simple human-readable meanings. "
+        },
+        {
+          "text": "Park et al., 2017",
+          "kind": "link",
+          "href": "https://aclanthology.org/D17-1041/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "understanding-visualizing-dimensions",
+      "level": 2,
+      "title": "Understanding & Visualizing Dimensions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The word \"dimension\" can sound more complicated than the underlying idea."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On a two-dimensional graph, we have an x-axis and a y-axis. If we choose the illustrative vector "
+        },
+        {
+          "kind": "math",
+          "text": "[5, -0.2]"
+        },
+        {
+          "text": " for "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", its endpoint sits five units to the right and 0.2 units down."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "An illustrative two-dimensional vector, with endpoint at 5, -0.2.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A 512-dimensional vector works in the same way mathematically. It has 512 coordinates rather than two. We cannot draw all those axes, but the model can still calculate with the numbers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make proximity easier to see, let's use a separate, hand-built example. We'll name its two axes \"Living\" and \"Mechanical\" and choose these values ourselves."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Cat       [0.95, 0.02]\nDog       [0.97, 0.04]\nAirplane  [0.01, 0.85]",
+      "language": "text"
+    },
+    {
+      "kind": "embed",
+      "title": "The same three vectors plotted. Cat and dog land almost on top of each other, while airplane sits far away.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, cat and dog are nearby because both coordinates are similar. Airplane is farther away. This shows how a list of numbers can represent differences between items."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The axis names and coordinates are teaching choices. A trained model learns its own values through the prediction task. Nearby vectors can reveal useful patterns, but distance alone does not explain everything the model does with them."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-embedding-matrix",
+      "level": 1,
+      "title": "The Embedding Matrix"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now that we have the idea of a vector, how does a token ID select one?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The embedding layer is a "
+        },
+        {
+          "text": "lookup table",
+          "kind": "strong"
+        },
+        {
+          "text": ", stored as a matrix. Think of it as a spreadsheet with one row per vocabulary entry and one column per embedding coordinate."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the vocabulary contains "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " entries and each embedding has "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " coordinates, the matrix "
+        },
+        {
+          "kind": "math",
+          "text": "E"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "V \\times d"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "E \\in \\mathbb{R}^{V \\times d}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The symbol "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbb{R}"
+        },
+        {
+          "text": " means that the entries are real-valued numbers, represented using numerical formats such as floating point in the implementation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For token ID "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", we retrieve row "
+        },
+        {
+          "kind": "math",
+          "text": "E[i]"
+        },
+        {
+          "text": ". Indices start at zero, so ID 1 selects the second row. In our five-entry toy vocabulary, that is the row for "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ". This lookup is the operation implemented by an embedding layer. "
+        },
+        {
+          "text": "PyTorch's embedding implementation",
+          "kind": "link",
+          "href": "https://github.com/pytorch/pytorch/blob/main/torch/nn/modules/sparse.py"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The lookup itself. Token ID 1 selects row 1, which is the embedding vector for cat. The values are illustrative.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The figure uses the five-entry toy vocabulary so every row fits on the page, and its values are illustrative rather than weights taken from a trained model. A real table has one row for every vocabulary entry."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This also settles something we left behind. We set one-hot encoding aside as wasteful, but it was never wrong. It was a slower way of writing the same operation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Take "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", which is ID 1 in our toy vocabulary. Its one-hot row has shape "
+        },
+        {
+          "kind": "math",
+          "text": "1 \\times V"
+        },
+        {
+          "text": ", five entries here, with the "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " in position 1."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "h_1 = [0, 1, 0, 0, 0]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Multiplying that row by the table weights every row of "
+        },
+        {
+          "kind": "math",
+          "text": "E"
+        },
+        {
+          "text": " by its matching entry."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Every row of E weighted by its matching entry of h. Four are multiplied by zero and drop out, so row 1 is all that is left.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Four rows vanish and one survives, so what comes out is row 1. The same holds for any ID."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "h_i E = E[i]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a lookup and a multiplication by a one-hot vector are the same operation. That is why papers often describe the embedding layer as a matrix multiply even though the implementation indexes into the table instead. It is also why we can skip the one-hot vector, since building a row of "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " numbers that is almost all zeros gains us nothing."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It also explains how the table gets trained at all. An index into an array is not obviously something you can differentiate, but a matrix multiplication is. Writing the lookup as "
+        },
+        {
+          "kind": "math",
+          "text": "h_i E"
+        },
+        {
+          "text": " makes the gradient well defined. And because "
+        },
+        {
+          "kind": "math",
+          "text": "h_i"
+        },
+        {
+          "text": " is zero everywhere except position "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", only row "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " picks up a gradient from that token, so a training step nudges the embeddings of the tokens that actually appeared and leaves the rest of the table alone."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For an input of "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " tokens, we look up "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " rows and keep them in sequence order. The result has shape "
+        },
+        {
+          "kind": "math",
+          "text": "n \\times d"
+        },
+        {
+          "text": ". We still have one vector per token position."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The same identity for a whole sequence. \"The cat is\" is ids 0, 1 and 2, so three one-hot rows select three rows of E, in order.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The table itself can be large. Using the GPT-3 175B width of 12,288 and its GPT-2-style vocabulary of 50,257 entries gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "50{,}257 \\times 12{,}288 = 617{,}558{,}016"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is about "
+        },
+        {
+          "text": "617.6 million parameters",
+          "kind": "strong"
+        },
+        {
+          "text": " in the token embedding table. This count excludes position embeddings. "
+        },
+        {
+          "text": "GPT-3 architecture",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.T1"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "GPT-2 vocabulary definition",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py#L26"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-embeddings-learn-meaning",
+      "level": 1,
+      "title": "How Embeddings \"Learn\" Meaning"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We do not hand-code the embedding values. When training a model from scratch, the table starts with random values. It is then updated along with the other trainable parameters. "
+        },
+        {
+          "text": "GPT-2 embedding initialization",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L154-L155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a GPT-style language model, the training objective is next-token prediction. The "
+        },
+        {
+          "text": "loss",
+          "kind": "strong"
+        },
+        {
+          "text": " measures how the predicted distribution compares with the target. "
+        },
+        {
+          "text": "Backpropagation",
+          "kind": "strong"
+        },
+        {
+          "text": " computes gradients, and the "
+        },
+        {
+          "text": "optimizer",
+          "kind": "strong"
+        },
+        {
+          "text": " uses those gradients to update the parameters, including the embeddings. This is the training loop we introduced in the "
+        },
+        {
+          "text": "Introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "An update can still be useful when the highest-probability prediction is correct. The loss also depends on how much probability the model assigned to that answer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider these sentences."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The "
+              },
+              {
+                "text": "cat",
+                "kind": "strong"
+              },
+              {
+                "text": " sat on the mat.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The "
+              },
+              {
+                "text": "dog",
+                "kind": "strong"
+              },
+              {
+                "text": " sat on the mat.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The "
+              },
+              {
+                "text": "airplane",
+                "kind": "strong"
+              },
+              {
+                "text": " flew in the sky.\""
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cat and dog occur in similar surroundings here. Across many such examples, useful similarities between their representations can help the model reuse what it learns. But next-token training does not contain a rule that directly pulls cat and dog together or pushes airplane away. The embeddings change through their contribution to the prediction loss. "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We also need to distinguish the "
+        },
+        {
+          "text": "input embedding",
+          "kind": "strong"
+        },
+        {
+          "text": " from the representations produced later in the model. With the parameters fixed, the same token ID selects the same input vector each time. Later Transformer layers combine information from the surrounding tokens that they are allowed to attend to, so their representations depend on context. "
+        },
+        {
+          "text": "GPT-2 model implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L157-L165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Some trained word embeddings also exhibit approximate relationships that can be explored through "
+        },
+        {
+          "text": "vector arithmetic",
+          "kind": "strong"
+        },
+        {
+          "text": ". A familiar example is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "v(\\text{king}) - v(\\text{man}) + v(\\text{woman}) \\approx v(\\text{queen})"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "v(w)"
+        },
+        {
+          "text": " means the vector for word "
+        },
+        {
+          "kind": "math",
+          "text": "w"
+        },
+        {
+          "text": ". The idea is that the offset from man to king can resemble the offset from woman to queen. Such regularities were studied in word-vector models, including the work of "
+        },
+        {
+          "text": "Mikolov et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/1301.3781"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To evaluate an analogy, we calculate the result vector and compare it with candidate word vectors. Mikolov and colleagues used cosine similarity, which compares vector directions, and excluded the three input words from the candidate answers. Whether queen is retrieved depends on the learned vectors and this comparison procedure. It is not guaranteed for every word embedding or LLM."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive example below uses "
+        },
+        {
+          "text": "hand-chosen, three-dimensional vectors",
+          "kind": "strong"
+        },
+        {
+          "text": ". Its coordinates make the displayed analogies work exactly, so we can follow the addition and subtraction. It illustrates the geometry, not the result of training a language model or searching a learned vocabulary. It runs king − man + woman by itself first. Then pick an equation and press run. You can drag to turn the scene and scroll to zoom."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Hand-chosen word vectors in three dimensions, with the vectors of one analogy added and subtracted step by step from the origin",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first word's vector starts at the origin. The subtracted word appears in its own direction first and then flips, because subtracting a vector is the same as adding its negative. The last arrow, drawn from the origin, is the sum of all three."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It lands exactly on the answer because the coordinates were chosen so that each pair differs by the same offset, such as man to king and woman to queen. Learned embeddings only approximate this, which is why the comparison step above is needed."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "recap-and-the-missing-piece",
+      "level": 1,
+      "title": "Recap and The Missing Piece"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's connect the two steps we have covered."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 1. Text becomes token IDs.",
+          "kind": "strong"
+        },
+        {
+          "text": " The tokenizer divides the input into pieces and maps them to vocabulary entries. The following figure uses GPT-2's vocabulary, so its IDs differ from the "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " example at the start. The leading-space markers are part of the displayed token pieces."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A verified GPT-2 tokenization example. The dots make leading spaces visible.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 2. Each ID selects an embedding vector.",
+          "kind": "strong"
+        },
+        {
+          "text": " We retrieve one row per token from the learned table. The values below are illustrative."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Illustrative embedding values, not measurements from a trained model.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a sequence of vectors. But the lookup alone does not add an explicit signal telling each token where it occurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider the two sentences."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The "
+              },
+              {
+                "text": "cat",
+                "kind": "strong"
+              },
+              {
+                "text": " ate the "
+              },
+              {
+                "text": "mouse",
+                "kind": "strong"
+              },
+              {
+                "text": ".\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The "
+              },
+              {
+                "text": "mouse",
+                "kind": "strong"
+              },
+              {
+                "text": " ate the "
+              },
+              {
+                "text": "cat",
+                "kind": "strong"
+              },
+              {
+                "text": ".\""
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Swapping cat and mouse changes the order of their vectors. The two input sequences are therefore different. However, the lookup gives each token the same vector wherever it appears."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One way to supply position information, used by GPT-2, is to add a learned position vector at each token position. If token ID "
+        },
+        {
+          "kind": "math",
+          "text": "i_p"
+        },
+        {
+          "text": " occurs at position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", its input vector is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "x_p = E[i_p] + P[p]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "E[i_p]"
+        },
+        {
+          "text": " is the token embedding and "
+        },
+        {
+          "kind": "math",
+          "text": "P[p]"
+        },
+        {
+          "text": " is the position vector. Both have "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " coordinates, so we add them coordinate by coordinate. This addition happens separately at every position. We do not add all the tokens together into one sentence vector. "
+        },
+        {
+          "text": "GPT-2 model implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L157"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Other architectures handle position differently. For example, rotary position embeddings apply position-dependent rotations within attention. We'll explore these choices in "
+        },
+        {
+          "text": "Positional Encoding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Su et al., RoFormer",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., A Neural Probabilistic Language Model",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Mikolov et al., Efficient Estimation of Word Representations in Vector Space",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1301.3781"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Improving Language Understanding by Generative Pre-Training",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Park et al., Rotated Word Vector Representations and their Interpretability",
+                "kind": "link",
+                "href": "https://aclanthology.org/D17-1041/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GPT-2 model implementation",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The following resources provide further explanations."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Annotated Transformer",
+                "kind": "link",
+                "href": "https://nlp.seas.harvard.edu/annotated-transformer/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Embedding Layer",
+                "kind": "link",
+                "href": "https://medium.com/@hunter-j-phillips/the-embedding-layer-27d9c980d124"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

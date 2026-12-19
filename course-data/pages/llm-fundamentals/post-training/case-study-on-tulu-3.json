@@ -1,0 +1,3053 @@
+{
+  "id": "llm-fundamentals/post-training/case-study-on-tulu-3",
+  "title": "Case Study on Tulu 3",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have studied "
+        },
+        {
+          "text": "supervised fine-tuning",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "preference optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "tool use and safety",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ". Now we can ask how a team combines these choices into a recipe, and how it decides whether each change helped."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3",
+          "kind": "strong"
+        },
+        {
+          "text": " provides a documented example. Ai2 released its initial models and post-training materials in November 2024, then extended the recipe to a 405B model in January 2025. We will follow that historical recipe before looking at the later OLMo 3 model family and its updates. "
+        },
+        {
+          "text": "Ai2, Tulu 3 release",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Ai2, Tulu 3 405B",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-405b"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So as we follow the recipe, we will keep asking what each decision was meant to teach and what the measurements actually showed. A result gives us an experiment to examine, rather than a guarantee about every model we might train."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-design-philosophy",
+      "level": 1,
+      "title": "The Design Philosophy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To answer those questions, we need more than a final model. Tulu 3 makes several parts of post-training available for inspection, including data mixtures, training code, evaluation tools, and checkpoints after different training stages. With those checkpoints, we can compare intermediate models and ask where an improvement or regression appeared. "
+        },
+        {
+          "text": "Ai2, Tulu 3 release",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " That changes how we can read the project. Instead of looking only at the final score, we can follow a skill gap back to a data-mixture experiment or a training choice. We will use those comparisons throughout this chapter."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-open-post-training-matters",
+      "level": 2,
+      "title": "Why Open Post-Training Matters"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But we should be clear about which part of the history we can inspect."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Releasing a post-training recipe is different from releasing the entire history of its base model. Tulu 3 starts from Llama 3.1, and its model card retains the Llama 3.1 license. Its open post-training artifacts do not make Llama's pretraining corpus available. "
+        },
+        {
+          "text": "Ai2, Tulu 3 model card",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Within that post-training history, the intermediate checkpoints are especially useful. We can compare the SFT model with the DPO model and the final RLVR model under a stated evaluation setup. That is a more informative comparison than treating a release-time ranking as a permanent property of the model."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-four-stage-pipeline",
+      "level": 1,
+      "title": "The Four-Stage Pipeline"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can start by locating those checkpoints in the recipe. It connects data curation, SFT, DPO, and RLVR, with development evaluations guiding revisions. "
+        },
+        {
+          "text": "Lambert et al., 2024, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below moves through the recipe by itself first. Then select a stage to follow it at your own pace."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The Tulu 3 recipe. Prompts curated for a set of core skills feed SFT, DPO and RLVR in turn. Development evaluations check every stage, and a separate unseen suite checks the final model.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Lambert et al., 2024, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that data curation is counted as a stage here, even though it does not itself update model weights. So “four stages” describes how the project organizes its work. We should not read it as four mandatory optimization algorithms."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-1-data-curation",
+      "level": 2,
+      "title": "Stage 1: Data Curation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we begin with the behavior we want the examples to teach, before choosing a training objective. Tulu's released mixture combines general conversation with targeted material for mathematics, code, instruction following, safety, multilingual use, and other skills. "
+        },
+        {
+          "text": "Ai2, Tulu 3 SFT mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-prompt-collection-strategy",
+      "level": 2,
+      "title": "The Prompt Collection Strategy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see how those skills become a dataset, we can look at the released SFT mixture. Its dataset card reports "
+        },
+        {
+          "text": "939,344 samples",
+          "kind": "strong"
+        },
+        {
+          "text": ". This is a count of examples in a particular mixture, not a count to reuse for every stage. The paper's source table separately records available prompts and the selections used for SFT and preference training. "
+        },
+        {
+          "text": "Ai2, Tulu 3 SFT mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Category"
+            }
+          ],
+          [
+            {
+              "text": "Prompt dataset"
+            }
+          ],
+          [
+            {
+              "text": "Count"
+            }
+          ],
+          [
+            {
+              "text": "Used in SFT"
+            }
+          ],
+          [
+            {
+              "text": "Used in DPO"
+            }
+          ],
+          [
+            {
+              "text": "Notes"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "General"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Hardcoded"
+            }
+          ],
+          [
+            {
+              "text": "24"
+            }
+          ],
+          [
+            {
+              "text": "240"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "new, upsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "General"
+            }
+          ],
+          [
+            {
+              "text": "OpenAssistant"
+            }
+          ],
+          [
+            {
+              "text": "88,838"
+            }
+          ],
+          [
+            {
+              "text": "7,132"
+            }
+          ],
+          [
+            {
+              "text": "7,132"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "General"
+            }
+          ],
+          [
+            {
+              "text": "No Robots"
+            }
+          ],
+          [
+            {
+              "text": "9,500"
+            }
+          ],
+          [
+            {
+              "text": "9,500"
+            }
+          ],
+          [
+            {
+              "text": "9,500"
+            }
+          ],
+          []
+        ],
+        [
+          [
+            {
+              "text": "General"
+            }
+          ],
+          [
+            {
+              "text": "WildChat (GPT-4 subset)"
+            }
+          ],
+          [
+            {
+              "text": "241,307"
+            }
+          ],
+          [
+            {
+              "text": "100,000"
+            }
+          ],
+          [
+            {
+              "text": "100,000"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "General"
+            }
+          ],
+          [
+            {
+              "text": "UltraFeedback"
+            }
+          ],
+          [
+            {
+              "text": "41,635"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "41,635"
+            }
+          ],
+          [
+            {
+              "text": "decontaminated"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Knowledge recall"
+            }
+          ],
+          [
+            {
+              "text": "FLAN v2"
+            }
+          ],
+          [
+            {
+              "text": "89,982"
+            }
+          ],
+          [
+            {
+              "text": "89,982"
+            }
+          ],
+          [
+            {
+              "text": "12,141"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Knowledge recall"
+            }
+          ],
+          [
+            {
+              "text": "SciRIFF"
+            }
+          ],
+          [
+            {
+              "text": "35,357"
+            }
+          ],
+          [
+            {
+              "text": "10,000"
+            }
+          ],
+          [
+            {
+              "text": "17,590"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Knowledge recall"
+            }
+          ],
+          [
+            {
+              "text": "TableGPT"
+            }
+          ],
+          [
+            {
+              "text": "13,222"
+            }
+          ],
+          [
+            {
+              "text": "5,000"
+            }
+          ],
+          [
+            {
+              "text": "6,049"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math reasoning"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona MATH"
+            }
+          ],
+          [
+            {
+              "text": "149,960"
+            }
+          ],
+          [
+            {
+              "text": "149,960"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math reasoning"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona GSM"
+            }
+          ],
+          [
+            {
+              "text": "49,980"
+            }
+          ],
+          [
+            {
+              "text": "49,980"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math reasoning"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona Algebra"
+            }
+          ],
+          [
+            {
+              "text": "20,000"
+            }
+          ],
+          [
+            {
+              "text": "20,000"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math reasoning"
+            }
+          ],
+          [
+            {
+              "text": "OpenMathInstruct 2"
+            }
+          ],
+          [
+            {
+              "text": "21,972,791"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "26,356"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math reasoning"
+            }
+          ],
+          [
+            {
+              "text": "NuminaMath-TIR"
+            }
+          ],
+          [
+            {
+              "text": "64,312"
+            }
+          ],
+          [
+            {
+              "text": "64,312"
+            }
+          ],
+          [
+            {
+              "text": "8,677"
+            }
+          ],
+          [
+            {
+              "text": "decontaminated"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Coding"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona Python"
+            }
+          ],
+          [
+            {
+              "text": "34,999"
+            }
+          ],
+          [
+            {
+              "text": "34,999"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Coding"
+            }
+          ],
+          [
+            {
+              "text": "Evol CodeAlpaca"
+            }
+          ],
+          [
+            {
+              "text": "107,276"
+            }
+          ],
+          [
+            {
+              "text": "107,276"
+            }
+          ],
+          [
+            {
+              "text": "14,200"
+            }
+          ],
+          [
+            {
+              "text": "decontaminated"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Safety and non-compliance"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 CoCoNot"
+            }
+          ],
+          [
+            {
+              "text": "10,983"
+            }
+          ],
+          [
+            {
+              "text": "10,983"
+            }
+          ],
+          [
+            {
+              "text": "10,983"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Safety and non-compliance"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 WildJailbreak"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "26,356"
+            }
+          ],
+          [
+            {
+              "text": "new, decontaminated, downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Safety and non-compliance"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 WildGuardMix"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "26,356"
+            }
+          ],
+          [
+            {
+              "text": "new, decontaminated, downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Multilingual"
+            }
+          ],
+          [
+            {
+              "text": "Aya"
+            }
+          ],
+          [
+            {
+              "text": "202,285"
+            }
+          ],
+          [
+            {
+              "text": "100,000"
+            }
+          ],
+          [
+            {
+              "text": "32,210"
+            }
+          ],
+          [
+            {
+              "text": "downsampled"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Precise instruction following"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona IF"
+            }
+          ],
+          [
+            {
+              "text": "29,980"
+            }
+          ],
+          [
+            {
+              "text": "29,980"
+            }
+          ],
+          [
+            {
+              "text": "19,890"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Precise instruction following"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 IF-augmented"
+            }
+          ],
+          [
+            {
+              "text": "65,530"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "65,530"
+            }
+          ],
+          [
+            {
+              "text": "new"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Total",
+              "kind": "strong"
+            }
+          ],
+          [],
+          [
+            {
+              "text": "23,327,961",
+              "kind": "strong"
+            }
+          ],
+          [
+            {
+              "text": "939,344",
+              "kind": "strong"
+            }
+          ],
+          [
+            {
+              "text": "425,145",
+              "kind": "strong"
+            }
+          ],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "From ",
+          "kind": "em"
+        },
+        {
+          "text": "Lambert et al., 2024, Table 7",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": ". \"New\" marks datasets released with Tulu 3, and \"decontaminated\" marks existing datasets modified because of evaluation overlap. The DPO column covers both the 8B and 70B preference mixes, and not every prompt is in both. Its rows sum to 424,605, while the paper reports 425,145 and refers to its Table 15 for the exact mixes.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Read across a row before comparing totals. A large source pool does not mean the team used all of it. And an upsampled source can contribute repeated examples, so mixture size and the number of unique prompts are different quantities."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The table tells us how much material was selected. We can also ask where the prompts came from."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ai2 describes the collected prompts as 57% from public resources and 43% generated in house. This is a provenance distinction. Public datasets can themselves contain synthetic material. Persona-driven generation supplied additional math, code, and instruction-following examples. "
+        },
+        {
+          "text": "Ai2, Tulu 3 technical overview",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, the released Persona Math dataset pairs generated problems with responses. Its usefulness has to be assessed through the resulting training experiment. Giving a generator different personas does not by itself measure the diversity or quality of its outputs. "
+        },
+        {
+          "text": "Ai2, Persona Math dataset",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-personas-math"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "response-generation",
+      "level": 2,
+      "title": "Response Generation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But collecting a prompt leaves another decision open. We still need to choose the response that will become the demonstration. For its new synthetic SFT data, Ai2 used GPT-4o responses and Claude 3.5 Sonnet responses for coding. "
+        },
+        {
+          "text": "Ai2, Tulu 3 technical overview",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This connects directly to "
+        },
+        {
+          "text": "Quality vs. Quantity",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#quality-vs-quantity",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". A prompt and its response jointly define a training example. We should inspect both, then measure what the resulting mixture teaches."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "decontamination",
+      "level": 2,
+      "title": "Decontamination"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before measuring what that mixture teaches, we also need to check its relationship to the evaluations. The team checked evaluation overlap using 8-gram matching. Its reported 11.3% for NuminaMath-TIR measures the share of that training dataset removed. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 3.2 and Table 8",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand what that removal rate covers, we can inspect the released tools. They index training messages and query those indices with evaluation examples. Matching choices matter, including which message role and which evaluation fields are searched. "
+        },
+        {
+          "text": "Ai2, Decontamination tools",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/tree/main/decontamination"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So decontamination is a documented check with a scope. It does not establish that every paraphrase was found or remove examples already seen during base-model pretraining. We can reuse the distinction from "
+        },
+        {
+          "text": "Benchmark Contamination",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#benchmark-contamination",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " when interpreting the final scores."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-2-supervised-fine-tuning",
+      "level": 1,
+      "title": "Stage 2: Supervised Fine-Tuning"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the examples prepared and overlap checked, the team trains the SFT checkpoint. The objective is familiar from "
+        },
+        {
+          "text": "Instruction Masking",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#instruction-masking",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". So we can focus on the choices around it, especially how the team selected the mixture and what changed when parts were removed."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-iterative-approach",
+      "level": 2,
+      "title": "The Iterative Approach"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To explore that mixture, Ai2 first built skill-specific mixtures and trained specialist models as comparison points. It then combined promising data mixtures and adjusted them to improve lagging skills. “Combined” here refers to the data, not to merging those specialist models' weights. "
+        },
+        {
+          "text": "Ai2, Tulu 3 technical overview",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But a result from a specialist does not settle how to combine the data. Suppose a math-focused mixture improves a math evaluation. We still need to test it in the general mixture, where it changes the balance of training examples. The specialist result gives us something to investigate, not a mathematical upper bound on future performance."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "key-findings-from-sft-ablations",
+      "level": 2,
+      "title": "Key Findings from SFT Ablations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One way to examine a component's contribution is to remove it and compare the result. These selected 8B ablations compare the final mixture with runs removing one component, using the paper's evaluation settings. "
+        },
+        {
+          "text": "Lambert et al., 2024, Table 10",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Removed component"
+            }
+          ],
+          [
+            {
+              "text": "Selected metric"
+            }
+          ],
+          [
+            {
+              "text": "Full mixture"
+            }
+          ],
+          [
+            {
+              "text": "Without component"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "WildChat"
+            }
+          ],
+          [
+            {
+              "text": "AlpacaEval 2 length-controlled win rate"
+            }
+          ],
+          [
+            {
+              "text": "12.4"
+            }
+          ],
+          [
+            {
+              "text": "7.5"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Persona data"
+            }
+          ],
+          [
+            {
+              "text": "IFEval"
+            }
+          ],
+          [
+            {
+              "text": "72.8"
+            }
+          ],
+          [
+            {
+              "text": "53.6"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math data"
+            }
+          ],
+          [
+            {
+              "text": "GSM8K"
+            }
+          ],
+          [
+            {
+              "text": "76.2"
+            }
+          ],
+          [
+            {
+              "text": "64.1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Safety data"
+            }
+          ],
+          [
+            {
+              "text": "Six-task safety average"
+            }
+          ],
+          [
+            {
+              "text": "93.1"
+            }
+          ],
+          [
+            {
+              "text": "74.7"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Read each row as a comparison within this mixture. Removing a component changes the selected score, but that alone does not show how every capability changed. To judge the tradeoff, we need the other results from the same run too."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The mixture is only part of the training setup, so we also need its optimization settings. The released SFT model card gives the settings below. Both models use a linear learning-rate schedule and two epochs. "
+        },
+        {
+          "text": "Ai2, Tulu 3 SFT model card",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-SFT"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Setting"
+            }
+          ],
+          [
+            {
+              "text": "8B"
+            }
+          ],
+          [
+            {
+              "text": "70B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Learning rate"
+            }
+          ],
+          [
+            {
+              "text": "5e-6",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "2e-6",
+              "kind": "code"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Effective batch size"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Maximum sequence length"
+            }
+          ],
+          [
+            {
+              "text": "4,096 tokens"
+            }
+          ],
+          [
+            {
+              "text": "4,096 tokens"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Warmup ratio"
+            }
+          ],
+          [
+            {
+              "text": "0.03"
+            }
+          ],
+          [
+            {
+              "text": "0.03"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also move from the mixture table to an individual training example. The following snippet uses the Hugging Face "
+        },
+        {
+          "text": "datasets",
+          "kind": "code"
+        },
+        {
+          "text": " package and streams a pinned dataset revision. Streaming lets us read an example without first loading the entire mixture. "
+        },
+        {
+          "text": "Hugging Face, Stream",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/datasets/stream"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from datasets import load_dataset\n\ndataset = load_dataset(\n    \"allenai/tulu-3-sft-mixture\",\n    revision=\"b14afda60f1bbebe55d5d2fa1e4df5042f97f8be\",\n    split=\"train\",\n    streaming=True,\n)\nsample = next(iter(dataset))\nprint(sample[\"id\"])\nprint(sample[\"source\"])\nprint([message[\"role\"] for message in sample[\"messages\"]])",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each record has an "
+        },
+        {
+          "text": "id",
+          "kind": "code"
+        },
+        {
+          "text": ", a "
+        },
+        {
+          "text": "source",
+          "kind": "code"
+        },
+        {
+          "text": ", and a list of role-labeled messages. The source field connects the individual example back to the mixture. We can group examples by source when designing ablations, while keeping the dataset revision fixed for comparisons. "
+        },
+        {
+          "text": "Ai2, Tulu 3 SFT mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-3-preference-optimization",
+      "level": 1,
+      "title": "Stage 3. Preference Optimization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So far, the training examples have supplied demonstrations. The SFT checkpoint now becomes the starting policy for preference training, where we need comparisons between responses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We already derived DPO in "
+        },
+        {
+          "text": "How DPO Works",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization#how-dpo-works",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ". Here, we can examine how Tulu constructs those pairs and which version of that objective it uses."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "building-the-preference-dataset",
+      "level": 2,
+      "title": "Building the Preference Dataset"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To build those comparisons, the preference pipeline generates candidate responses, scores them with GPT-4o, and constructs chosen/rejected pairs. The judge rates helpfulness, instruction following, honesty, and truthfulness. The response with the highest mean rating becomes the chosen answer, paired with a randomly sampled lower-rated alternative. "
+        },
+        {
+          "text": "Ai2, Tulu 3 technical overview",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 5.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " The visual below follows that process by itself first. Then select a step to inspect the prompt sources, response generators, ratings and final pair."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "How Tulu 3 builds preference pairs. Prompts come from SFT sources and new sets. The off-policy pool has 22 external models, with a separate Tulu 3 SFT route where included. GPT-4o rates four responses per prompt from 1 to 5 on helpfulness, instruction following, truthfulness and honesty. The highest mean rating becomes the chosen answer against a randomly sampled lower-rated one.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Lambert et al., 2024, Figure 7 and Section 5.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The pairs produced by this process are collected into mixtures that differ by model size. Their dataset cards report "
+        },
+        {
+          "text": "272,898 pairs for 8B",
+          "kind": "strong"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "337,186 for 70B",
+          "kind": "strong"
+        },
+        {
+          "text": ". These are released pair counts, not interchangeable counts of unique prompts or totals for the earlier SFT mixture. "
+        },
+        {
+          "text": "Ai2, 8B preference mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-8b-preference-mixture"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Ai2, 70B preference mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-70b-preference-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "on-policy-vs-off-policy-data",
+      "level": 2,
+      "title": "On-Policy vs Off-Policy Data"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand what goes into those pairs, we also need to look at which models produced the responses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The 8B mixture includes responses from the Tulu 3 SFT checkpoint alongside responses from other models. This is the recipe's use of on-policy and off-policy data. The resulting pairs form a fixed dataset for DPO. They are not regenerated after every policy update. "
+        },
+        {
+          "text": "Ai2, 8B preference mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-8b-preference-mixture"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Ai2, Tulu 3 recipe",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is why the response generator belongs in our experiment record. Changing it changes the candidate distribution, even when the prompts stay the same. A pair can compare two plausible answers as well as expose an error, so preferences are broader than a collection of the model's mistakes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "algorithm-selection",
+      "level": 2,
+      "title": "Algorithm Selection"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the pairs defined, we can turn to the objective that learns from them. Tulu uses "
+        },
+        {
+          "text": "length-normalized DPO",
+          "kind": "strong"
+        },
+        {
+          "text": ", which replaces summed response log probabilities with averages over response tokens. This changes the scale of the score used in the loss. The released command sets "
+        },
+        {
+          "text": "dpo_loss_type=dpo_norm",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "dpo_beta=5",
+          "kind": "code"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Ai2, Tulu 3 recipe",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the value of beta should be read with the exact objective. It is not directly comparable with the same number under ordinary summed-log-probability DPO."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alongside that objective, the final 8B DPO settings use a learning rate of "
+        },
+        {
+          "text": "5e-7",
+          "kind": "code"
+        },
+        {
+          "text": ", an effective batch size of 128, a maximum sequence length of 2,048, and one epoch. These describe the released run, rather than a recommended configuration for any dataset. "
+        },
+        {
+          "text": "Ai2, Tulu 3 DPO model card",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-DPO"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "key-findings-from-dpo-ablations",
+      "level": 2,
+      "title": "Key Findings from DPO Ablations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now return to how the team compared these choices. In the reported experiments, length-normalized DPO gave the strongest tested preference-tuning result. More unique prompts, prompts not previously used for SFT, and SFT-model responses also helped in the corresponding data ablations. "
+        },
+        {
+          "text": "Ai2, Tulu 3 technical overview",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are separate comparisons. We should not turn them into a rule that one algorithm always wins, that more data always helps, or that prompts used during SFT must be discarded. They tell us which choices this team measured while developing this recipe."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-4-reinforcement-learning-with-verifiable-rewards",
+      "level": 1,
+      "title": "Stage 4. Reinforcement Learning with Verifiable Rewards"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Up to this point, the preference signal came from judged comparisons. The final stage returns to "
+        },
+        {
+          "text": "RLVR",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization#grpo-and-the-rise-of-verifiable-rewards",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ", where task checks supply the reward. We can now follow what Tulu actually checks, which optimizer uses that signal, and what happens to the rest of the model's performance."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-core-idea",
+      "level": 2,
+      "title": "The Core Idea"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3 uses "
+        },
+        {
+          "text": "PPO",
+          "kind": "strong"
+        },
+        {
+          "text": " for this stage. Its task verifier supplies a reward of 10 for a passed check and 0 otherwise. A separate KL term discourages deviation from the reference policy, and the configuration also penalizes responses that omit the end-of-sequence token. "
+        },
+        {
+          "text": "Ai2, Legacy PPO implementation",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/745bf58d321cf63a836167d7f9d333a9fe5a27ab/open_instruct/ppo_vllm_thread_ray_gtrl.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But changing the task reward does not remove the rest of PPO. The implementation retains a trained value model, or critic, initialized from an 8B reward-model checkpoint. That model estimates value for PPO. Its role is different from supplying a learned helpfulness score as the task reward. "
+        },
+        {
+          "text": "Ai2, Legacy PPO implementation",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/745bf58d321cf63a836167d7f9d333a9fe5a27ab/open_instruct/ppo_vllm_thread_ray_gtrl.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Ai2, Tulu 3 recipe",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we should distinguish the source of the task reward from the models used during optimization. Replacing that reward with a verifier also leaves decisions about parsing, accepted answers, and which tasks enter training."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rlvr-training-domains",
+      "level": 2,
+      "title": "RLVR Training Domains"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can see what those checks cover in the released RLVR mixture. It combines GSM8K and MATH training problems with instruction-following examples that carry checkable constraints. A math answer check evaluates the extracted result. A constraint check evaluates the stated condition, such as a required response format. "
+        },
+        {
+          "text": "Ai2, RLVR mixed dataset",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/RLVR-GSM-MATH-IF-Mixed-Constraints"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But each check only tells us about the condition it tests. A correct final answer does not verify every reasoning step. A required word or format does not establish that a response is useful. Tulu's report includes instruction-following overoptimization, where optimizing the training checks failed to deliver the intended broader behavior. "
+        },
+        {
+          "text": "Lambert et al., 2024, Appendix B.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That gap between a passed check and the behavior we want makes the verifier part of the experiment. We need to inspect what it accepts and compare training reward with held-out performance, as we discussed in the earlier chapter on preference optimization."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "infrastructure-requirements",
+      "level": 2,
+      "title": "Infrastructure Requirements"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Running this stage brings another requirement. The policy must generate responses for those checks as well as learn from them. At 405B, Ai2 reports using 256 GPUs, with 16 for inference and 240 for training, alongside an 8B value model. This run used MATH alone for RLVR, unlike the mixed-task recipe described above. "
+        },
+        {
+          "text": "Ai2, Tulu 3 405B",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-405b"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For reproduction, the code version matters too. The current Open Instruct documentation labels its original PPO commands as historical because the legacy trainer was removed. It also distinguishes the original instruction-following verifier from a newer incompatible version. Use the matching code, data, and verifier when reproducing a historical run. "
+        },
+        {
+          "text": "Ai2, Tulu 3 recipe",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see what changed from one stage to the next, we can return to the smaller checkpoints. The following selected 8B scores compare the DPO checkpoint with the final RLVR checkpoint under the model card's settings. "
+        },
+        {
+          "text": "Ai2, Tulu 3 model card",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Metric"
+            }
+          ],
+          [
+            {
+              "text": "DPO"
+            }
+          ],
+          [
+            {
+              "text": "After RLVR"
+            }
+          ],
+          [
+            {
+              "text": "Change in points"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GSM8K, 8-shot chain of thought"
+            }
+          ],
+          [
+            {
+              "text": "84.3"
+            }
+          ],
+          [
+            {
+              "text": "87.6"
+            }
+          ],
+          [
+            {
+              "text": "+3.3"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MATH, 4-shot chain of thought, flexible extraction"
+            }
+          ],
+          [
+            {
+              "text": "42.0"
+            }
+          ],
+          [
+            {
+              "text": "43.7"
+            }
+          ],
+          [
+            {
+              "text": "+1.7"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "IFEval, prompt-level loose accuracy"
+            }
+          ],
+          [
+            {
+              "text": "81.1"
+            }
+          ],
+          [
+            {
+              "text": "82.4"
+            }
+          ],
+          [
+            {
+              "text": "+1.3"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "TruthfulQA, 6-shot"
+            }
+          ],
+          [
+            {
+              "text": "56.1"
+            }
+          ],
+          [
+            {
+              "text": "55.0"
+            }
+          ],
+          [
+            {
+              "text": "-1.1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Safety, six-task average"
+            }
+          ],
+          [
+            {
+              "text": "87.2"
+            }
+          ],
+          [
+            {
+              "text": "85.5"
+            }
+          ],
+          [
+            {
+              "text": "-1.7"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that the gains are targeted, while some other scores decrease. So choosing the final checkpoint means weighing those changes against the behaviors and evaluations that matter for its intended use."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The 405B results should likewise be read within their stated setup. Model size, data, training settings, and parts of the evaluation protocol differ from the smaller runs. These comparisons do not isolate a general scaling law for RLVR. "
+        },
+        {
+          "text": "Ai2, Tulu 3 model card",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "safety-training",
+      "level": 1,
+      "title": "Safety Training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The decrease in the safety score gives us a reason to return to that part of the recipe. Safety examples are already part of the mixture we examined earlier. So we can look at which responses they teach and what happens when they are removed, without treating safety as a separate stage added at the end."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-safety-dataset-check",
+      "level": 2,
+      "title": "The Safety Dataset Check"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To do that, we first need to identify the material that actually entered the mixture. Full dataset sizes and the amounts selected for Tulu are different. The SFT mixture card lists about 50,000 examples each from WildJailbreak and WildGuardMix, along with CoCoNot material. Those selections should not be replaced with the sizes of the complete source releases. "
+        },
+        {
+          "text": "Ai2, Tulu 3 SFT mixture",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Source"
+            }
+          ],
+          [
+            {
+              "text": "Relevant distinction"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "WildJailbreak"
+            }
+          ],
+          [
+            {
+              "text": "Includes harmful and benign requests in direct and adversarial forms. "
+            },
+            {
+              "text": "Ai2, WildJailbreak",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/allenai/wildjailbreak"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "WildGuardMix"
+            }
+          ],
+          [
+            {
+              "text": "Its full release supports moderation tasks, including harmfulness and refusal detection. That is different from saying Tulu is trained as that moderation classifier. "
+            },
+            {
+              "text": "Ai2, WildGuardMix",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/allenai/wildguardmix"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "CoCoNot"
+            }
+          ],
+          [
+            {
+              "text": "Covers contextual noncompliance, including incomplete and unsupported requests, with contrasts that should be answered. It is broader than an over-refusal-only collection. "
+            },
+            {
+              "text": "Ai2, CoCoNot",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/allenai/coconot"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now return to the earlier SFT ablation with those distinctions in mind. Removing safety data lowered the measured safety average while many other scores remained similar. That is evidence about what the safety material contributed in this mixture and evaluation. It does not establish that safety and capability can never conflict."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the final RLVR comparison shows why safety needs checking after later stages too. We can reuse the separate measures of harmful compliance and benign refusal from "
+        },
+        {
+          "text": "Evaluating Safety",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning#evaluating-safety",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ", rather than treating one aggregate as proof of appropriate behavior everywhere."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-evaluation-framework",
+      "level": 1,
+      "title": "The Evaluation Framework"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have now used several evaluations to interpret the training choices. To understand what those results support, we also need to know which measurements guided development and which were reserved for checking the resulting choices."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "development-vs-unseen-splits",
+      "level": 2,
+      "title": "Development vs Unseen Splits"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu separates those roles. Development evaluations guide mixture and training choices, while an unseen suite checks those choices separately, including comparisons of intermediate checkpoints. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 7",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a gain on the development suite is a reason to continue investigating. A gain on a separately held-out suite gives us additional evidence that the choice transfers. Neither turns a finite benchmark suite into a complete description of the model."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "olmes-standardized-evaluation",
+      "level": 2,
+      "title": "OLMES: Standardized Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Knowing which suite was used is a start. We also need to know how it was run."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "OLMES",
+          "kind": "strong"
+        },
+        {
+          "text": " records task implementations and evaluation configuration. Its task definitions include prompt construction, few-shot settings, generation options, and the metric reported. The same benchmark name can therefore be accompanied by enough detail to understand what was actually measured. "
+        },
+        {
+          "text": "Ai2, OLMES",
+          "kind": "link",
+          "href": "https://github.com/allenai/olmes"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When comparing checkpoints, keep those details and the code version visible. A standardized tool helps control the experiment. It does not guarantee identical results across unspecified versions, inference settings, or model revisions."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "benchmark-coverage",
+      "level": 2,
+      "title": "Benchmark Coverage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once those settings are clear, we can ask which behaviors the evaluations cover. The released results span knowledge, mathematics, coding, instruction following, chat, and safety. They also use different metric types, including coding pass rates and judged chat win rates. The row labels in the model card are part of the result, not incidental formatting. "
+        },
+        {
+          "text": "Ai2, Tulu 3 DPO model card",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-DPO"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is why we examined both gains and regressions above. If a training change improves one category, we should still look at the rest before choosing a checkpoint."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "olmo-3-the-fully-open-alternative",
+      "level": 1,
+      "title": "OLMo 3: The Fully Open Alternative"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So far, we have followed an open post-training recipe while leaving the base model's earlier history outside our view."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The later "
+        },
+        {
+          "text": "OLMo 3",
+          "kind": "strong"
+        },
+        {
+          "text": " release extends the case study to a documented base-model pipeline as well as post-training. Ai2 introduced it on November 20, 2025. Its released paths include Think, Instruct, and RL-Zero, letting us study different uses of the same trained foundation. "
+        },
+        {
+          "text": "Ai2, Olmo 3 release",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-model-flow",
+      "level": 2,
+      "title": "The Model Flow"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To compare those paths, we first need to see how their checkpoints connect. The "
+        },
+        {
+          "text": "model flow",
+          "kind": "strong"
+        },
+        {
+          "text": " records dependencies between training stages. In the figure, Instruct SFT starts from Think SFT, while RL-Zero branches from the trained base. These are different routes through the available checkpoints. "
+        },
+        {
+          "text": "Team Olmo, 2025, Figure 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Select Think, Instruct or RL-Zero below to highlight its route. Choose all to compare the paths together."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The Olmo 3 model flow. Pretraining, midtraining and long-context training make Olmo 3 Base. Think and Instruct each run SFT, DPO and RLVR, with Instruct SFT starting from Think SFT, while RL-Zero applies RLVR directly to the base.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Team Olmo, 2025, Figure 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those connections tell us which checkpoint each stage starts from, letting researchers compare stages and test interventions. But that history does not automatically identify which training document caused a particular answer. Even matching output text to a corpus passage, as OLMoTrace does, leaves that causal question open. "
+        },
+        {
+          "text": "Liu et al., 2025, OLMoTrace, Limitations",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2504.07096v2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-training-pipeline",
+      "level": 2,
+      "title": "The Training Pipeline"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can follow the shared foundation first, before the paths separate. The general mechanisms of base-model training are already covered in "
+        },
+        {
+          "text": "Advanced Pretraining Objectives",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ", so we only need a short view of their role here."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pretraining on Dolma 3.",
+          "kind": "strong"
+        },
+        {
+          "text": " The release distinguishes a roughly 9.3-trillion-token corpus from the 5.9-trillion-token pretraining mixture selected from it. Here again, a source pool and the tokens sampled for training are different quantities. "
+        },
+        {
+          "text": "Ai2, Olmo 3 release",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Midtraining on Dolmino.",
+          "kind": "strong"
+        },
+        {
+          "text": " The next phase targets specific skills and already includes reasoning material before RL-Zero training. "
+        },
+        {
+          "text": "Team Olmo, 2025, Sections 3.5.4 and 6.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Long-context extension on Longmino.",
+          "kind": "strong"
+        },
+        {
+          "text": " From there, OLMo 3 extends its context from 8,192 to 65,536 tokens. The report lists different extension token budgets for the 7B and 32B runs, so one budget should not be assigned to both. "
+        },
+        {
+          "text": "Team Olmo, 2025, Table 35",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Post-training with Dolci.",
+          "kind": "strong"
+        },
+        {
+          "text": " With that foundation prepared, Dolci supplies separate SFT, preference, and RL mixtures. The RL work includes verifiable tasks and language-model judging for chat. So the later recipe combines reward sources instead of reducing every desired behavior to a binary correctness check. "
+        },
+        {
+          "text": "Team Olmo, 2025, Sections 4.4 and 5.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "three-post-training-variants",
+      "level": 2,
+      "title": "Three Post-Training Variants"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those training resources support different paths through the model flow. "
+        },
+        {
+          "text": "Instruct",
+          "kind": "strong"
+        },
+        {
+          "text": " targets conversation and tools. "
+        },
+        {
+          "text": "Think",
+          "kind": "strong"
+        },
+        {
+          "text": " targets extended reasoning. "
+        },
+        {
+          "text": "RL-Zero",
+          "kind": "strong"
+        },
+        {
+          "text": " applies reinforcement learning directly to the pretrained and midtrained base, without intervening SFT. "
+        },
+        {
+          "text": "Team Olmo, 2025, Sections 4 to 6",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When reading outputs from a reasoning model, though, we need to keep another distinction in view. A visible reasoning trace is generated text, not a guaranteed account of the computation that produced an answer. Studies of chain-of-thought faithfulness make that distinction necessary when interpreting reasoning-model outputs. "
+        },
+        {
+          "text": "Turpin et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.04388"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The paths also continued to evolve after the initial release. Ai2's December 12, 2025 update introduced "
+        },
+        {
+          "text": "OLMo 3.1 Think 32B",
+          "kind": "strong"
+        },
+        {
+          "text": " by continuing the existing RL run. It also introduced a 32B Instruct model and updated math and code RL-Zero checkpoints. These later models should be named separately when quoting their results. "
+        },
+        {
+          "text": "Ai2, Olmo 3.1 update",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "efficiency-improvements",
+      "level": 2,
+      "title": "Efficiency Improvements"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Following a training path also means understanding the software used to run it. Ai2 reported an eightfold SFT speed improvement after moving that stage to Olmo-core. These are measurements from particular training configurations, so they should not be treated as a hardware-independent speedup or a promise that the full recipe fits a small machine. "
+        },
+        {
+          "text": "Ai2, Olmo 3 release",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The distinction between a model and its training software remains useful when reading newer releases. On "
+        },
+        {
+          "text": "October 1, 2026",
+          "kind": "strong"
+        },
+        {
+          "text": ", Ai2 announced "
+        },
+        {
+          "text": "Olmo-core 3",
+          "kind": "strong"
+        },
+        {
+          "text": ", a redesigned framework for training large mixture-of-experts models. This is an infrastructure release, not another checkpoint in the OLMo 3 model family. "
+        },
+        {
+          "text": "Ai2, Olmo-core 3 announcement",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmocore3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The updates above were checked on October 4, 2026. For a reproduction project, choose a specific recipe and matching software revision first. A newer training framework can be useful without reproducing an older run unchanged."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lessons-and-takeaways",
+      "level": 1,
+      "title": "Lessons and Takeaways"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now return to the question we started with. What was each decision meant to teach, and what did the measurements show? For our own experiments, that means starting with a behavior we want to improve, identifying the data and objective that could teach it, and deciding how to measure the change before training."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then keep the units straight. A source pool, an SFT example, a preference pair, and a sampled RL response describe different parts of the process. Their counts cannot be compared as though they were the same training budget."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And read an ablation at the scale at which it was run. A dataset can help a particular mixture without being necessary for every model. A final checkpoint can improve its target skills while losing ground elsewhere."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make those comparisons possible, preserve the distinctions in the experiment record. Keep the starting checkpoint, data revision, objective, verifier, and evaluation settings together, so another run can test the same question."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "conclusion",
+      "level": 1,
+      "title": "Conclusion"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We began this section by asking how a pretrained model becomes an assistant. The chapters introduced demonstrations, preferences, task rewards, tool interactions, and safety behavior. This case study showed how those pieces become concrete data choices and measured training runs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3 gives us one documented recipe, while the later OLMo paths show how the starting point and training route can change. We can keep the experiments and their evidence while changing the starting model, reward source, or training path to suit a different task."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the reader, that is the point to carry forward. Understand what each stage is meant to teach, check what it actually changed, and choose the resulting model with those measurements in view."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tülu 3 Opens Language Model Post-Training Up to More Tasks and More People",
+                "kind": "link",
+                "href": "https://allenai.org/blog/tulu-3"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Scaling the Tülu 3 Post-Training Recipes to Surpass the Performance of DeepSeek V3",
+                "kind": "link",
+                "href": "https://allenai.org/blog/tulu-3-405b"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Llama-3.1-Tulu-3-8B Model Card",
+                "kind": "link",
+                "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et al., Tülu 3: Pushing Frontiers in Open Language Model Post-Training",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2411.15124v5"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 SFT Mixture",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tülu 3: The Next Era in Open Post-Training",
+                "kind": "link",
+                "href": "https://allenai.org/blog/tulu-3-technical"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 SFT Persona Math Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-personas-math"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Open Instruct Decontamination Tools",
+                "kind": "link",
+                "href": "https://github.com/allenai/open-instruct/tree/main/decontamination"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Llama-3.1-Tulu-3-8B-SFT Model Card",
+                "kind": "link",
+                "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-SFT"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Stream",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/datasets/stream"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 8B Preference Mixture",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-8b-preference-mixture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 70B Preference Mixture",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-70b-preference-mixture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 Training Recipe and Reproduction Notes",
+                "kind": "link",
+                "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Llama-3.1-Tulu-3-8B-DPO Model Card",
+                "kind": "link",
+                "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-DPO"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Legacy PPO Implementation",
+                "kind": "link",
+                "href": "https://github.com/allenai/open-instruct/blob/745bf58d321cf63a836167d7f9d333a9fe5a27ab/open_instruct/ppo_vllm_thread_ray_gtrl.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, RLVR GSM, MATH, and Instruction-Following Mixed Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/RLVR-GSM-MATH-IF-Mixed-Constraints"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, WildJailbreak Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/wildjailbreak"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, WildGuardMix Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/wildguardmix"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, CoCoNot Dataset Card",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/coconot"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, OLMES: Reproducible, Flexible LLM Evaluations",
+                "kind": "link",
+                "href": "https://github.com/allenai/olmes"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Olmo 3: Charting a Path Through the Model Flow to Lead Open-Source AI",
+                "kind": "link",
+                "href": "https://allenai.org/blog/olmo3"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Team Olmo, Olmo 3",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2512.13961v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., OLMoTrace: Tracing Language Model Outputs Back to Trillions of Training Tokens",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2504.07096v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Turpin et al., Language Models Don't Always Say What They Think: Unfaithful Explanations in Chain-of-Thought Prompting",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.04388"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Introducing Olmo-core 3: Open, Scalable Training Infrastructure for Large MoEs",
+                "kind": "link",
+                "href": "https://allenai.org/blog/olmocore3"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Optional quiz"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Ready to check your understanding?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Take a short chapter quiz and review any concepts that need another look."
+        },
+        {
+          "text": "6 questions"
+        },
+        {
+          "text": "≈ 3 min"
+        },
+        {
+          "text": "4 sections are still unread."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Take chapter quiz",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/post-training",
+          "lessonId": "llm-fundamentals/post-training/chapter-quiz"
+        },
+        {
+          "text": " ",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/post-training",
+          "lessonId": "llm-fundamentals/post-training/chapter-quiz"
+        }
+      ]
+    }
+  ]
+}

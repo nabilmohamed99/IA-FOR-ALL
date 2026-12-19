@@ -1,0 +1,2514 @@
+{
+  "id": "llm-fundamentals/pre-training/overview",
+  "title": "Aperçu général",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ", nous avons construit un petit modèle de langue et nous l'avons formé pour prédire le prochain jeton. Nous avons préparé un texte, calculé une perte, mis à jour les paramètres et vérifié si le modèle s'est amélioré sur des exemples de retenue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Qu'est-ce qui change quand on veut former un modèle beaucoup plus capable?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La boucle d'apprentissage est encore recognizable. Mais maintenant nous devons décider de la taille du modèle, du texte qu'il devrait apprendre, de la durée de sa formation et de la façon de faire correspondre le calcul sur le matériel disponible. Chaque choix affecte les autres. Un modèle plus grand coûte plus par jeton, et un ensemble de données plus grand n'est utile que si nous avons assez de calcul pour en apprendre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez la boucle ci-dessous et comparez l'échelle des deux parcours."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La boucle de formation de notre GPT-2, à côté de l'échelle rapportée pour la Llama 3 405B.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les chiffres à faible tirage utilisent notre expérience par défaut GPU histoire. Les chiffres à grande tirage proviennent de la ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Rapport Lama 3, sections 3.3 et 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les modèles de langage décodeur-seulement sur lesquels nous nous concentrons ici, la prédiction de prochain-token fournit le signal de formation directement à partir du texte. Le "
+        },
+        {
+          "text": "modèle de base",
+          "kind": "strong"
+        },
+        {
+          "text": " résultant peut acquérir des capacités qui se transfèrent à de nombreuses tâches, mais prédire des continuations plausibles ne garantit pas des réponses correctes ou utiles. Nous reviendrons sur cette distinction lorsque nous parviendrons à "
+        },
+        {
+          "text": "après la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ". Le GPT-3 fournit un exemple concret de transfert par l'incitation et de ses limites. "
+        },
+        {
+          "text": "Brown et coll., 2020, sections 3 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "brief-history-of-pre-training",
+      "level": 1,
+      "title": "Bref historique de la préformation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La préformation n'a pas commencé avec les grands modèles de langage actuels. Le fil utile à travers les exemples ci-dessous est ce que les chercheurs ont appris à réutiliser, des vecteurs de mots aux représentations dépendantes du contexte et aux modèles de langage entiers."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Quelles étapes de cette histoire ont été réutilisées et comment une tâche en a fait usage.",
+      "index": 1
+    },
+    {
+      "kind": "heading",
+      "id": "word-embeddings",
+      "level": 2,
+      "title": "Assemblages de mots"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons déjà exploré des vecteurs appris dans "
+        },
+        {
+          "text": "le chapitre d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ". Une utilisation importante de cette idée plus tôt était d'apprendre les vecteurs de mots à partir d'un grand corpus de texte, puis de fournir ces vecteurs à un modèle formé pour une tâche comme la classification."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "word2vec",
+      "level": 3,
+      "title": "Word2Vec"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que nous cachions un mot dans une phrase et demandons à quelqu'un de deviner.,L'homme ___ son fils., La plupart des gens se poseraient sur quelque chose comme, les amours, assez rapidement, parce que les mots qui entourent déjà rétrécissent beaucoup les choses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Word2Vec a transformé ce jeu de devinettes en une façon d'apprendre les vecteurs de mots. Il est venu dans deux versions, et les deux apprennent du texte simple seul, sans étiquette. "
+        },
+        {
+          "text": "Mikolov et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première est "
+        },
+        {
+          "text": "Sac de congé continu (CBOW)",
+          "kind": "strong"
+        },
+        {
+          "text": ". Elle moyenne les vecteurs des mots voisins et utilise le résultat pour prédire le mot au milieu. En raison de cette moyenne, l'ordre des voisins n'a pas d'importance, qui est d'où vient le, sac de mots, dans le nom. "
+        },
+        {
+          "text": "Mikolov et al., 2013, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La seconde, "
+        },
+        {
+          "text": "graphe-jack",
+          "kind": "strong"
+        },
+        {
+          "text": ", court la même idée dans l'autre direction. Elle part du mot moyen et tente de prédire chacun de ses voisins, chacun comme sa propre prédiction. "
+        },
+        {
+          "text": "Mikolov et al., 2013, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez les deux tâches ci-dessous pour suivre comment CBOW combine son contexte, puis comment skip-gram prédit chaque voisin séparément."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "CBOW prédit le mot du milieu de ses voisins. Skip-gram prédit chaque voisin du mot du milieu.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, la supposition n'a jamais été vraiment le but. Ce que nous conservons après sont les vecteurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et obtenir de bons à ces devinettes tend à pousser des mots qui apparaissent dans des contextes similaires vers des vecteurs similaires. Le papier les a formés sur un corpus Google News d'environ 6 milliards de jetons et les a évalués sur des questions d'analogie. Un exemple bien connu de cette ligne de travail est que le vecteur pour,King, moins,Man, plus,,Woman, atterrit le plus près du vecteur pour,Queen,. "
+        },
+        {
+          "text": "Mikolov et al., 2013, sections 1, 4.1 et 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois formés, ces vecteurs pourraient être remis à d'autres modèles NLP comme entrées pour les tâches en aval."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque mot avait encore exactement un vecteur stocké. L'entrée pour, banque, était la même dans, river banque, et dans, compte bancaire, donc le modèle en aval a dû déterminer la signification prévue des mots environnants."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "elmo",
+      "level": 2,
+      "title": "ELMo"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si le vecteur d'un mot pouvait dépendre de la phrase qui l'entoure?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'idée derrière ELMo, publié en 2018. Au lieu de regarder un mot dans une table fixe, ELMo lance toute la phrase à travers un modèle de langue pré-formé et lit le vecteur de chaque mot hors des états internes du modèle. Ainsi, banque, dans, river banque, et, banque, dans, compte bancaire, peut apparaître comme deux vecteurs différents. "
+        },
+        {
+          "text": "Peters et al., 2018, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez chaque occurrence de,bank, ci-dessous et comparez son vecteur stocké avec l'un des calculs ELMo de sa phrase. Les valeurs vectorielles sont illustratives."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une table vectorielle de mot donne la banque du même vecteur dans les deux phrases. ELMo calcule un vecteur différent pour chaque occurrence.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle de langue derrière lui est bidirectionnel, mais dans un sens assez spécifique. Un réseau récurrent lit la phrase de gauche à droite et apprend à prédire le mot suivant. Un réseau distinct lit de droite à gauche et apprend à prédire le mot précédent. Et chacun ne voit jamais son propre côté. Leurs états pour un mot ne sont joints que par la suite. "
+        },
+        {
+          "text": "Peters et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce modèle a été pré-formé pour 10 époques sur le benchmark 1B Word, et il a deux couches récurrentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il est intéressant de noter que le papier a trouvé que ces couches capturent différentes choses. Le calque inférieur était plus utile pour la syntaxe, comme le marquage de la partie de la parole, tandis que le calque supérieur était mieux à dire les sens du mot à part. Donc, au lieu de choisir un calque, chaque tâche en aval apprend son propre mélange pondéré de tous. "
+        },
+        {
+          "text": "Peters et al., 2018, sections 3.2, 3.4 et 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le modèle de tâche lui-même a été construit et formé séparément. Au cours de la formation supervisée, les poids de la langue modèle d'ELMo ont été gelés, et ses vecteurs ont été concaténés avec les entrées du modèle de tâche, et pour certaines tâches avec une couche plus tard. La plupart des expériences ont d'abord adapté le modèle de langue sur le texte de domaine avant de le geler. "
+        },
+        {
+          "text": "Peters et al., 2018, sections 3.3, 3.4 et 5.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'ajout de ces représentations a établi un nouvel état de la technique sur les six points de repère dans le document, avec des réductions d'erreurs relatives de 6 à 20%. "
+        },
+        {
+          "text": "Peters et al., 2018, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, plus du calcul appris du modèle de langue était maintenant réutilisé, pas seulement une table de vecteurs de mots. Mais le réseau qui a effectivement résolu la tâche a encore commencé à partir de zéro."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ulmfit",
+      "level": 2,
+      "title": "ULMFIT"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La vision informatique s'était déjà installée dans une autre habitude. Les modèles d'image étaient rarement formés à partir de zéro. Ils ont généralement commencé par un réseau pré-entraînement sur un grand ensemble de données comme ImageNet, et ce réseau entier a été ensuite affiné pour la nouvelle tâche."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ULMFiT, également publié en 2018, a demandé si le NLP pouvait faire de même avec un modèle de langue. "
+        },
+        {
+          "text": "Howard et Ruder, 2018, section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de ne prendre que ses caractéristiques, pourquoi ne pas affiner le modèle de langue lui-même?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sa recette de classification de texte comporte trois étapes. D'abord, un modèle de langue est pré-formé sur le texte général, dans ce cas Wikitext-103 avec 103 millions de mots. Ensuite, il continue la formation comme modèle de langue sur le propre texte de la tâche cible, qui l'adapte à ce domaine. À la fin, un classificateur est ajouté au dessus et finement tamé avec des étiquettes. "
+        },
+        {
+          "text": "Howard et Ruder, 2018, section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez les trois étapes ci-dessous et comparez le texte utilisé par le modèle, ce qu'il prévoit et quand les étiquettes entrent dans le processus."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les trois étapes d'ULMFiT. Le même modèle de langue est réalisé, et seule la dernière étape utilise des étiquettes.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partie délicate est que le finissage peut facilement détruire ce que le modèle a déjà appris. Mettre à jour chaque couche agressivement sur un petit ensemble de données tend à écraser les connaissances générales, un problème connu sous le nom de "
+        },
+        {
+          "text": "oubli catastrophique",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les couches inférieures obtiennent des taux d'apprentissage plus faibles que les couches supérieures, le taux d'apprentissage augmente brièvement et se désintègre ensuite, et le classificateur dégele progressivement les couches, en partant du sommet. "
+        },
+        {
+          "text": "Howard et Ruder, 2018, sections 3.2 et 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et il a plutôt bien fonctionné. ULMFiT a coupé l'erreur de 18 à 24% sur la plupart de ses six ensembles de données de classification de texte. Sur IMDb, en utilisant 100 exemples marqués plus 50 000 exemples non marqués pour l'adaptation de modèles de langue, il a adapté un modèle formé à partir de zéro sur 100 fois plus d'exemples marqués. "
+        },
+        {
+          "text": "Howard et Ruder, 2018, sections 4 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons réutiliser les représentations apprises comme des fonctionnalités, comme ELMo l'a fait, ou nous pouvons continuer à mettre à jour le modèle pré-qualifié pour une nouvelle utilisation, comme ULMFiT l'a fait."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux sont des formes d'apprentissage du transfert. Et la seconde est le modèle que les modèles suivants ont suivi."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-2018-inflection",
+      "level": 2,
+      "title": "L'opposition 2018"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ELMo et ULMFiT ont été construits sur des réseaux récurrents. Ils lisent une phrase une étape à la fois, donc le calcul du dixième mot doit attendre le neuvième."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et cela rend difficile la parallélisation de l'entraînement dans une séquence, un problème qui s'aggrave avec les séquences plus longues. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le transformateur, que nous avons construit dans les fondations, a enlevé ce goulot d'étranglement. Ses couches d'attention calculent les connexions autorisées entre les positions en parallèle, de sorte que toutes les positions d'une séquence d'entraînement peuvent être traitées en même temps. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, d'ici 2018, les pièces étaient en place. Il y avait une architecture qui s'est entraînée efficacement en parallèle, et il y avait de plus en plus de preuves que pré-formation d'un modèle de langue et puis finissage il fonctionne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT et BERT ont combiné les deux, mais avec des objectifs de pré-formation différents."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gpt-1",
+      "level": 3,
+      "title": "GPT-1"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier était le GPT original, que nous appelons maintenant GPT-1. Il a fallu un décodeur-seulement-seul-transfert avec 12 blocs et 768-vecteurs dimensionnels, et pré-entraînement avec la prédiction de prochain-token simple."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ceci appartient à la même famille de décodeurs-seulement les transformateurs que nous avons développé dans les fondations, et "
+        },
+        {
+          "text": "le diagramme de bloc de l'introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#the-transformer-architecture",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " montre ce bloc original de GPT. "
+        },
+        {
+          "text": "Radford et al., 2018, sections 3.1 et 4.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En raison du masque causal, chaque prédiction ne voit que les jetons avant elle. Cela ne rend pas l'entraînement lent, cependant. Le modèle calcule encore les prédictions pour chaque position d'une séquence dans un seul avant-pas."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le choix des données comptait aussi. GPT-1 a appris de BooksCorpus, plus de 7 000 livres non publiés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs l'ont choisi parce qu'il contient de longues étendues de texte continu, ce qui permet au modèle d'apprendre à utiliser le contexte de loin dans un passage. Un jeu de données assainissant phrase par phrase détruirait exactement cette structure. "
+        },
+        {
+          "text": "Radford et al., 2018, section 4.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Puis est venu finement-tuning, et ici GPT-1 a essayé de changer le modèle le moins possible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les entrées de tâches ont été reformées comme des séquences de jetons, avec quelques jetons spéciaux indiquant où chaque pièce commence et se termine. Les tâches à choix multiples utilisaient une séquence par candidat, tandis que les tâches de similarité traitaient les deux ordres de phrases. "
+        },
+        {
+          "text": "Radford et al., 2018, sections 3.2 et 3.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisissez la classification ou l'implication ci-dessous, puis suivez l'entrée par l'intermédiaire de GPT à l'étiquette prévue."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPT-1 finement tuning. Chaque tâche devient une séquence de jetons, et une nouvelle couche linéaire lit le vecteur sur le jeton Extraire.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela suffisait pour établir un nouvel état de la technique sur 9 des 12 ensembles de données du papier. Et la préformation a fait une différence substantielle. Sans elle, la note moyenne sur les tâches GLUE du papier est passée de 74.7 à 59.9. "
+        },
+        {
+          "text": "Radford et al., 2018, sections 4 et 5",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y avait aussi un soupçon précoce de quelque chose de plus grand."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs ont essayé d'utiliser le modèle pré-formé sur les tâches sans aucune finesse, à travers une heuristique simple. Cette performance s'est améliorée régulièrement à mesure que la pré-formation se poursuit. "
+        },
+        {
+          "text": "Radford et al., 2018, section 5",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "bert",
+      "level": 3,
+      "title": "BERT"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais GPT-1 ne pouvait que regarder à gauche. Pour générer un texte qui est exactement ce que nous voulons, puisque le futur n'a pas encore été écrit. Pour comprendre une phrase, cependant, il jette des informations utiles. Dans, la rive de la rivière, les mots après, bank, sont ce qui nous dit quel sens est destiné."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ELMo a regardé les deux côtés, mais seulement à travers deux modèles séparés qui ne se sont jamais vus du côté de l'autre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc un modèle pourrait utiliser les deux côtés dans chaque couche?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si chaque mot peut voir la phrase entière, alors le modèle peut simplement voir le mot qu'il est censé prédire, et la tâche devient triviale. "
+        },
+        {
+          "text": "Devlin et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La correction de BERT était de cacher la réponse. Il choisit 15 % des positions de jeton comme cibles de prédiction et, dans la plupart d'entre eux, remplace le mot par un jeton spécial [MASK]. Le modèle doit alors récupérer les mots originaux en utilisant le contexte des deux côtés. C'est l'objectif "
+        },
+        {
+          "text": "modèle de langage masqué",
+          "kind": "strong"
+        },
+        {
+          "text": ", et il permet à BERT d'utiliser un encodeur de transformateur sans masque causal du tout. "
+        },
+        {
+          "text": "Devlin et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a une petite ride, cependant. [MASK] n'apparaît jamais lorsque le modèle est plus tard affiné, donc l'entraînement seulement sur elle créerait un décalage. Ainsi, des positions choisies, 80% deviennent [MASK], 10% deviennent un jeton aléatoire et 10% gardent le mot original."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La recette originale a également ajouté "
+        },
+        {
+          "text": "prévision de la prochaine phrase",
+          "kind": "strong"
+        },
+        {
+          "text": ", où le modèle de la preuve de l'existence de deux segments se sont effectivement suivis dans le texte. "
+        },
+        {
+          "text": "Devlin et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez par les trois modèles ci-dessous et comparez ce que le vecteur peut utiliser à "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "BERT combine le contexte gauche et droit dans ses couches. GPT utilise le contexte causal. ELMo combine les sorties de modèles de langages différents, en avant et en arrière.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le panel GPT montre la représentation à ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ", qui peut utiliser ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": " et des jetons antérieurs. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": " utilise plutôt la position précédente.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BERT a été pré-formé sur BooksCorpus et Wikipedia anglaise, environ 3,3 milliards de mots au total, en deux tailles avec 110 millions et 340 millions de paramètres. Après un perfectionnement fin, il a établi de nouveaux résultats sur onze tâches, dont un score GLUE de 80.5, une amélioration absolue de 7,7 points. "
+        },
+        {
+          "text": "Devlin et al., 2018, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT et BERT ont donc fini sur deux chemins différents. L'objectif de gauche à droite de GPT permet de générer du texte, tandis que l'objectif masqué de BERT construit des représentations pour comprendre les tâches comme la classification et la réponse aux questions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous comparerons exactement ce que chacun voit et prévoit dans le prochain chapitre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "roberta",
+      "level": 3,
+      "title": "Pays"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après BERT, de nouveaux modèles ont rapidement commencé à le battre. Donc une question naturelle était d'où provenaient ces gains. Est-ce qu'ils provenaient des nouvelles idées, ou juste de plus en plus et de meilleure formation?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoBERTa, qui est revenue de 2019, a reformé BERT lui-même avec plus de soin. Sa conclusion était que BERT avait été "
+        },
+        {
+          "text": "considérablement sous-qualifiés",
+          "kind": "strong"
+        },
+        {
+          "text": ". Avec la même architecture de base et une meilleure recette de formation, il a égalé ou dépassé les résultats post-BERT les plus importants sur les points de repère évalués dans son étude de 2019. "
+        },
+        {
+          "text": "Liu et al., 2019, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoBERTa s'est entraînée sur plus de 160 Go de texte au lieu de 16 Go de BERT, a utilisé des lots beaucoup plus grands de 8 000 séquences et s'est entraînée pour plus longtemps. Il a également abandonné la prédiction de la prochaine sentence, qui a égalé ou légèrement amélioré les résultats dans ses expériences. "
+        },
+        {
+          "text": "Liu et al., 2019, sections 3.2, 4.2, 4.3 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et cela a changé la façon dont les masques étaient dessinés. Le script de données du BERT avait déjà stocké 10 copies masquées différentes de chaque séquence, donc plus de 40 époques chaque motif a été vu 4 fois. RoBERTa a plutôt dessiné un nouveau masque à chaque fois qu'une séquence était transmise au modèle. "
+        },
+        {
+          "text": "Liu et al., 2019, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "BERT script de préparation des données",
+          "kind": "link",
+          "href": "https://github.com/google-research/bert/blob/master/create_pretraining_data.py"
+        },
+        {
+          "text": " L'exemple simplifié ci-dessous suit une copie BERT stockée sur des passages sélectionnés, ainsi que de nouveaux motifs de masque RoBERTa."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un motif de masque BERT stocké se répète sur des passes sélectionnées, en plus de nouveaux motifs de masque RoBERTa.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est donc la leçon qui mérite d'être retenue pour le reste de cette section. Une comparaison entre deux modèles peut refléter les différences de données et de formation tout autant que les différences d'architecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même le résultat de la prochaine phrase le montre. L'ablation de BERT a révélé que l'enlever faisait mal, et RoBERTa suggère que le test n'aurait pu enlever que la perte tout en conservant le format d'entrée apparié de BERT. "
+        },
+        {
+          "text": "Liu et al., 2019, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Devlin et al., 2018, section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "xlnet",
+      "level": 3,
+      "title": "XLNet"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "XLNet, également de 2019, a attaqué l'objectif du BERT sous un angle différent. Il a mis en évidence deux faiblesses de masque."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier est le [MASK] qui se jetait lui-même, qui apparaît dans la préformation mais jamais dans la mise au point fine. Le second est plus subtil, parce que BERT prédit les mots masqués indépendamment l'un de l'autre."
+        },
+        {
+          "text": "Yang et consorts, 2019, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple du papier fait cela concret. Prenez, New York est une ville, et supposez que les deux, New, et, York, sont masqués. BERT prédit chacun de,est une ville, seul, donc la prédiction pour,York, ne peut pas utiliser le fait que,,, est beaucoup plus probable une fois,New, est là. "
+        },
+        {
+          "text": "Yang et consorts, 2019, section 2.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "XLNet continue de prédire les jetons l'un après l'autre, mais change l'ordre dans lequel il le fait. Pour chaque séquence d'entraînement, il échantillonne un "
+        },
+        {
+          "text": "ordre de factorisation",
+          "kind": "strong"
+        },
+        {
+          "text": " aléatoire, et un jeton peut utiliser les jetons qui lui sont présentés dans cet ordre. Cela signifie qu'un jeton peut tirer sur des mots de chaque côté de celui-ci dans la phrase. "
+        },
+        {
+          "text": "Yang et consorts, 2019, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez entre les trois ordres ci-dessous et regardez quels mots deviennent disponibles à,,,,."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le jeton cible est prédit sous différents ordres de factorisation, qui changent le contexte disponible sans altérer les positions de jeton de la phrase originale.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque mot garde sa position originale, et seul l'ordre de prédiction change. Donc, avec l'ordre, est, a, ville, New, York, le modèle prédit,York, de,New, et le reste, qui est exactement la dépendance BERT manque. Dans des paramètres comparables, XLNet a surpassé BERT sur 20 tâches. "
+        },
+        {
+          "text": "Yang et al., 2019, sections 2.2, 2.6 et 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous n'avons pas besoin de son mécanisme complet ici. Mais XLNet montre combien le choix de la tâche de prédiction était devenu une question de recherche en soi."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "t5",
+      "level": 2,
+      "title": "T5"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À la fin de 2019, il y avait beaucoup d'objectifs concurrents, d'architectures et de ensembles de données, et de nouvelles méthodes arrivaient plus rapidement que quiconque ne pouvait les comparer. Cela rendait assez difficile de savoir quelles contributions avaient réellement une importance. "
+        },
+        {
+          "text": "Raffel et al., 2020, section 1",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "T5 a essayé de le trier avec une étude vaste et systématique. Pour comparer tout sur des conditions égales, il a d'abord mis chaque tâche dans la même forme. "
+        },
+        {
+          "text": "texte à texte",
+          "kind": "strong"
+        },
+        {
+          "text": " Un préfixe court comme,translate l'anglais vers l'allemand, nomme la tâche. "
+        },
+        {
+          "text": "Raffel et al., 2020, section 2.4",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les exemples ci-dessous montrent d'abord ces formats de tâches.n, pas dans le cadre de l'objectif de corruption à portée séparée."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "En haut, les tâches en aval de T5 comme entrées de texte et sorties de texte. En bas, son objectif distinct de pré-formation de la corruption de portée.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle est un codeur-décodeur-décodeur-transfert, pré-formé avec "
+        },
+        {
+          "text": "la corruption de portée",
+          "kind": "strong"
+        },
+        {
+          "text": ". Environ 15% des jetons sont tombés, chaque série de jetons tombés est remplacée par un seul jeton sentinel, et le décodeur ne doit produire que les travées manquantes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le texte est venu de C4, une version nettoyée de Common Crawl d'environ 750 Go, et le plus grand modèle a eu 11 milliards de paramètres. Et les modèles finals libérés ont également mélangé des tâches supervisées dans cette pré-formation. "
+        },
+        {
+          "text": "Raffel et coll., 2020, sections 2.2, 3.1.4 et 3.7",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc T5 sépare deux choix que nous allons revenir à. Un modèle a une architecture particulière, et il est formé avec un objectif particulier.,Predict text, ne spécifie pas uniquement un."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gpt-2",
+      "level": 2,
+      "title": "GPT-2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant ce temps, GPT-2, publié plus tôt en 2019, avait fait l'inverse. Il a gardé le décodeur-seulement conception et la prédiction de prochain jeton, et a demandé jusqu'où cela pourrait aller avec plus de données et un modèle beaucoup plus grand. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les données étaient un nouveau scratch sur le Web appelé WebText. Plutôt que de prendre tout, les auteurs ont gardé des pages liées à partir des messages Reddit avec au moins 3 karma, comme un signal rugueux que d'autres utilisateurs les trouvaient valables. Après la duplication et le nettoyage, qui a donné un peu plus de 8 millions de documents et 40 Go de texte. Ils ont également supprimé Wikipedia, car c'est une source commune pour les ensembles de données d'évaluation. "
+        },
+        {
+          "text": "Radford et al., 2019, section 2.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le plus grand modèle avait 1,5 milliard de paramètres, sur un ordre de grandeur supérieur à GPT-1. Et même ce modèle ne correspondait pas encore à WebText. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partie intéressante était la façon dont elle a été évaluée. GPT-2 n'a pas été affiné pour ces tâches du tout. Au lieu de cela, chaque tâche a été écrite comme texte et le modèle a simplement continué. Pour la compréhension de lecture, l'invite a tenu un passage, la conversation jusqu'à présent et une finale, A:,. Pour résumer, c'était un article suivi de,TL;DR:,. "
+        },
+        {
+          "text": "Radford et al., 2019, sections 3.5 et 3.6",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez les deux exemples ci-dessous pour suivre chaque invitation dans une suite illustrative."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Deux formats de tâches GPT-2, avec du texte composé. Le modèle continue l'invite, et aucun changement de poids.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats ont été mitigés, et cela fait partie de ce qui les rend intéressants."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sans formation spécifique à la tâche, GPT-2 a établi de nouveaux résultats sur 7 des 8 ensembles de données de modélisation de langue sur lesquels il a été testé. En lecture, il a atteint 55 F1, correspondant ou battant 3 des 4 systèmes de base qui avaient formé sur plus de 127 000 exemples marqués. Mais ses résumés étaient encore rudimentaires par les mesures du papier, et sa traduction en anglais au français a marqué seulement 5 BLEU. "
+        },
+        {
+          "text": "Radford et al., 2019, sections 3.1, 3, 5, 3.7 et 6",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'idée derrière "
+        },
+        {
+          "text": "Évaluation zéro",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le papier GPT-2 a utilisé le terme pour n'importe quelle tâche tentée sans mise à jour des paramètres, et certaines de ses invites, comme celles de traduction, ont toujours tenu des paires d'exemples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "De toute façon, un prompt zéro-capture n'établit pas que les tâches ou les exemples connexes étaient absents du corpus de pré-formation et ne garantit pas une réponse réussie. Il nous donne une autre façon de tester ce que le modèle formé peut déjà faire. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 3.7",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Brown et al., 2020, section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gpt-3",
+      "level": 2,
+      "title": "GPT-3"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle le plus important avait 175 milliards de paramètres, plus de 100 fois le modèle GPT-2, et chaque modèle de la famille a été formé sur 300 milliards de jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il a gardé la prédiction du prochain jeton, mais il a aussi changé les données et quelques détails architecturaux. Donc ce n'était pas une expérience contrôlée dans laquelle seul le nombre de paramètres a changé. "
+        },
+        {
+          "text": "Brown et coll., 2020, sections 2.1 et 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le mélange de données mérite un examen plus attentif, car il prévoit un thème de cette section. Les sources n'ont pas été échantillonnées proportionnellement à leur taille. Les sources que les auteurs ont jugées de meilleure qualité ont été échantillonnées plus souvent. Ainsi, plus de 300 milliards de jetons, certains ensembles de données ont été vus jusqu'à 3,4 fois tandis que d'autres ont été vus moins qu'une fois. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le papier a également fait la façon principale d'utiliser le modèle, et il a comparé trois paramètres. Dans zéro-shot, l'invite décrit seulement la tâche. Dans un seul-shot, il ajoute une démonstration. Dans "
+        },
+        {
+          "text": "faible projectile",
+          "kind": "strong"
+        },
+        {
+          "text": ", il ajoute autant que s'adapte dans le contexte, habituellement 10 à 100. Son exemple de traduction montre les trois. "
+        },
+        {
+          "text": "Brown et coll., 2020, section 2 et figure 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Basculez entre les trois paramètres ci-dessous et comparez les changements dans l'invite."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Zero-shot, one-shot et peu de-shot invite pour la même tâche de traduction, à partir du papier GPT-3. Les poids du modèle ne changent en aucun d'eux.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant ce genre de "
+        },
+        {
+          "text": "L'apprentissage en contexte",
+          "kind": "strong"
+        },
+        {
+          "text": ", les démonstrations ne changent que le contexte utilisé pour prédire la réponse. Elles ne mettent pas à jour les paramètres du modèle. Et les modèles plus grands semblaient en sortir davantage, puisque l'écart entre les performances zéro-, un- et peu de-coups a souvent augmenté avec la taille du modèle. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le GPT-3 a montré des performances utiles sur un large éventail de tâches de cette façon. Mais le document était également clair sur l'endroit où il a lutté, par exemple sur les indices de référence ANLI et sur les ensembles de données de compréhension de la lecture comme RACE et QuAC. Il a également mesuré combien de données de référence avaient fui dans son texte de formation, un problème que nous allons rencontrer à nouveau dans l'évaluation. "
+        },
+        {
+          "text": "Brown et coll., 2020, sections 1, 4 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-prompting-changed",
+      "level": 1,
+      "title": "Ce qui a changé"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le changement important a été la façon dont un modèle pré-formation pouvait être utilisé. Outre l'affinage de ses paramètres, nous pourrions décrire une tâche ou la démontrer dans l'immédiat et évaluer la poursuite. La pré-formation pourrait soutenir plus que le format exact de son objectif de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cela ne rendait pas inutile le réglage fin des modèles de langue ou rend les assistants fiables. Une continuation plausible peut encore être fausse, incohérente ou sans rapport avec l'intention de l'utilisateur. La recherche sur l'accord d'instruction a démontré plus tard que la formation explicite pour le comportement désiré pourrait améliorer la façon dont les modèles répondent aux utilisateurs. "
+        },
+        {
+          "text": "Ouyang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour nous, la question utile est de savoir comment faire en sorte que la préformation produise un meilleur point de départ. L'augmentation de la taille du modèle est une option, mais elle concurrence pour les ressources avec la formation sur plus de jetons. Le reste de la section examine ces choix."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-modern-pre-training-recipe",
+      "level": 1,
+      "title": "La Recipe Préformation Moderne"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque modèle ne contient aucune recette. Chaque lab fait ses propres choix, et beaucoup de ces choix ne sont jamais publiés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous nous concentrerons donc sur les modèles de texte décodeurs et nous nous pencherons sur les rapports de formation qui décrivent leurs choix. Le rapport principal est le rapport Lama 3, qui couvre les modèles Lama 3.1 et sera aussi notre étude de cas finale. "
+        },
+        {
+          "text": "Équipe de Lama, 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et Lama 3 est un exemple utile précisément parce qu'il n'est pas exotique. Ses auteurs ont délibérément choisi un modèle standard de type dense sur un modèle de mélange de experts, pour maintenir la stabilité de l'entraînement. La plupart de leurs gains, ils rapportent, proviennent de meilleures données et plus d'échelle que d'une nouvelle architecture. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, sections 1 et 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-standard-architecture",
+      "level": 2,
+      "title": "Architecture standard"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le bloc que nous avons construit dans les fondations est toujours le point de départ. Un modèle comme la Llama 3 empile le même type de bloc, avec l'attention et un réseau de flux avant, une connexion résiduelle autour de chaque et la normalisation devant chacun."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui a changé, c'est surtout les parties à l'intérieur. Lorsque le papier original LLaMA énumérait ses différences par rapport au Transformer original, il y en avait trois, et chacun avait été emprunté à un modèle antérieur. "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La normalisation se déplaçait devant chaque sous-couche et passait à RMSNorm. Le réseau de transmission s'est déplacé vers SwiGLU. Les positions provenaient d'encastrements rotatifs, généralement appelés RoPE. Prenons-les un à la fois."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ROPE",
+          "kind": "strong"
+        },
+        {
+          "text": " a été mentionné pour la première fois dans "
+        },
+        {
+          "text": "Une note sur les LLM modernes",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding#a-note-on-modern-llms",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". Au lieu d'ajouter un vecteur de position à l'entrée, il tourne chaque requête et vecteur clé à l'intérieur de l'attention par un angle qui dépend de la position du jeton. Pour la requête fixe et le contenu de la clé, les rotations font que leur produit de point dépend de la distance entre les positions. Le déplacement des deux positions laisse également le produit à point inchangé. Les vecteurs de contenu d'un modèle complet peuvent encore changer avec le texte environnant. "
+        },
+        {
+          "text": "Su et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais RoPE ne fait pas en soi un travail de modèle sur des textes plus long que ceux sur lesquels il a été formé. Le document d'Interpolation Position a constaté que pousser un modèle RoPE au-delà de sa longueur d'entraînement peut produire des scores d'attention catastrophiquement élevé. Avec elle, les modèles LLaMA ont été étendus à 32,768 jetons dans 1000 étapes de mise en forme fine. "
+        },
+        {
+          "text": "Chen et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 a pris un itinéraire connexe. Il a porté le paramètre de base de RoPE à 500 000 pour mieux soutenir les contextes longs, et a ensuite étendu son contexte de 8K à 128K jetons dans une étape de formation dédiée. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, sections 3.2 et 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons déjà rencontré "
+        },
+        {
+          "text": "RMSNorm",
+          "kind": "strong"
+        },
+        {
+          "text": " dans "
+        },
+        {
+          "text": "Normalisation des couches",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Il passe la soustraction moyenne de LayerNorm, divise par la moyenne de racine carré avec un petit stabilisateur, et applique une échelle apprise. Ses auteurs ont rapporté des performances comparables à LayerNorm tout en réduisant le temps de fonctionnement de 7 à 64% dans leurs modèles. "
+        },
+        {
+          "text": "Zhang et Sennrich, 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.07467"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SwiGLU",
+          "kind": "strong"
+        },
+        {
+          "text": " modifie le réseau de flux, qui "
+        },
+        {
+          "text": "À l'intérieur du réseau de transmissions",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#inside-the-feed-forward-network",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": " Au lieu d'une matrice élargie suivie d'une activation, elle en utilise deux en parallèle. L'un passe par une activation Swish et agit comme une porte sur l'autre, et les deux sont multipliés par élément. "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la recette originale LLaMA, la largeur cachée est réduite aux deux tiers de la largeur habituelle quatre fois la largeur du modèle, avant l'arrondi spécifique à la mise en œuvre, qui maintient le total environ la même. Shazeer a trouvé que des variantes fermées comme cette qualité améliorée dans ses expériences, bien qu'il n'a ouvertement pas offert d'explication pour pourquoi ils fonctionnent. "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 utilise également une attention groupée avec 8 têtes de valeur clé, que nous avons "
+        },
+        {
+          "text": "le chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#grouped-query-attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". Il réduit la valeur de la clé cache et accélère la génération. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Attention aux éclairs",
+          "kind": "strong"
+        },
+        {
+          "text": " est un changement différent, car il ne modifie pas ce que le modèle calcule du tout. L'attention standard écrit la grille complète des scores à la mémoire principale large mais lente du GPU, puis le relit. FlashAttention fonctionne plutôt à travers le calcul dans les tuiles qui s'intègrent dans la mémoire sur puce beaucoup plus rapide. Cela réduit le trafic de mémoire tout en produisant toujours l'attention exacte. Dans son document, il a donné une vitesse de 15 % de formation de bout en bout sur BERT-large par rapport au précédent record de vitesse. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, aucun de ces changements le travail de base d'un modèle de décodeur-seulement. Ils rendent la gestion de la position plus flexible, s'entraînent plus stable et bon marché, et courent plus vite."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Objectifs de la formation et détails architecturaux",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " passe par chacun et le problème qu'il aborde."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data",
+      "level": 2,
+      "title": "Données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre série de récits GPT-2 a utilisé 5 000 histoires d'un ensemble de données que quelqu'un d'autre avait déjà préparé. À plus grande échelle, préparer cette collection devient une grande partie du travail. Le pipeline de Llama 3 donne une idée de ce que cela implique. partir des pages Web, l'équipe a filtré des sites et des pages dangereux avec de grandes quantités de renseignements personnels, et extrait du texte propre du HTML."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, il a supprimé des duplicata trois fois plus, pour les URLs répétées, les documents quasi duplicata et les lignes répétées. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le dernier mélange était d'environ 50 % de connaissances générales, 25 % de mathématiques et de raisonnement, 17 % de codes et 8 % de textes multilingues. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc le texte web est-il juste de faible qualité?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pas nécessairement. L'étude de RefenddWeb a montré que les données web seules, correctement filtrées et dédoublementées, pourraient former des modèles qui surpassaient significativement les modèles formés sur The Pile, un mélange de sources curées. Et même après un filtrage lourd, il a encore extrait cinq billions de jetons de Common Crawl. "
+        },
+        {
+          "text": "Penedo et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela ne signifie pas non plus qu'une source curée n'est jamais meilleure. Ce qui importe, c'est le filtrage et les conditions dans lesquelles le résultat est évalué. "
+        },
+        {
+          "text": "la taille du corpus disponible",
+          "kind": "strong"
+        },
+        {
+          "text": " de "
+        },
+        {
+          "text": "le nombre de jetons traités pendant la formation;",
+          "kind": "strong"
+        },
+        {
+          "text": ". Nous avons déjà vu l'écart dans le mélange de GPT-3, où certaines sources ont été lues plus de trois fois et d'autres moins qu'une fois."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour illustrer plus simplement, un corpus d'un milliard de jetons contribue à deux milliards de jetons traités si le modèle lit chaque jeton deux fois. L'échantillonnage d'une source augmente plus souvent son influence sur le modèle, mais il n'ajoute pas de nouveau texte à la collection."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et tout cela doit se faire sans laisser le matériel d'évaluation s'infiltrer dans les données de formation. "
+        },
+        {
+          "text": "Formation Ingénierie des données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " suit ces décisions du texte brut aux lots de formation, y compris la façon de garder les données d'évaluation séparées."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-training-process",
+      "level": 2,
+      "title": "Le processus de formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les avant-buts, les pertes, les arrière-buts et la mise à jour des paramètres sont les mêmes que nous avons écrit dans le chapitre GPT-2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À quoi ressemble donc la formation à l'échelle?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La lama 3 405B a été formée sur des GPUs jusqu'à 16 384 H100. Un modèle qui ne s'adapte pas à un GPU, donc le travail est divisé en quatre voies, à travers le poids des années 1990, à travers des groupes de couches, à travers des morceaux de chaque séquence et à travers des lots de données. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, sections 3.3.1 et 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant une période de 54 jours de pré-formation, le travail a été interrompu 466 fois, dont 419 de façon inattendue. Environ 78 % des imprévus ont été attribués à des problèmes matériels confirmés ou soupçonnés, comme les GPU défaillants. Malgré cela, l'équipe a maintenu le temps d'entraînement efficace au-dessus de 90%. Donc, la récupération rapide des échecs fait partie de la recette, pas une réflexion après coup. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La recette change également au cours d'une course, qui est facile à manquer si on voit pré-entraînement comme une longue boucle, sans changement. Lama 3 405B a commencé avec des lots de jetons 4M faits de séquences 4,096-token. Il a doublé à la fois après 252M jetons, et a doublé le lot à 16M jetons après 2,87T jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au cours de la course, l'équipe a augmenté la part de données non anglaises, augmenté les maths, ajouté des données web plus récentes vers la fin, et réduit les sous-ensembles d'échantillons plus tard trouvés comme étant de qualité inférieure. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les dernières étapes avaient des emplois propres. Le contexte a été étendu de 8K à 128K jetons en six étapes, utilisant environ 800B jetons. Ensuite, sur les derniers jetons 40M, le taux d'apprentissage a été recuit à zéro tandis que les sources de la plus haute qualité ont été augmentées. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, sections 3.4.2 et 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que rien de cela n'introduit un nouvel objectif. Le modèle est encore en train de prédire le prochain jeton, et quels changements sont les données, la longueur du contexte et le calendrier. L'apprentissage des programmes, qui commande les données de plus en plus difficile, est un moyen de planifier de tels changements. Mais ce n'est pas une étape obligatoire dans chaque recette."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons séparer trois questions au fur et à mesure. "
+        },
+        {
+          "text": "Infrastructure",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " demande comment exécuter la course. "
+        },
+        {
+          "text": "Étapes ultérieures de la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": " examiner comment adapter la recette. "
+        },
+        {
+          "text": "Évaluation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " demande si les points de contrôle qui en résultent améliorent les capacités dont nous avons besoin."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-scaling-law",
+      "level": 2,
+      "title": "La loi sur l'élargissement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Compte tenu d'un budget de calcul de la formation fixe, comment le répartir entre la taille du modèle et les données de formation?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux tirent l'un contre l'autre, parce que les deux calculent les coûts. Une estimation commune est que la formation prend environ 6 opérations de point flottant par paramètre pour chaque jeton."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "C \\approx 6ND"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " est le nombre de paramètres du modèle et "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " C'est une estimation approximative pour les modèles denses lorsque les opérations principales de la matrice des paramètres dominent. L'attention à longue longueur de séquence et les choix de mise en œuvre peuvent ajouter des coûts substantiels, donc c'est une approximation de planification plutôt qu'un budget matériel complet. "
+        },
+        {
+          "text": "Kaplan et al., 2020, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La lama 3 405B rend cela concret. Six fois 405 milliards de paramètres multipliés par 15,6 billions de jetons se rapportent à environ "
+        },
+        {
+          "kind": "math",
+          "text": "3.8 \\times 10^{25}"
+        },
+        {
+          "text": " opérations, qui correspondent au budget de formation que son rapport donne. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc pour ce budget, un modèle plus grand aurait dû voir moins de jetons, et un plus petit aurait pu voir plus. Chaque fraction le long de cette ligne coûte la même chose."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un budget de calcul partagé entre la taille du modèle et les jetons d'entraînement, avec la règle de pouce de Chinchilla, Lama 3 405B et le rapport GPT-3 marqué.",
+      "index": 12
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le point GPT-3-ratio est hypothétique : il applique le rapport jetons par paramètre de GPT-3 à ce budget de calcul plus grand. Ce n'est pas la taille ou la formation de GPT-3 lui-même. Le point Chinchilla-ratio applique également la règle du pouce à ce budget.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors, où devrions-nous être?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des travaux antérieurs de Kaplan et al. ont suggéré de mettre la plupart des calculs supplémentaires dans un modèle plus grand, avec la meilleure taille de modèle en croissance à peu près comme calcul à la puissance 0.73. "
+        },
+        {
+          "text": "Kaplan et al., 2020, section 6.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'étude Chinchilla a atteint une réponse différente. Ses auteurs ont formé plus de 400 modèles et ont constaté que la taille du modèle et les jetons de formation devraient croître à peu près au même rythme. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour tester cela, ils ont formé Chinchilla avec des paramètres 70B sur des jetons 1.4T, en utilisant approximativement le même budget de calcul que Gopher, un modèle 280B-paramètre formé sur des jetons 300B. Et Chinchilla, quatre fois plus petit, surperformé Gopher sur une large gamme de tâches. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, sections 1 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ses résultats sont souvent résumés comme étant environ 20 jetons de formation par paramètre, par exemple environ 20 milliards de jetons pour un modèle à 1 milliard de paramètres. C'est un guide empirique dans des conditions particulières, pas une exigence pour chaque modèle. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, section 3.4 et tableau 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 montre pourquoi. L'équipe a installé sa propre loi de mise à l'échelle sur ses propres données, et pour son budget qui a suggéré environ 402 paramètres B sur les jetons 16.55T. Cela est plus proche de 40 jetons par paramètre que 20. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'utilisation prévue compte aussi. Un modèle plus petit est moins cher à exécuter chaque fois que quelqu'un l'utilise, donc dépenser de la formation supplémentaire sur elle peut payer si elle servira de nombreuses demandes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'équipe de Lama a fait exactement cela, en formant ses modèles plus petits beaucoup plus longtemps que calcul-optimal. Il a déclaré qu'ils fonctionnent mieux que calcul-optimal modèles à la même inférence budget. Nous allons examiner ceci dans "
+        },
+        {
+          "text": "Élargissement des lois et optimisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ", puis revenir aux choix déclarés dans "
+        },
+        {
+          "text": "l'étude de cas de Lama",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Équipe de Lama, 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À la fin de cette section, vous devriez être en mesure de lire une recette de formation et expliquer comment son objectif, son architecture, ses données, son budget de calcul, ses systèmes et son évaluation s'harmonisent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat de ce processus est un modèle de base. Il peut déjà répondre utilement à certaines sollicitations, mais rendre le comportement souhaité plus cohérent est un problème de formation supplémentaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons atteindre ce problème dans la formation post-entraînement. D'abord, regardons "
+        },
+        {
+          "text": "ce que le modèle est formé à prédire et les choix architecturaux qui le soutiennent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Mikolov et al., Apprentissage des représentations de mots dans l'espace vectoriel",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1301.3781"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Peters et coll., Représentations de mots contextuelles profondes",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1802.05365"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Howard et Ruder, Modèle de langage universel Fine-tunning pour la classification des textes",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1801.06146"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., L'attention est tout ce dont vous avez besoin",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Améliorer la compréhension linguistique par une formation pré-générative",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1810.04805"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., RoBERTa",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1907.11692"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google Research, script de préparation des données BERT",
+                "kind": "link",
+                "href": "https://github.com/google-research/bert/blob/master/create_pretraining_data.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yang et al., XLNet",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1906.08237"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Raffel et coll., Explorer les limites de l'apprentissage par transfert avec un transformateur de texte à texte unifié",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Les modèles linguistiques sont des apprenants multitâches non supervisés",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Modèles linguistiques de formation à suivre les instructions avec rétroaction humaine",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Équipe de Lama, la troupeau de Lama 3 de modèles",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Modèles de langue de fondation ouverts et efficaces",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et coll., Élargissement de la fenêtre contextuelle des modèles de langue élargie par interpolation positionnelle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.15595"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et Sennrich, normalisation de la couche carrée moyenne des racines",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.07467"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, GLU Variants Améliorateur",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.05202"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et coll., FlashAttention",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Penedo et al., The RefinedWeb Dataset for Falcon LLM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.01116"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kaplan et al., Écaillement des lois pour les modèles de langues neurales",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2001.08361"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hoffmann et al., Formation de modèles de grande langue pour calcul-optimal",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.15556"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ressources suivantes fournissent des explications complémentaires."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Jay Alammar, The Illustrated BERT, ELMo et co.",
+                "kind": "link",
+                "href": "https://jalammar.github.io/illustrated-bert/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lilian Weng, Modèles linguistiques généralisés",
+                "kind": "link",
+                "href": "https://lilianweng.github.io/posts/2019-01-31-lm/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sebastian Ruder, le Moment ImageNet du NLP a été arrêté",
+                "kind": "link",
+                "href": "https://thegradient.pub/nlp-imagenet/"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "d4ee0691bcdc047289b0b12e8d1ebb563236374377bcb2be76c73a558f2d65bd",
+  "translation": "machine"
+}

@@ -1,0 +1,3242 @@
+{
+  "id": "llm-fundamentals/pre-training/training-infrastructure-and-systems",
+  "title": "Training Infrastructure and Systems",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ", we ended with a versioned corpus and a plan for turning it into batches. Now imagine that the model we want to train has 70 billion parameters."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have the data. We have an architecture and an optimizer. But the training state does not fit on one GPU, and spreading it across more GPUs creates another problem."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "How do we keep all those devices doing useful work on the same training run?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The OPT example in "
+        },
+        {
+          "text": "Scaling Laws and Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#what-training-runs-look-like",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " showed why restarting is part of that problem."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 offers another measure of that risk. In a 54-day snapshot of 405B pre-training, the team recorded 419 unexpected interruptions. The "
+        },
+        {
+          "text": "Llama 3 case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3#reliability-at-scale",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": " examines their causes. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the job is larger than making one forward pass fast. We need enough memory, an efficient division of work, a reliable supply of batches and a way to resume after something fails. Let's build up those pieces."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-fundamental-problem",
+      "level": 1,
+      "title": "The Fundamental Problem"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training a language model on one GPU has a familiar loop. Load a batch, compute the forward pass, backpropagate the loss and update the weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first constraint is memory. The weights are only one part of what has to stay available during that loop."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider our hypothetical 70B model trained with the mixed-precision Adam setup from "
+        },
+        {
+          "text": "Mixed Precision",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#mixed-precision",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ". It keeps working weights and gradients in 16-bit format, while the optimizer keeps an FP32 master copy and two FP32 moments."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That adds up to the 16 bytes per parameter used in the ZeRO paper. Real implementations can store gradients or parameters differently, so this is a stated setup for our example. "
+        },
+        {
+          "text": "Rajbhandari et al., 2020, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "State"
+            }
+          ],
+          [
+            {
+              "text": "Bytes per parameter"
+            }
+          ],
+          [
+            {
+              "text": "Size for 70B parameters"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "16-bit working weights"
+            }
+          ],
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "140 GB"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "16-bit gradients"
+            }
+          ],
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "140 GB"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "FP32 master weights"
+            }
+          ],
+          [
+            {
+              "text": "4"
+            }
+          ],
+          [
+            {
+              "text": "280 GB"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "FP32 first and second moments"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "560 GB"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Total model state"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "1,120 GB"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here GB and TB are decimal units. The total is 1.12 TB before saved activations, temporary tensors, communication buffers and kernel workspaces."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That distinction matters. Model-state size follows the parameter count and storage scheme. Activation memory also depends on the sequence length, local micro-batch, architecture, attention implementation and recomputation policy. We cannot borrow an activation measurement from a smaller model and simply add it to this total."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For GPUs with 80 GB each, dividing 1,120 by 80 gives a lower bound of 14 devices just for the aggregate model-state capacity. It is not a usable training configuration. Real partitions need space for everything else, and some tensors may still be replicated or gathered temporarily."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But fitting the state is only the first hurdle. Once we split the work, devices have to exchange gradients, parameters or activations. Some of that "
+        },
+        {
+          "text": "communication",
+          "kind": "strong"
+        },
+        {
+          "text": " can overlap with computation. The part left on the critical path still lengthens the step."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even with fast links, synchronized work waits for its slowest participant. A slow device or congested link can delay the others, so "
+        },
+        {
+          "text": "load balance",
+          "kind": "strong"
+        },
+        {
+          "text": " matters too. We need to measure where time is spent, not just how evenly model state is stored. "
+        },
+        {
+          "text": "Wu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2410.12588"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And a failed process can interrupt the coordinated job even if the surviving GPUs are healthy. So "
+        },
+        {
+          "text": "fault tolerance",
+          "kind": "strong"
+        },
+        {
+          "text": " is part of the same design. We need to know how much completed work we can preserve and how reliably we can restart. We will return to that after working out how the model is distributed."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "parallelism-strategies",
+      "level": 1,
+      "title": "Parallelism Strategies"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The 70B model needs more than one GPU just to hold its state. But there is more than one way to divide the work. We can give different examples to model replicas, split individual matrix operations, assign groups of layers to different devices, or distribute parts of a long sequence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These choices solve different problems. Replication can increase throughput without reducing each replica's memory. Sharding reduces repeated storage, but adds transfers. Splitting a layer's computation can make that layer fit and run across several devices."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a practical configuration often combines several splits. Names such as “3D” and “4D” count the chosen parallel dimensions, so we need to check which ones a paper means."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Expert parallelism adds another possibility for mixture-of-experts models, covered in "
+        },
+        {
+          "text": "Mixture of Experts",
+          "kind": "link",
+          "href": "/en/advanced/mixture-of-experts/mixture-of-experts-moe",
+          "lessonId": "advanced/mixture-of-experts/mixture-of-experts-moe"
+        },
+        {
+          "text": ". Here we will follow a dense transformer."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-parallelism",
+      "level": 2,
+      "title": "Data Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Data parallelism is the natural starting point when we want to process more examples at once. Each replica begins with the same model and works on different examples. But the replicas must agree on one gradient update before they change their weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here a "
+        },
+        {
+          "text": "rank",
+          "kind": "strong"
+        },
+        {
+          "text": " identifies a process within a group. In the common one-process-per-GPU setup, each rank controls one GPU. The process group determines which ranks participate in a particular operation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Three collective operations will help us describe both replica synchronization and the sharding we will add later. "
+        },
+        {
+          "text": "NVIDIA, NCCL collective operations",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Follow each operation below, comparing what every rank holds before and after it."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "All-reduce, all-gather and reduce-scatter over four ranks. Colors show which rank each piece came from, and grey marks a sum over all four.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "NVIDIA, NCCL collective operations",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "All-reduce",
+                "kind": "strong"
+              },
+              {
+                "text": " combines corresponding entries, for example by summing them, and returns the reduced result to every rank."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "All-gather",
+                "kind": "strong"
+              },
+              {
+                "text": " collects separate pieces so that every rank receives their concatenation."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Reduce-scatter",
+                "kind": "strong"
+              },
+              {
+                "text": " reduces corresponding entries and gives each rank a different piece of the reduced result."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "An all-reduce sum is not automatically an average. Averaging also requires the appropriate normalization. And reduce-scatter followed by all-gather can produce the same result as an all-reduce, which will become useful when we discuss sequence parallelism."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is one more word we will need. A "
+        },
+        {
+          "text": "shard",
+          "kind": "strong"
+        },
+        {
+          "text": " is a partition of a tensor or state. For example, a matrix can be divided into column blocks. The full logical matrix still exists, but each device stores only its assigned part. The partition need not be one contiguous range in the original storage layout."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now suppose we have eight replicas and a global batch of 512 equally weighted examples. Each replica processes 64 examples, computes its local mean gradient and participates in an average across replicas. Each then applies the same optimizer update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the steps below to follow each replica from its local gradient to the shared update."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Data parallelism with eight replicas, as in the example above. Each replica computes a gradient on its own 64 examples. Reduction and normalization give every copy the same average gradient for its update.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But that average assumes equal contributions from the replicas. If they contain different numbers of scored tokens, averaging their local mean losses equally does not give every token equal weight."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The token-weighted calculation from "
+        },
+        {
+          "text": "Building a Large Batch",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#building-a-large-batch",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " still applies across replicas."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pytorch-implementations",
+      "level": 3,
+      "title": "PyTorch implementations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PyTorch's "
+        },
+        {
+          "text": "DistributedDataParallel",
+          "kind": "code"
+        },
+        {
+          "text": ", usually called DDP, coordinates the replica pattern we just followed. It commonly uses one process per GPU and synchronizes gradient buckets during backward. The application must still arrange for ranks to receive the intended data. "
+        },
+        {
+          "text": "PyTorch, DDP design",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/notes/ddp.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DDP with an ordinary unsharded optimizer leaves a complete model, gradients and optimizer state on each replica. It helps process more data in parallel, but it does not make a model that exceeds one device's memory suddenly fit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So ZeRO approaches that storage problem by partitioning state across the data-parallel group. Its three stages remove progressively more replication. "
+        },
+        {
+          "text": "Rajbhandari et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Select each stage below to see which additional state is sharded and how much model-state memory remains on one GPU."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "ZeRO's model-state example, a 7.5B-parameter model over 64 data-parallel ranks. Each stage shards one more kind of state, from 120 GB per GPU down to 1.9 GB. These are model-state numbers, not total peak training memory.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Rajbhandari et al., 2020, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Strategy"
+            }
+          ],
+          [
+            {
+              "text": "Optimizer state"
+            }
+          ],
+          [
+            {
+              "text": "Gradients"
+            }
+          ],
+          [
+            {
+              "text": "Persistent parameter storage"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Ordinary replicated training"
+            }
+          ],
+          [
+            {
+              "text": "Replicated"
+            }
+          ],
+          [
+            {
+              "text": "Replicated"
+            }
+          ],
+          [
+            {
+              "text": "Replicated"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ZeRO Stage 1"
+            }
+          ],
+          [
+            {
+              "text": "Sharded"
+            }
+          ],
+          [
+            {
+              "text": "Replicated"
+            }
+          ],
+          [
+            {
+              "text": "Replicated"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ZeRO Stage 2"
+            }
+          ],
+          [
+            {
+              "text": "Sharded"
+            }
+          ],
+          [
+            {
+              "text": "Sharded"
+            }
+          ],
+          [
+            {
+              "text": "Replicated"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ZeRO Stage 3"
+            }
+          ],
+          [
+            {
+              "text": "Sharded"
+            }
+          ],
+          [
+            {
+              "text": "Sharded"
+            }
+          ],
+          [
+            {
+              "text": "Sharded"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At Stage 1, each rank updates its assigned parameter partition and shares the updated values. Stage 2 also reduces gradients to their owning ranks."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Stage 3 goes further. Ranks gather parameter groups when computation needs them, then can release and regather those groups. That trades memory against communication. "
+        },
+        {
+          "text": "DeepSpeed, ZeRO",
+          "kind": "link",
+          "href": "https://deepspeed.readthedocs.io/en/latest/zero3.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Under our 16-byte accounting, a 70B model has 1,120 GB of model state. Spread evenly over 64 ranks, that is 17.5 GB each. But this is only the state that stays put between steps. Gathered parameters, activations and buffers still have to fit on top of it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive below runs this accounting for each ZeRO stage. Pick a model size and move the number of data-parallel ranks. Stages 1 and 2 stop shrinking however many ranks we add, because every rank still keeps a full copy of the 16-bit weights, and at stage 1 the gradients too."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Model state per GPU for a chosen model size and number of data-parallel ranks, replicated and under each ZeRO stage, against an 80 GB GPU",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PyTorch FSDP applies the same broad fully sharded data-parallel idea. Its grouping, precision and resharding choices determine when full parameter groups are available and how much memory is saved. "
+        },
+        {
+          "text": "PyTorch, FSDP2",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So different implementations and configurations need their own measurements."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "model-parallelism",
+      "level": 2,
+      "title": "Model Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sharded data parallelism changes where state lives. But each replica still performs the model's full sequence of layer computations for its own examples, gathering what it needs along the way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Model parallelism also divides that computation. We can split the work inside a layer or split the depth into stages. Both can be useful even when sharding alone gives us enough storage, because the size and timing of the individual operations matter too."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "tensor-parallelism",
+      "level": 3,
+      "title": "Tensor Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what happens if we divide a single layer's computation? Megatron-LM showed how to split transformer operations while keeping much of the work local between communication points. "
+        },
+        {
+          "text": "Shoeybi et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1909.08053"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Switch between forward and backward below to see where each pass needs an all-reduce."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Tensor parallel attention and MLP regions in one transformer layer. f does nothing in the forward pass and all-reduces in the backward pass, and the barred f does the opposite.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Korthikanti et al., 2022, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider GPT-3's published 175B configuration. It has a hidden width of 12,288 and an MLP intermediate width of 49,152. "
+        },
+        {
+          "text": "Brown et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ignoring biases, the two MLP matrices therefore have shapes "
+        },
+        {
+          "kind": "math",
+          "text": "12{,}288\\times49{,}152"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "49{,}152\\times12{,}288"
+        },
+        {
+          "text": ". That is about 604 million parameters in each matrix."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the four-GPU example below to follow the local calculations through to the shared output."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "An illustrative four-GPU MLP split using GPT-3's published dimensions. A is cut into column blocks and B into matching row blocks, so each GPU works alone until one all-reduce sums the four partial outputs.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With four GPUs, split the first matrix into four blocks of 12,288 output columns. Each GPU receives the same input and multiplies it by its own "
+        },
+        {
+          "kind": "math",
+          "text": "12{,}288\\times12{,}288"
+        },
+        {
+          "text": " weight block. It produces one quarter of the intermediate features, then applies GELU locally."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The second matrix is split along its input rows to match those feature blocks. Each GPU multiplies its local activations by its corresponding weight block, producing a partial contribution to every output feature. Sum those contributions and we have the complete MLP output."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So with "
+        },
+        {
+          "kind": "math",
+          "text": "A_i"
+        },
+        {
+          "text": " the column shards and "
+        },
+        {
+          "kind": "math",
+          "text": "B_i"
+        },
+        {
+          "text": " the matching row shards, we can write the result as"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "Y=\\sum_{i=1}^{4}\\operatorname{GELU}(XA_i)B_i."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first multiplication needs no exchange once the input is present on each rank. The second produces contributions that need reduction. Backward has corresponding communication, so “no communication” describes a local part of the calculation, not the entire layer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Attention follows a similar pattern. GPT-3's 96 query heads divide into 12 heads per GPU with eight-way tensor parallelism."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Megatron's standard multi-head layout, ranks compute their local heads and apply the matching rows of the output projection. Then they reduce the partial outputs. Simply gathering the head outputs would miss that final projection. "
+        },
+        {
+          "text": "Shoeybi et al., 2019, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1909.08053"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This describes standard multi-head attention. Grouped-query attention needs additional care because its query-head and key/value-head counts can differ, as we saw in "
+        },
+        {
+          "text": "Grouped-Query Attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#grouped-query-attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This arrangement is useful, but its efficiency depends on matrix sizes and the links connecting the ranks. Splitting a matrix more finely gives each device less arithmetic to do while adding communication dependencies. We need to measure where that tradeoff helps for the chosen layer shapes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pipeline-parallelism",
+      "level": 3,
+      "title": "Pipeline Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Splitting a layer is one option. We can also divide the model's depth, so different devices hold different groups of layers. This is "
+        },
+        {
+          "text": "pipeline parallelism",
+          "kind": "strong"
+        },
+        {
+          "text": ". For a simple 96-layer example with eight stages, each stage could hold 12 layers. A stage can itself use several tensor-parallel GPUs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose one pipeline replica receives 512 examples. Divide them into 16 micro-batches of 32. After stage 0 finishes the first micro-batch, it sends the activations to stage 1 and starts the next micro-batch. Several stages can now work on different micro-batches at the same time."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the pipeline is not busy from the first moment to the last. Some stages wait while it fills and drains. That idle time is the "
+        },
+        {
+          "text": "pipeline bubble",
+          "kind": "strong"
+        },
+        {
+          "text": ". More micro-batches can spread it over more useful work, though they can also change activation storage, kernel efficiency or the effective batch."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPipe provides a useful starting picture. It processes the micro-batches forward, then backward, and accumulates their gradients into one synchronous update. "
+        },
+        {
+          "text": "Huang et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1811.06965"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the two schedules below, or choose a stage to compare how they fill, run backward and finish the update."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPipe on four devices. Top, one batch passes through the devices one at a time. Bottom, four micro-batches overlap, and the idle wedges at the start and end are the pipeline bubble.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Huang et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1811.06965"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the top schedule, most devices wait while one batch travels through the model. The bottom schedule overlaps work on different micro-batches. The parameters stay fixed until the accumulated update, so the schedule still represents one batch update under the same loss-normalization assumptions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how large is that bubble? For a balanced synchronous pipeline with "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " stages and "
+        },
+        {
+          "kind": "math",
+          "text": "m"
+        },
+        {
+          "text": " micro-batches, the simple flush-schedule model gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{bubble fraction}=\\frac{p-1}{m+p-1}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This assumes equal stage costs and ignores communication and other scheduling overheads. With eight stages and 16 micro-batches, the idle fraction is "
+        },
+        {
+          "kind": "math",
+          "text": "7/23\\approx30.4\\%"
+        },
+        {
+          "text": ". With 64 micro-batches, it falls to "
+        },
+        {
+          "kind": "math",
+          "text": "7/71\\approx9.9\\%"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You may also see "
+        },
+        {
+          "kind": "math",
+          "text": "7/64\\approx10.9\\%"
+        },
+        {
+          "text": " reported for that second case. It measures overhead relative to ideal useful time, so its denominator is different. "
+        },
+        {
+          "text": "Narayanan et al., 2021, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.04473"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The bubble is only one cost. Scheduling also controls how long activations stay live. A synchronous "
+        },
+        {
+          "text": "1F1B",
+          "kind": "strong"
+        },
+        {
+          "text": " schedule alternates one forward and one backward operation after warmup, then finishes the outstanding work before the optimizer update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That non-interleaved schedule can reduce activation storage while retaining the same idealized bubble as GPipe. Interleaving multiple model chunks per rank can change the bubble too. "
+        },
+        {
+          "text": "Narayanan et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.04473"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive below simulates three schedules, assuming forward and backward passes take the same time. Set eight GPUs, one per pipeline stage, and 16 micro-batches to see the 30.4% from above. Then add more micro-batches."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now switch to 1F1B. The idle fraction stays the same, but the first stage holds at most eight live micro-batches. In a general layout, this bound follows the number of stages, and a stage can itself use several GPUs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interleaved option splits each rank's layers into two chunks. Llama 3 used this kind of schedule with eight stages on four pipeline ranks."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the idealized two-chunk model, bubble time relative to useful work is halved while pipeline communication volume doubles. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Narayanan et al., 2021, Section 2.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.04473"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For eight pipeline ranks and 16 micro-batches, the interactive shows the resulting idle share falling from 30.4% to 17.9%."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Play a schedule or move the time slot slider to follow the operations in order. The idle fraction and peak activation readouts summarize the full schedule."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPipe, 1F1B and interleaved pipeline schedules for a chosen number of GPUs and micro-batches, with the idle share and the first GPU's peak activations",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The name 1F1B also appears in the original PipeDream work, but there it allowed asynchronous updates with weight versions. The schedule in this interactive instead completes a synchronous batch before updating. "
+        },
+        {
+          "text": "Harlap et al., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1806.03377"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sequence-parallelism",
+      "level": 2,
+      "title": "Sequence Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tensor parallelism has made the large matrix operations smaller. But some activations still sit in full on every rank. In the Megatron terminology used here, sequence parallelism removes that replication in tokenwise parts of the transformer block."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choose the attention or MLP half below, then step through the forward pass from local normalization to local dropout."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Megatron tensor and sequence parallelism. LayerNorm and dropout work on slices of the sequence. Going forward, g all-gathers those slices for a tensor-parallel region and the barred g reduce-scatters its output. Backward uses the reverse operations.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Korthikanti et al., 2022, Figure 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why can normalization stay local? LayerNorm normalizes the hidden features of each token, so it does not need the other tokens' hidden vectors. Dropout is also local once the intended random-number behavior is handled."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the blue regions in the diagram can keep separate token slices on different ranks. "
+        },
+        {
+          "text": "Korthikanti et al., 2022, Section 4.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the tensor-parallel region still needs the full sequence. An all-gather supplies it to each local weight shard. At the region's output, reduce-scatter combines the partial results and leaves each rank with a sequence slice again."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Together, those operations replace the corresponding all-reduce pattern. The paper's communication-volume argument does not mean every implementation has identical latency. "
+        },
+        {
+          "text": "Korthikanti et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a small memory calculation, take one 16-bit hidden-state tensor with shape "
+        },
+        {
+          "kind": "math",
+          "text": "[1,8192,12288]"
+        },
+        {
+          "text": ". It contains 100,663,296 values and occupies 192 MiB. Replicated across eight ranks, each holds all 192 MiB. Sharding this tensor along the sequence leaves 24 MiB per rank, representing 1,024 tokens each."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That calculation concerns one tensor at a sequence-parallel boundary. It is not the total activation memory of the network. Attention, the MLP, saved backward intermediates and temporary gathers have their own layouts. We cannot divide every activation estimate by eight again and assume all those savings are independent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That saving has a boundary. This form of sequence parallelism does not keep query positions distributed through attention. To extend the split into attention itself, we need a way to share the key/value information those queries require."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "context-parallelism",
+      "level": 2,
+      "title": "Context Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Context parallelism",
+          "kind": "strong"
+        },
+        {
+          "text": " does that. It distributes positions from the same sequence across devices, including the work needed for attention."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each rank owns some query positions and obtains the keys and values those queries are allowed to attend to. "
+        },
+        {
+          "text": "NVIDIA, Megatron Core context parallelism",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/megatron-core/developer-guide/latest/user-guide/features/context_parallel.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before following the exchange, let's separate attention's arithmetic from what an implementation stores. For one head and one example with 131,072 positions, a materialized square score matrix has "
+        },
+        {
+          "kind": "math",
+          "text": "131{,}072^2"
+        },
+        {
+          "text": " entries. At two bytes per entry, that would be 32 GiB for that head alone."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is a hypothetical dense score array. It does not mean every attention implementation allocates one."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FlashAttention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#flashattention",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " already avoids storing the full score matrix by working in tiles. Context parallelism also spreads sequence work and storage across devices. But neither change removes the quadratic arithmetic of exact dense attention as sequence length grows. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how do ranks get the key/value blocks they need? Ring Attention passes those blocks around a ring while each rank keeps its queries and computes attention contributions as the blocks arrive. "
+        },
+        {
+          "text": "Liu et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.01889"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Yang and colleagues call this pattern pass-KV. The keys and values move, while the queries stay where they are. "
+        },
+        {
+          "text": "Yang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.01783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's follow pass-KV with four GPUs and 131,072 positions, split into four chunks of 32,768. Number positions from zero. GPU 0 owns queries 0 through 32,767, GPU 1 the next chunk, and so on. Each initially has the matching key/value chunk."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the first round, each rank processes its local query and key/value blocks."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the next round, send key/value blocks from GPU 0 to 1, 1 to 2, 2 to 3, and 3 to 0. Queries stay where they are. GPU 0 now pairs Q0 with K3/V3, GPU 1 pairs Q1 with K0/V0, GPU 2 pairs Q2 with K1/V1, and GPU 3 pairs Q3 with K2/V2."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Step through the rounds below and follow K0/V0 as it moves between GPUs."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Pass-KV over four GPUs and four rounds. Queries stay on their GPU while key/value blocks move one step around the ring. Under a causal mask, blocks from later chunks are skipped.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After four block visits, every query rank has had access to all four key/value chunks. For causal attention, future positions remain masked. A rank can skip blocks that contain only future keys, while its diagonal block needs the usual within-block causal mask."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is a catch as those blocks arrive. We cannot apply softmax to each block independently and simply add the outputs. Each query needs one normalization across all its allowed keys."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So blockwise attention keeps running normalization statistics, or merges partial results using their normalization factors. This recovers the full attention result up to floating-point differences. "
+        },
+        {
+          "text": "Liu et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.01889"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And FlashAttention-style tiling avoids allocating an entire 32,768-by-32,768 score block. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Our contiguous chunks make the exchange easy to follow, but they leave unequal work under a causal mask. Earlier query chunks have fewer preceding keys."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3's training layout paired early and late chunks for balance. It also used KV all-gather rather than a ring exchange. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "combining-parallelism-strategies",
+      "level": 2,
+      "title": "Combining Parallelism Strategies"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now return to a hypothetical 70B model on 512 GPUs, arranged as 64 nodes of eight GPUs. Suppose its main stack has 80 layers. One candidate layout is eight-way tensor parallelism, eight pipeline stages and eight data-parallel replicas."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Dimension"
+            }
+          ],
+          [
+            {
+              "text": "Degree"
+            }
+          ],
+          [
+            {
+              "text": "Role in this example"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Tensor parallelism"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "A node's GPUs split work inside each layer"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Pipeline parallelism"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Eight nodes hold one complete replica, with about ten layers per stage"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Data parallelism"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Eight such replicas process different batches"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The device count is "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times8\\times8=512"
+        },
+        {
+          "text": ". Embeddings and output layers can make equal layer counts unequal in cost, so the stage boundaries still need profiling. This is a candidate to test, not a prescribed 70B recipe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Only the data-parallel dimension multiplies the number of independent examples. Tensor and pipeline ranks cooperate on the same examples. Adding context parallelism as a separate axis gives the accounting relation"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "G=TP\\times PP\\times CP\\times DP."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Megatron-style sequence parallelism normally uses the existing tensor-parallel group. It is not another independent factor to multiply into this device count."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Select TP, CP, PP or DP below to highlight GPU 0 and its partner in that group. Choose all to compare the groups together."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Llama 3's illustrative 4D layout, with TP = CP = PP = DP = 2 on 16 GPUs. GPU 0's partners in each group are colored, and the DP dimension uses FSDP. This is a small illustration, not the production device count.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Grattafiori et al., 2024, Figure 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The eventual choice has to fit both the model and the cluster. Frequent tensor-parallel collectives favor fast links, while pipeline stages exchange activations and gradients at their boundaries. Sharded data parallelism adds parameter transfers as well as gradient communication."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the layout is a candidate, not an answer supplied by the equation. We need to measure peak memory, step time and the communication left after overlap."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "memory-optimization",
+      "level": 1,
+      "title": "Memory Optimization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A model can fit according to the persistent-state calculation and still run out of memory during a step. Perhaps a parameter gather overlaps with a large activation tensor, or several pipeline micro-batches are live together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "An error such as the following tells us an allocation failed, but not which stored tensors created the pressure."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "RuntimeError: CUDA out of memory",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So inspect the peak, not just memory usage before the first forward pass. PyTorch's memory snapshots help identify active allocations and their histories. But some allocations made outside PyTorch's allocator, including certain communication allocations, are not visible there. "
+        },
+        {
+          "text": "PyTorch, Understanding CUDA Memory Usage",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/torch_cuda_memory.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "activation-checkpointing",
+      "level": 2,
+      "title": "Activation Checkpointing"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During backward, the model needs values computed in forward. We can save them, or save enough information to recompute them when needed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Activation checkpointing makes the second choice for selected regions. It keeps boundary inputs and reruns those regions during backward, trading extra computation for less saved activation storage. This is different from writing a training checkpoint to disk. "
+        },
+        {
+          "text": "Chen et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1604.06174"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Follow the backward pass below from the last segment to the first, comparing the saved checkpoints with the current working memory."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Activation checkpointing on a 12-layer chain with a checkpoint every four outputs. Backward recomputes one segment at a time from its checkpoint, so memory holds the checkpoints and one segment.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider a simplified chain of 80 layers with equally sized saved activations. Saving boundaries every ten layers leaves about eight persistent boundary tensors. But backward also needs temporary activations while recomputing a segment. We have not reduced the peak to just eight tensors."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In this simplified model, segment length "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " gives activation storage on the order of "
+        },
+        {
+          "kind": "math",
+          "text": "80/k+k"
+        },
+        {
+          "text": ". The first term counts boundaries, and the second counts a live recomputed segment. At "
+        },
+        {
+          "kind": "math",
+          "text": "k=10"
+        },
+        {
+          "text": ", that is about 18 tensor units rather than 80, ignoring endpoints and other buffers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The familiar square-root result comes from balancing these two terms. It does not mean every checkpointing configuration achieves the same saving. "
+        },
+        {
+          "text": "Chen et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1604.06174"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a layer inside the segment starting at layer 40, we restore that boundary and rerun the required forward operations before continuing backward. Those temporary values can be released after their gradients have been computed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But which values should we recompute? Korthikanti and colleagues' selective strategy recomputes memory-heavy intermediates inside core attention while retaining more expensive results. It does not prescribe recomputing the MLP instead of attention. "
+        },
+        {
+          "text": "Korthikanti et al., 2022, Section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And if a fused attention kernel already avoids storing those intermediates, the best choice can change."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Recomputation must still produce the intended calculation, including random operations such as dropout. PyTorch's checkpointing tools manage RNG state by default, with documented limitations for device changes inside the checkpointed function. "
+        },
+        {
+          "text": "PyTorch, activation checkpointing",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/checkpoint.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So measure the memory saved and the extra step time in the implementation you actually use."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gradient-accumulation",
+      "level": 2,
+      "title": "Gradient Accumulation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gradient accumulation lets a replica build one optimizer batch from smaller micro-batches while keeping fewer activations live at once. "
+        },
+        {
+          "text": "Building a Large Batch",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#building-a-large-batch",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " covers the batch calculation and token-weighted normalization."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here we need to ask when the ranks communicate and when they update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With DDP, ranks can defer synchronization during intermediate micro-batches if they all follow the same schedule. Once their contributions are combined and normalized, clip the complete gradient. Clipping each micro-batch's contribution separately would produce a different update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same principle applies to sharded gradients. Compute the norm across the relevant shards rather than clipping each shard independently. Then update once for the effective batch. "
+        },
+        {
+          "text": "PyTorch, DistributedDataParallel",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Smaller micro-batches can change wall-clock time through kernel sizes, repeated launch costs, synchronization and pipeline scheduling. Their arithmetic still represents the same examples. The batch-size optimization tradeoff remains the one discussed in the scaling chapter."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-loading",
+      "level": 1,
+      "title": "Data Loading"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even an efficient distributed model can wait for its next batch. The data path has to supply examples at the rate the training loop consumes them."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That path does not necessarily tokenize raw pages during every step. As the previous chapter explained, we can prepare versioned token shards ahead of time. Training still needs to select records, read the right shards, form batches and transfer tensors to devices."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Start with a simple bandwidth calculation. At one million input tokens per second, four-byte stored token IDs represent only 4 MB/s before metadata and other tensors."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a large accelerator count alone does not prove that raw token-read bandwidth is the bottleneck. Small random reads, remote-storage latency, decompression, preprocessing or duplicated work can matter more than the aggregate byte count."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Measure those stages separately. Local caching can help with repeated remote reads. Worker processes and prefetching can prepare upcoming batches, and pinned host memory can help transfers to the GPU."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But more workers and deeper queues also consume CPU and host memory. Tune them against measured waiting time rather than assuming that more is always better. "
+        },
+        {
+          "text": "PyTorch, Data Loading Optimization",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/intermediate/intermediate_data_loading_tutorial.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The batches also have to be the right ones. Data-parallel replicas need the intended distinct samples, while ranks cooperating on one model replica need the same logical batch or its assigned slice."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Iterable datasets need worker-level partitioning too. Otherwise, each worker may unintentionally return the same records. "
+        },
+        {
+          "text": "PyTorch, data loading",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/data.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Packing can reduce padding, but it still has to follow the document-boundary and loss-mask policy from "
+        },
+        {
+          "text": "From Documents to Training Sequences",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#from-documents-to-training-sequences",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And we need to recover the loader's position or sampling state. If a fast loader silently replays or skips unintended data after a restart, it has changed the training recipe."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "monitoring-and-debugging-at-scale",
+      "level": 1,
+      "title": "Monitoring and Debugging at Scale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Monitoring a run means asking two questions. Is the system carrying out the intended updates? And where is the time going? Training loss and numerical events can reveal a broken run."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The next chapter, "
+        },
+        {
+          "text": "Evaluation During Pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#loss-curves-and-training-dynamics",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ", explains how to use loss curves and held-out measurements as evidence of learning."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-actually-matters",
+      "level": 2,
+      "title": "What Actually Matters?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training loss",
+          "kind": "strong"
+        },
+        {
+          "text": " is a runtime alarm. Log it against processed tokens and optimizer steps, along with batch identifiers, source mixture and schedule changes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If it spikes, those records help us investigate the data, a numerical problem or a recipe change. The curve's shape alone does not identify the cause."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To investigate a spike, record "
+        },
+        {
+          "text": "gradient norms and numerical events",
+          "kind": "strong"
+        },
+        {
+          "text": " too, including the norm before clipping, how often clipping occurs, non-finite values and skipped updates if the precision scheme uses them."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But there is no universal healthy norm range independent of the model, loss reduction, batch and training phase. "
+        },
+        {
+          "text": "Gradient Clipping",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#gradient-clipping",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " explains what clipping actually limits."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see whether the run uses its time well, record global tokens per second, step duration and time spent on computation, communication, data waits and checkpointing. When reporting "
+        },
+        {
+          "text": "throughput",
+          "kind": "strong"
+        },
+        {
+          "text": ", say whether the window includes restarts and other downtime."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Model FLOPs utilization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or MFU, summarizes one part of that performance. It compares an estimate of the model's useful training FLOPs per second with the relevant hardware peak. Extra recomputation is excluded from the useful-work numerator. "
+        },
+        {
+          "text": "Chowdhery et al., 2022, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2204.02311"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Hardware FLOPs utilization can count that executed recomputation, so the two measures answer different questions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a hypothetical run doing "
+        },
+        {
+          "kind": "math",
+          "text": "10^{15}"
+        },
+        {
+          "text": " useful model FLOPs per step, with ten GPUs each rated at "
+        },
+        {
+          "kind": "math",
+          "text": "10^{14}"
+        },
+        {
+          "text": " FLOPs/s for the chosen precision, a two-second step gives 50% MFU. If the estimate omits important attention work or the hardware denominator uses the wrong precision, that percentage is misleading."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPU activity is another measure again. A busy GPU does not tell us how much useful model work it completed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Compare the run with its own measured baseline, then inspect per-rank timelines when step time changes. PyTorch's profiler can record operation timing, shapes and memory activity. "
+        },
+        {
+          "text": "PyTorch, profiler",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/profiler.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-things-go-wrong",
+      "level": 2,
+      "title": "When Things Go Wrong"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose the loss spikes or a value becomes non-finite. First preserve the batch identifiers, checkpoint, optimizer settings and precision configuration. Then locate the first non-finite operation if possible, and check whether the anomaly repeats with that data and state."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Reducing the learning rate or changing precision may be worth testing. Neither is a diagnosis supplied by the curve."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the run instead fails with an "
+        },
+        {
+          "text": "out-of-memory error",
+          "kind": "strong"
+        },
+        {
+          "text": ", identify the peak allocation and what was live alongside it. A smaller local micro-batch, different recomputation or adjusted parameter-gather boundaries address different causes. Accumulation can preserve the intended effective batch after reducing the micro-batch."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If steps become slower, compare per-rank computation and communication times, input waiting and recent system changes. The slowest rank may be waiting on another dependency rather than have a faulty GPU."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is why FALCON distinguishes computation stragglers from communication stragglers. "
+        },
+        {
+          "text": "Wu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2410.12588"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-debugging-mindset",
+      "level": 2,
+      "title": "The Debugging Mindset"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once we have a suspected failure, start with the smallest configuration that can test it. A single-device or smaller-model run can expose data, loss and optimizer mistakes. But it cannot rule out a bug that only appears in a distributed collective or at a particular tensor size."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One useful check is to see whether the model can reduce its objective on a small batch. If it cannot, inspect the labels, shifted targets, masks and gradient flow."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is a diagnostic exercise, not a promise that every successful model will fit every tiny dataset under arbitrary settings. The incremental approach follows Karpathy's practical debugging recipe. "
+        },
+        {
+          "text": "Karpathy, 2019",
+          "kind": "link",
+          "href": "https://karpathy.github.io/2019/04/25/recipe/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Next, compare the distributed result with a reference calculation on a small problem. Do the split operations reconstruct the same output? Does a weighted accumulated gradient match the full-batch gradient within an appropriate numerical tolerance? These checks test the meaning of the computation before optimizing its speed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To repeat a failing run, save more than its initial seeds. We need the current random-number generator states, data position, configuration and software versions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deterministic settings can help isolate issues, but PyTorch does not guarantee identical results across releases, platforms or all operations. And changing the reduction order can change floating-point rounding. "
+        },
+        {
+          "text": "PyTorch, reproducibility",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/notes/randomness.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When one rank fails, the others may report later timeouts. Retain logs from all ranks in a form that can be searched by time and step, so we can find the first relevant failure and its dependencies."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "checkpointing-and-fault-tolerance",
+      "level": 1,
+      "title": "Checkpointing and Fault Tolerance"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Earlier, activation checkpointing traded recomputation for memory inside a step. A "
+        },
+        {
+          "text": "training checkpoint",
+          "kind": "strong"
+        },
+        {
+          "text": " solves a different problem. It saves enough persistent state to continue after the process stops."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The distinction changes both what we store and when we store it. For ordinary recovery, a clean optimizer-step boundary is easier to restore than a partially accumulated update."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "checkpointing-strategy",
+      "level": 2,
+      "title": "Checkpointing Strategy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Saving only model weights is not enough to resume the same training run. PyTorch's checkpoint guidance includes optimizer state and progress counters along with the model. "
+        },
+        {
+          "text": "PyTorch, Saving and Loading Models",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The scheduler and random-number generator states affect what happens at the next update. If the next batch depends on a stateful data loader or sampler, preserve its position too. "
+        },
+        {
+          "text": "Hugging Face, Accelerate state management",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/accelerate/en/basic_tutorials/migration"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the precision scheme uses a gradient scaler, save its state too. "
+        },
+        {
+          "text": "PyTorch, Automatic Mixed Precision, Saving/Resuming",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/recipes/recipes/amp_recipe.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Keep the model configuration, tokenizer and corpus versions with the checkpoint metadata."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At a completed update boundary, gradients can normally be cleared and omitted. If we save halfway through accumulation, the accumulated gradients and micro-step position become part of what must be recovered."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the 16-byte estimate for live model state is not automatically the size of a checkpoint on disk. Suppose we save FP32 master parameters and two FP32 moments, reconstruct the 16-bit working weights on load, and omit gradients. The main tensor payload is then 12 bytes per parameter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For 70B parameters, that is 840 GB before metadata. Other checkpoint formats may retain more copies or use different precisions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "How do we write that much state without first collecting it on one device? Sharded checkpoints let ranks write their assigned parts. PyTorch Distributed Checkpoint supports parallel saving and loading, including supported forms of load-time resharding. "
+        },
+        {
+          "text": "PyTorch, Distributed Checkpoint",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But we still need to test compatibility with the configuration we intend to restore."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then we have to choose how often to save. If a blocking save takes 30 seconds after every ten minutes of useful training, it consumes about 4.8% of that 630-second cycle. A failure just before the next save can lose nearly ten minutes of progress."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Saving more often reduces the work at risk, but increases save overhead."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choose the interval using measured save and restore times, observed interruptions and the amount of work worth risking. Keep several validated checkpoints so that a failed or incomplete newest save does not remove the previous recovery point."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Asynchronous saving can move some I/O off the critical path. But staging needs memory, and the write must finish. A checkpoint still being copied is not yet a durable recovery point. "
+        },
+        {
+          "text": "PyTorch, asynchronous checkpointing",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/recipes/distributed_async_checkpoint_recipe.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "automatic-recovery",
+      "level": 2,
+      "title": "Automatic Recovery"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Saving is only half of recovery. We should test the restart path before we need it. After a failure, retain the diagnostics, obtain healthy resources and load the latest complete, valid checkpoint."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the same deterministic software error repeats, an endless restart loop will not fix it. Diagnose that failure instead."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "How do we know a checkpoint is complete? Check the expected shards, metadata, checksums where available and a successful restore. Mark it complete only after all required writes succeed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Local storage can help with staging, but that copy may be unavailable if its host fails."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then check the resumed step counter, learning rate and next data identifiers. Restoring a weight file successfully does not by itself establish that the training trajectory resumes as intended."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3's report describes automatic restarts and diagnosis and reports more than 90% effective training time during its 54-day snapshot despite the interruptions. That is an end-to-end operational measure, distinct from MFU while the GPUs are running. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "hardware-considerations",
+      "level": 1,
+      "title": "Hardware Considerations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now return to the devices that perform every step. The parallel layout has to match the links it uses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider the different links a transfer might use. H100's fourth-generation NVLink offers up to 900 GB/s of aggregate bidirectional bandwidth per GPU. A 400 Gb/s network link corresponds to 50 GB/s before protocol overhead. The lowercase b means bits, and the uppercase B means bytes. "
+        },
+        {
+          "text": "NVIDIA, Hopper architecture",
+          "kind": "link",
+          "href": "https://www.nvidia.com/en-us/data-center/technologies/hopper-architecture/"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "NVIDIA, QM97XX switch manual",
+          "kind": "link",
+          "href": "https://networking-docs.nvidia.com/qm97x0hw/introduction"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These specifications describe different link scopes, not the measured throughput of a whole cluster."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A collective repeated inside every layer needs frequent transfers, so fast local links can make a tensor-parallel group practical. That helps explain why such groups are often placed within a local interconnect domain. It does not make eight-way tensor parallelism universal or cross-node tensor parallelism impossible. Topology, link contention, message size and the amount of computation available to overlap all matter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But link bandwidth is only one limit. Some operations are limited by memory traffic, others by arithmetic throughput or communication. Large matrix multiplications can use compute units well, while small elementwise operations or poorly sized shards may not."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The balance changes with micro-batch size, sequence length and kernel implementation. NVIDIA's matrix-multiplication guide explains this through arithmetic intensity. "
+        },
+        {
+          "text": "NVIDIA, matrix multiplication performance",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The practical comparison is the cost and time of the workload we can actually run, including memory capacity, compiler and kernel support, communication, storage and recovery. Peak FLOPs are one input to that comparison."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "conclusion",
+      "level": 1,
+      "title": "Conclusion"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We began with a model that did not fit on one GPU. The solution was to decide where its state lives, where each operation runs and when the devices exchange their results."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Data parallelism divides examples. Tensor parallelism divides work inside layers. Pipeline parallelism divides depth and schedules micro-batches. Sequence and context parallelism distribute different parts of sequence-related activation storage and computation. Sharding and recomputation reduce memory pressure in different ways."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then the surrounding system has to keep that calculation moving. The loader supplies the intended batches, runtime monitoring locates numerical faults and bottlenecks, and validated checkpoints preserve progress across interruptions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We do not need every technique in every run. We need a configuration that fits, preserves the intended update and performs well on the hardware available. Small correctness checks and representative measurements make that choice easier to defend."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the next chapter, "
+        },
+        {
+          "text": "Advanced Pretraining Objectives",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ", we change the training plan over time through curricula, longer contexts, continued pre-training and final refinement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Many of these stages still use the same next-token loss. What changes is the data, context or schedule supplied to the training system we have just built."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Grattafiori et al., The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rajbhandari et al., ZeRO: Memory Optimizations Toward Training Trillion Parameter Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.02054"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wu et al., FALCON: Pinpointing and Mitigating Stragglers for Large-Scale Hybrid-Parallel Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2410.12588"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, NCCL Collective Operations",
+                "kind": "link",
+                "href": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Distributed Data Parallel",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/notes/ddp.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DeepSpeed, ZeRO",
+                "kind": "link",
+                "href": "https://deepspeed.readthedocs.io/en/latest/zero3.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Getting Started with Fully Sharded Data Parallel (FSDP2)",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shoeybi et al., Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1909.08053"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Korthikanti et al., Reducing Activation Recomputation in Large Transformer Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.05198"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Huang et al., GPipe: Efficient Training of Giant Neural Networks using Pipeline Parallelism",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1811.06965"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Narayanan et al., Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.04473"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Harlap et al., PipeDream: Fast and Efficient Pipeline Parallel DNN Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1806.03377"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Context Parallel Package",
+                "kind": "link",
+                "href": "https://docs.nvidia.com/megatron-core/developer-guide/latest/user-guide/features/context_parallel.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et al., FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., Ring Attention with Blockwise Transformers for Near-Infinite Context",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2310.01889"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yang et al., Context Parallelism for Scalable Million-Token Inference",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.01783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Understanding CUDA Memory Usage",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/torch_cuda_memory.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et al., Training Deep Nets with Sublinear Memory Cost",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1604.06174"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, torch.utils.checkpoint",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/checkpoint.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, DistributedDataParallel",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Data Loading Optimization in PyTorch",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/intermediate/intermediate_data_loading_tutorial.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, torch.utils.data",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/data.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chowdhery et al., PaLM: Scaling Language Modeling with Pathways",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2204.02311"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, torch.profiler",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/profiler.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Karpathy, A Recipe for Training Neural Networks",
+                "kind": "link",
+                "href": "https://karpathy.github.io/2019/04/25/recipe/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Reproducibility",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/notes/randomness.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Saving and Loading Models",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Add Accelerate to Your Code",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/accelerate/en/basic_tutorials/migration"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Automatic Mixed Precision",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/recipes/recipes/amp_recipe.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Distributed Checkpoint",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Asynchronous Saving with Distributed Checkpoint (DCP)",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/recipes/distributed_async_checkpoint_recipe.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Hopper GPU Architecture",
+                "kind": "link",
+                "href": "https://www.nvidia.com/en-us/data-center/technologies/hopper-architecture/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, QM97XX 1U NDR 400Gbps InfiniBand Switch Systems User Manual",
+                "kind": "link",
+                "href": "https://networking-docs.nvidia.com/qm97x0hw/introduction"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Matrix Multiplication Background User's Guide",
+                "kind": "link",
+                "href": "https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

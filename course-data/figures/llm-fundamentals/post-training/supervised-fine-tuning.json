@@ -1,0 +1,82 @@
+[
+  {
+    "id": "fig_instmask",
+    "captured": true,
+    "graphics": [
+      "f0219aab86444991f7ec9e77c0b9029e7bacccb887a48708c2cf946c56cc01df.svg"
+    ],
+    "lines": [
+      "POS",
+      "INPUT",
+      "shift",
+      "STORED LABEL",
+      "0",
+      "<bos>",
+      "-100",
+      "1",
+      "<user>",
+      "-100",
+      "2",
+      "2+2?",
+      "-100",
+      "3",
+      "<assistant>",
+      "-100",
+      "4",
+      "4",
+      "4",
+      "5",
+      "<end>",
+      "<end>",
+      "6",
+      "<pad>",
+      "-100",
+      "prompt, read",
+      "response, scored",
+      "ignored label",
+      "Response-only loss on this chapter's toy example. The whole prompt stays in the input, but only the answer and the end marker carry labels, each predicted one position earlier."
+    ],
+    "controls": []
+  },
+  {
+    "id": "fig_selfinstruct",
+    "captured": true,
+    "graphics": [
+      "32c1b5091ce2548ca3e7d549b71c1caf966f87c5068a143d9b971623acad48c7.svg"
+    ],
+    "lines": [
+      "The Self-Instruct pipeline",
+      "1 instruction",
+      "2 task type",
+      "3 instances",
+      "4 filtering",
+      "TASK POOL",
+      "175 seed tasks + accepted tasks",
+      "1 INSTRUCTION",
+      "Generate new instructions",
+      "2 TASK TYPE",
+      "Classification task?",
+      "3 INSTANCES",
+      "classification",
+      "labels → inputs",
+      "other tasks",
+      "inputs → outputs",
+      "4 FILTERING",
+      "Validity + similarity checks",
+      "invalid or similar → discard",
+      "accepted → pool",
+      "1 / 4",
+      "Self-Instruct grows a task pool from 175 seed tasks. A language model writes new instructions and instances, writing the label first for classification tasks. Filtering keeps similar or invalid generations out of the pool.",
+      "Stage 1. instruction"
+    ],
+    "controls": [
+      "play",
+      "1 instruction",
+      "2 task type",
+      "3 instances",
+      "4 filtering",
+      "previous",
+      "next"
+    ]
+  }
+]

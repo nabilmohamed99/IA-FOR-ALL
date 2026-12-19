@@ -1,0 +1,2660 @@
+{
+  "id": "llm-fundamentals/pre-training/scaling-laws-and-optimization",
+  "title": "Élargissement des lois et optimisation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que nous ayons un budget de calcul fixe pour une course d'entraînement. Nous pouvons le dépenser sur un modèle plus grand qui voit moins de jetons, ou sur un modèle plus petit qui voit plus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors, lequel choisir?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons rencontré cette question en "
+        },
+        {
+          "text": "l'aperçu général",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/overview#the-scaling-law",
+          "lessonId": "llm-fundamentals/pre-training/overview"
+        },
+        {
+          "text": ". Là, une estimation approximative nous a donné le calcul total de l'entraînement comme "
+        },
+        {
+          "kind": "math",
+          "text": "C \\approx 6ND"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " est le nombre de paramètres et "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " Le nombre de jetons de formation et chaque fractionnement le long de cette ligne coûte la même chose."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le calcul égal ne signifie pas des résultats égaux. La formation des paramètres 1B sur les jetons 20B et 2B sur les jetons 10B coûte à la fois environ "
+        },
+        {
+          "kind": "math",
+          "text": "1.2 \\times 10^{20}"
+        },
+        {
+          "text": " opérations, et rien dans l'arithmétique ne nous indique qui se termine par la perte inférieure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour cela, nous avons besoin d'expériences. C'est ce que "
+        },
+        {
+          "text": "lois de portée",
+          "kind": "strong"
+        },
+        {
+          "text": " sont, des ajustements empiriques qui prédisent comment la perte change lorsque nous changeons la taille du modèle, les données et le calcul. Donc, dans ce chapitre, nous allons regarder ce que ces ajustements trouvés, où ils cessent de s'appliquer, et ensuite du côté pratique de dépenser réellement le budget, l'optimiseur, le taux d'apprentissage, le clipping, la précision numérique et la taille du lot."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-original-scaling-laws-2020",
+      "level": 1,
+      "title": "Les lois originales sur l'établissement de la base (2020)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En 2020, Kaplan et ses collègues d'OpenAI ont formé une grande famille de modèles de langage de conversion et mesuré les changements de leur perte de test. Les modèles allaient de 768 à 1,5 milliard de paramètres non liés à l'embuage, et les ensembles de données de 22 millions à 23 milliards de jetons. "
+        },
+        {
+          "text": "Kaplan et al., 2020, section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La perte ici est la même entropie croisée que celle que nous avons calculée dans "
+        },
+        {
+          "text": "Entraînement de la pile",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Et quand ils l'ont tracée en fonction de la taille du calcul, de l'ensemble de données et du modèle sur les axes log-log, chaque relation est apparue comme une ligne presque droite."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Utilisez le multiplicateur ci-dessous pour comparer chaque ressource avec son propre point de départ. Chaque panneau applique qui augmentent séparément, dans les conditions de son équation ajustée."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les trois lois de puissance Kaplan et ses collègues sont équipés pour la perte d'essai par rapport au calcul, à la taille des ensembles de données et à la taille du modèle.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tiré des équations installées dans ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Kaplan et al., 2020, section 1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une ligne droite sur les axes log-log est la signature d'un "
+        },
+        {
+          "text": "droit du pouvoir",
+          "kind": "strong"
+        },
+        {
+          "text": ". En mots, chaque augmentation de dix fois dans la ressource coupe la perte d'environ la même fraction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les exposants ajustés étaient petits. Quand ni les données ni le calcul n'étaient le goulot d'étranglement, la perte est tombée comme "
+        },
+        {
+          "kind": "math",
+          "text": "N^{-0.076}"
+        },
+        {
+          "text": " Quand le modèle était assez grand, il est tombé comme "
+        },
+        {
+          "kind": "math",
+          "text": "D^{-0.095}"
+        },
+        {
+          "text": " avec des données. Et avec le calcul alloué efficacement, il est tombé comme "
+        },
+        {
+          "kind": "math",
+          "text": "C^{-0.050}"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Kaplan et al., 2020, section 1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces exposants ont l'air minuscules, mais ils se sont composés, et le régime compte aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour chaque augmentation de dix fois en calcul, son ajustement met le meilleur modèle environ 5 fois plus grand, les données traitées ne augmentant que 2 fois. Donc, sous cette adaptation, la plupart des calculs supplémentaires devraient aller dans un modèle plus grand. "
+        },
+        {
+          "text": "Kaplan et al., 2020, section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces conseils ont eu une influence. GPT-3, formé la même année, avait 175 milliards de paramètres et a été formé sur 300 milliards de jetons, environ 1,7 jetons par paramètre. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Porian et al., 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.19146"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-chinchilla-paper-2022",
+      "level": 2,
+      "title": "Le papier Chinchilla (2022)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deux ans plus tard, Hoffmann et ses collègues de DeepMind ont revisité la même question et ont obtenu une réponse différente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont formé plus de 400 modèles linguistiques, de 70 millions à plus de 16 milliards de paramètres, sur 5 à 500 milliards de jetons. Et ils ont estimé la meilleure allocation de trois façons distinctes, de sorte qu'aucun choix approprié n'a décidé le résultat. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, sections 1 et 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois ont dit la même chose. La taille du modèle de calcul et le nombre de jetons de formation devraient croître à peu près au même rythme. Ainsi, pour chaque dixuple augmentation du calcul, les deux devraient croître d'environ "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{10} \\approx 3.2"
+        },
+        {
+          "text": " fois. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Tableau 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisissez une taille projetée ci-dessous pour inspecter ses jetons de formation et calculer le budget. Ensuite, sélectionnez un exercice rapporté et comparez sa position avec la ligne."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La ligne rejoint les projections de Chinchilla Approche 1 de l'allocation de calcul-optimal, un point par budget de calcul. GPT-3, Gopher et Megatron-Turing NLG sont bien au-dessus, avec de nombreux paramètres pour leurs jetons, tandis que Chinchilla est sur elle.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Hoffmann et al., 2022, tableaux 1 et 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors comment ont-ils pu tester ça?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont pris le budget de calcul de Gopher, un modèle de 280 milliards de paramètres formé sur 300 milliards de jetons, environ "
+        },
+        {
+          "kind": "math",
+          "text": "5.76 \\times 10^{23}"
+        },
+        {
+          "text": " Ensuite, ils ont dépensé le même budget pour Chinchilla, avec 70 milliards de paramètres et 1,4 billion de jetons. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chinchilla était donc 4 fois plus petite et a vu environ 4,7 fois plus de jetons. Et il a surperformé Gopher, GPT-3 et Megatron-Turing NLG dans une large gamme d'évaluations en aval. "
+        },
+        {
+          "text": "Hoffmann et coll., 2022, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette comparaison est une preuve solide, mais ce n'est pas une expérience parfaitement isolée. Chinchilla a également utilisé AdamW au lieu d'Adam, et un tokenizer légèrement modifié. Ainsi le résultat soutient l'allocation, plutôt que de prouver que l'allocation seule a fait la différence. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats sont souvent résumés comme étant environ "
+        },
+        {
+          "text": "20 jetons de formation par paramètre",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le tableau propre du journal, par exemple, place un modèle à 1 milliard de paramètres à environ 20 milliards de jetons et un modèle à 10 milliards de paramètres à environ 205 milliards. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Tableau 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais c'est un point de référence pour cette coupe, ces données et cette recette. Ce n'est pas une exigence, et ce n'est pas un point où un modèle cesse de s'améliorer."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-three-fitting-approaches",
+      "level": 3,
+      "title": "Les trois approches d'ajustement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois estimations valent la peine d'être connues, car elles montrent comment une loi de graduation est effectivement mesurée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Approche 1",
+          "kind": "strong"
+        },
+        {
+          "text": " Les modèles de trains de plusieurs tailles fixes pour différents nombres de jetons, et prend la perte la plus faible atteinte à chaque budget de calcul le long de ces courbes d'entraînement. "
+        },
+        {
+          "text": "Approche 2",
+          "kind": "strong"
+        },
+        {
+          "text": " fixe un ensemble de budgets de calcul et, pour chacun, forme des modèles de différentes tailles pour trouver la taille avec la perte finale la plus faible. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, sections 3.1 et 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Approche 3",
+          "kind": "strong"
+        },
+        {
+          "text": " correspond à une formule pour toutes les pertes finales à la fois,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L(N,D) = E + \\frac{A}{N^{\\alpha}} + \\frac{B}{D^{\\beta}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici. "
+        },
+        {
+          "kind": "math",
+          "text": "E"
+        },
+        {
+          "text": " est la perte aucun modèle ne peut obtenir ci-dessous sur ces données, et les deux autres termes rétrécissent à mesure que le modèle et les données augmentent. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plotad contre calcul, les trois ont prédit que les grands modèles de l'époque auraient dû être considérablement plus petits et formés beaucoup plus longtemps. L'approche 3 met le plus petit optimum de tous à grands budgets."
+        },
+        {
+          "text": "Hoffmann et al., 2022, figure 1 et section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois exposants ont donné des modèles de forme 0.50, 0.49 et 0.46. Ils sont proches, mais pas identiques, donc, échelle à peu près égale, est un résumé juste plutôt qu'une loi exacte. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Tableau 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi Kaplan et Chinchilla ne sont-ils pas d'accord?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une étude ultérieure de Porian et de ses collègues a reproduit la loi Kaplan et tracé l'écart à trois facteurs. Voici comment le coût de la couche de sortie finale a été compté, combien de temps l'échauffement a duré, et les réglages d'optimisation qui auraient dû être ajustés différemment à différentes échelles. Une fois ces résultats corrigés, ils étaient en accord étroit avec Chinchilla. "
+        },
+        {
+          "text": "Porian et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.19146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une loi de graduation dépend de la façon dont nous comptabilisons les paramètres et calculons, et de la manière dont chaque modèle de l'étude a été formé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chinchilla a des limites, elle aussi. Elle minimise le calcul de la formation nécessaire pour une perte donnée, et ne dit rien sur le coût d'utilisation du modèle par la suite. Elle prévoit la perte, qui ne se cartographie pas bien sur chaque tâche en aval. Et son analyse utilise moins qu'une époque de données, donc elle ne nous dit pas ce qui se passe quand les données doivent être répétées. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-for-deployment",
+      "level": 2,
+      "title": "Formation au déploiement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation se produit une fois, mais un modèle déployé répond aux questions pendant des mois. Ainsi, le modèle le moins cher à former n'est pas toujours le modèle le moins cher à posséder."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le document original de LLaMA a fait cet argument explicitement. Ses auteurs ont souligné que l'objectif Chinchilla ignore le budget d'inférence, et que le modèle préféré est celui qui est le plus rapide à inférence pour un niveau cible de performance. "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont donc formé des modèles plus petits sur des données beaucoup plus nombreuses. LLaMA 7B, avec 6,7 milliards de paramètres, a été formé sur 1 billion de jetons, environ 150 jetons par paramètre. Et sa performance s'améliorait encore après 1 billion de jetons. "
+        },
+        {
+          "text": "Touvron et al., 2023, tableau 2 et section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 2 est allée plus loin et a formé toutes ses tailles, dont 7B, sur 2 billions de jetons. "
+        },
+        {
+          "text": "Touvron et al., 2023b, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.09288"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors, quand est-ce que cette formation supplémentaire en vaut la peine?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On peut le faire avec un peu d'algèbre. "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " pour former et "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": " pour chaque requête qu'elle sert, tandis que le modèle B, à la qualité comparable, coûts "
+        },
+        {
+          "kind": "math",
+          "text": "10T"
+        },
+        {
+          "text": " pour s'entraîner mais seulement "
+        },
+        {
+          "kind": "math",
+          "text": "0.9c"
+        },
+        {
+          "text": " par requête. Si nous servons "
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": " requêtes, B est globalement moins cher lorsque"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "Q \\times (c - 0.9c) > 10T - T,\n\\qquad\\text{so}\\qquad\nQ > \\frac{90T}{c}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple ci-dessous utilise ces coûts supposés. Jouer dans les volumes de service, ou déplacer le curseur vous-même, et regarder quand B récupère son coût d'entraînement supplémentaire."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Calcul total pour la formation plus service. Le modèle B coûte plus cher à la formation mais moins cher par requête, et il devient globalement moins cher une fois qu'il dessert plus de 90T/c requêtes.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En dessous de cela, le modèle moins cher à la formation gagne. Et dans la pratique, le coût d'une requête dépend de sa longueur rapide et de sa longueur de sortie, de son lotage et de ses exigences de latence, donc "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": " est une moyenne plutôt qu'une constante."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sardana et ses collègues ont étendu l'analyse de Chinchilla dans cette direction. Ils ont constaté que si nous nous attendons à une demande de déduction raisonnablement importante, environ un milliard de demandes, nous devrions former des modèles plus petits pour plus longtemps que Chinchilla-optimal. "
+        },
+        {
+          "text": "Sardana et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.00448"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons vu le même choix dans "
+        },
+        {
+          "text": "l'aperçu général",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/overview#the-scaling-law",
+          "lessonId": "llm-fundamentals/pre-training/overview"
+        },
+        {
+          "text": ", où Lama 3 a formé ses modèles plus petits bien au-delà de l'optimum de calcul. Nous reviendrons sur les choix signalés dans "
+        },
+        {
+          "text": "l'étude de cas de Lama",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-the-fit-stops-applying",
+      "level": 2,
+      "title": "Où la coupe cesse d'appliquer"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une loi de mise à l'échelle est adaptée à une distribution de données, une architecture et une recette de formation. Donc chaque changement à ces conditions est une raison de vérifier si elle tient encore."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Hyperparamètres.",
+          "kind": "strong"
+        },
+        {
+          "text": " En général, le meilleur taux d'apprentissage change à mesure qu'un modèle s'élargit, de sorte qu'il doit être retrouvé à chaque taille. Yang et ses collègues ont montré que, avec une façon spécifique d'augmenter les taux d'initialisation et d'apprentissage, appelé "
+        },
+        {
+          "text": "μP",
+          "kind": "strong"
+        },
+        {
+          "text": ", les meilleures valeurs restent à peu près stables à mesure que le modèle s'élargit. "
+        },
+        {
+          "text": "Yang et consorts, 2022, section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.03466"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans leurs expériences de transformateurs, avec des largeurs de 128 à 8,192 entraînées avec Adam, le meilleur taux d'apprentissage a changé lorsque la largeur a augmenté sous la paramétrisation standard, et les modèles plus larges ne faisaient pas toujours mieux. "
+        },
+        {
+          "text": "Yang et al., 2022, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.03466"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela leur permet d'ajuster un modèle de 40 millions de paramètres et de transférer les réglages dans un GPT-3 de 6,7 milliards de paramètres, à un coût de réglage d'environ 7% de la formation préalable complète. Le transfert est mieux établi sur toute la largeur, et il ne fonctionne que si les deux modèles utilisent μP. "
+        },
+        {
+          "text": "Yang et al., 2022, Résumé et section 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.03466"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Données répétées.",
+          "kind": "strong"
+        },
+        {
+          "text": " Les essais de Chinchilla ont vu chaque jeton au plus une fois. Lorsque les données uniques sont limitées, Muennighoff et ses collègues ont constaté que jusqu'à quatre passages sur les mêmes données donnaient presque la même perte que les données fraîches à un budget fixe. "
+        },
+        {
+          "text": "Muennighoff et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Qualité des données et mélange.",
+          "kind": "strong"
+        },
+        {
+          "text": " Il n'est pas nécessaire de prévoir un mélange différent ou une politique de filtrage pour une adaptation faite sur un seul corpus. "
+        },
+        {
+          "text": "Formation Ingénierie des données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " examine ces choix directement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Durée du contexte.",
+          "kind": "strong"
+        },
+        {
+          "text": " Xiong et ses collègues ont constaté que la perte de leurs variantes de long-contexte Lama 2 continuait de tomber comme une loi de puissance dans la longueur du contexte, et que les modèles plus grands faisaient mieux usage du contexte supplémentaire. "
+        },
+        {
+          "text": "Xiong et al., 2023, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2309.16039"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et le coût de l'attention par séquence augmente quadratiquement avec sa longueur. C'est une raison qui pré-traine habituellement sur des séquences plus courtes et étend le contexte dans un stade ultérieur, que nous allons rencontrer dans "
+        },
+        {
+          "text": "le chapitre sur les étapes ultérieures de la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mélange d'experts.",
+          "kind": "strong"
+        },
+        {
+          "text": " Dans un modèle MoE, seuls quelques-uns des paramètres sont utilisés pour chaque jeton. Ainsi, les paramètres actifs définissent le calcul par jeton, tandis que les paramètres totaux définissent la mémoire. Clark et ses collègues ont installé des lois de mise à l'échelle pour ces modèles, et ont défini un "
+        },
+        {
+          "text": "nombre de paramètres effectifs",
+          "kind": "strong"
+        },
+        {
+          "text": ", la taille d'un modèle dense qui atteindrait la même perte. "
+        },
+        {
+          "text": "Clark et coll., 2022, section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2202.01169"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce nombre effectif n'est ni le nombre actif ni le nombre total. Les détails appartiennent au "
+        },
+        {
+          "text": "Mélange d'experts",
+          "kind": "link",
+          "href": "/en/advanced/mixture-of-experts/mixture-of-experts-moe",
+          "lessonId": "advanced/mixture-of-experts/mixture-of-experts-moe"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'image est donc assez cohérente aujourd'hui. L'échelle de la taille du modèle et des données ensemble réduit encore le calcul de la formation pour une perte cible dans les conditions où les ajustements ont été faits. Mais servir les coûts, les données limitées, les contextes plus longs et les différentes architectures peuvent tous déplacer le meilleur choix, et chacun d'eux a besoin de ses propres mesures."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "optimization",
+      "level": 1,
+      "title": "Optimisation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les lois sur l'échelle nous disent à peu près ce qu'il faut s'entraîner."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On a déjà fait ça en "
+        },
+        {
+          "text": "Chapitre GPT-2",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch#training-and-measuring-progress",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ". Chaque étape a pris un lot, calculé la perte, a rétropropagé les gradients et laisser l'optimiseur mettre à jour les paramètres. Cette boucle ne change pas à l'échelle, et l'optimiseur que nous avons utilisé, "
+        },
+        {
+          "text": "C'est un peu comme ça.",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui change, c'est la quantité de soins dont chacun a besoin. Une course qui coûte des millions de dollars ne peut pas se permettre de s'écarter à mi-parcours ou de gaspiller la moitié de son calcul sur un taux d'apprentissage mal choisi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'histoire complète derrière AdamW, de la descente en gradient à la dynamique, AdaGrad et RMSProp, est dans "
+        },
+        {
+          "text": "le chapitre Optimizers",
+          "kind": "link",
+          "href": "/en/advanced/optimizers/optimizers"
+        },
+        {
+          "text": ". Ici, nous n'avons besoin que des parties de celle-ci qu'une recette d'entraînement se met réellement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-gradient-descent-to-adam",
+      "level": 2,
+      "title": "De Gradient Descent à Adam"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La descente progressive déplace chaque paramètre d'une petite étape par rapport à son gradient. En pratique, nous estimons le gradient à partir d'un "
+        },
+        {
+          "text": "Minibatch",
+          "kind": "strong"
+        },
+        {
+          "text": " des données plutôt que de l'ensemble de données, donc chaque estimation est bruyante mais peu coûteuse à calculer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deux idées ont ensuite rendu cette étape de base beaucoup plus efficace. "
+        },
+        {
+          "text": "Momentum",
+          "kind": "strong"
+        },
+        {
+          "text": " maintient une moyenne de gradients récents, donc les directions qui conviennent d'étape en étape se construisent, tandis que le bruit qui retourne en allers retours tend à annuler. "
+        },
+        {
+          "text": "taille des étapes adaptative",
+          "kind": "strong"
+        },
+        {
+          "text": " conserver une moyenne courante du gradient carré de chaque paramètre, puis diviser par sa racine carrée. Ainsi, les paramètres dont les gradients sont systématiquement grands prennent des étapes plus petites, et ceux avec de petits gradients en prennent des plus grandes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Adam",
+          "kind": "strong"
+        },
+        {
+          "text": " Le nom de la famille est le suivant : "
+        },
+        {
+          "text": "estimation du moment adaptatif",
+          "kind": "strong"
+        },
+        {
+          "text": ", car ces deux moyennes sont des estimations des premier et deuxième moments du gradient. "
+        },
+        {
+          "text": "Kingma et Ba, 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1412.6980"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "adamw",
+      "level": 2,
+      "title": "C'est un peu comme ça."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour chaque paramètre, Adam conserve deux valeurs. Avec gradient "
+        },
+        {
+          "kind": "math",
+          "text": "g_t"
+        },
+        {
+          "text": " à l'étape "
+        },
+        {
+          "kind": "math",
+          "text": "t"
+        },
+        {
+          "text": ", il met à jour"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "m_t = \\beta_1 m_{t-1} + (1-\\beta_1)\\, g_t,\n\\qquad\nv_t = \\beta_2 v_{t-1} + (1-\\beta_2)\\, g_t^2."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici. "
+        },
+        {
+          "kind": "math",
+          "text": "m_t"
+        },
+        {
+          "text": " est la moyenne du gradient, de la partie de l'élan, "
+        },
+        {
+          "kind": "math",
+          "text": "v_t"
+        },
+        {
+          "text": " est la moyenne de son carré, la partie adaptive."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a une prise au début, cependant. Les deux moyennes commencent à zéro, donc pour les premiers pas ils sont tirés vers zéro. Adam corrige pour cela en divisant par combien de poids la moyenne a effectivement recueilli jusqu'à présent,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\hat m_t = \\frac{m_t}{1-\\beta_1^{\\,t}},\n\\qquad\n\\hat v_t = \\frac{v_t}{1-\\beta_2^{\\,t}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si tôt, la correction est grande, et après de nombreux pas elle s'estompe à presque rien. Cela élimine le biais vers zéro dans les deux moyennes, plutôt que de rendre simplement les premiers pas plus grands. "
+        },
+        {
+          "text": "Kingma et Ba, 2015, section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1412.6980"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, la mise à jour divise l'élan corrigé par la racine carrée du deuxième moment corrigé, avec un petit "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " ajouté en dehors de la racine carrée pour la sécurité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le W dans AdamW est environ "
+        },
+        {
+          "text": "pourriture du poids",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui réduit chaque paramètre légèrement vers zéro à chaque étape pour décourager les poids très grands. Dans la descente de gradients simples, ajouter une pénalité L2 à la perte fait le même travail. Mais dans Adam, ce gradient de pénalité serait pass par l'échelle adaptative aussi, de sorte que les paramètres avec des histoires de gradients importants obtenir less decart que les autres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est un peu comme ça. "
+        },
+        {
+          "text": "découplements",
+          "kind": "strong"
+        },
+        {
+          "text": " Les deux. Il réduit les paramètres directement, en dehors de l'étape d'adaptation. "
+        },
+        {
+          "text": "Loshchilov et Hutter, 2019, section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1711.05101"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En le mettant ensemble, avec le taux d'apprentissage "
+        },
+        {
+          "kind": "math",
+          "text": "\\eta"
+        },
+        {
+          "text": " et la décomposition "
+        },
+        {
+          "kind": "math",
+          "text": "\\lambda"
+        },
+        {
+          "text": ", une étape AdamW est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\theta_t = (1-\\eta\\lambda)\\,\\theta_{t-1} - \\eta\\,\\frac{\\hat m_t}{\\sqrt{\\hat v_t}+\\epsilon}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici la même étape dans NumPy, pour un tableau de paramètres. C'est un croquis d'enseignement, et un vrai essai utiliserait une implémentation testée comme PyTorch."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef adamw_step(params, grad, m, v, step, lr=3e-4, beta1=0.9, beta2=0.95,\n               eps=1e-8, weight_decay=0.1):\n    # step counts updates, starting from 1\n    m = beta1 * m + (1 - beta1) * grad\n    v = beta2 * v + (1 - beta2) * grad**2\n    m_hat = m / (1 - beta1**step)\n    v_hat = v / (1 - beta2**step)\n    params = (1 - lr * weight_decay) * params - lr * m_hat / (np.sqrt(v_hat) + eps)\n    return params, m, v",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La désintégration utilise les paramètres d'avant cette étape, donc elle ne réduit pas aussi la mise à jour adaptative. Et en pratique, de nombreuses recettes mettent des biais et des poids de normalisation dans un groupe distinct sans désintégration du poids du tout. "
+        },
+        {
+          "text": "PyTorch, AdamW",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.optim.AdamW.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors, que font les vrais runs utiliser? GPT-3 utilisé Adam avec "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_1=0.9"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_2=0.95"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon=10^{-8}"
+        },
+        {
+          "text": ", avec une désintégration du poids de 0,1. LLaMA a utilisé AdamW avec les mêmes bêtas et la même désintégration. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces valeurs valent la peine d'être connues, mais elles sont publiées pour des runs particuliers, pas des par défaut universels. Notre run GPT-2, pour comparaison, a utilisé les bêtas par défaut de PyTorch avec une désintégration de 0,01."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "learning-rate-schedules",
+      "level": 1,
+      "title": "Tableau des taux d'apprentissage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "AdamW donne à chaque paramètre sa taille d'étape. Mais toutes ces étapes sont encore multipliées par un taux d'apprentissage global, et ce nombre a un grand effet sur la course. Trop élevé, et la perte peut augmenter ou diverger. Trop faible, et le calcul est dépensé faire des progrès lents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et la meilleure valeur n'est pas constante sur une course. Donc, les grands parcours de formation changent sur un "
+        },
+        {
+          "text": "Calendrier",
+          "kind": "strong"
+        },
+        {
+          "text": ", habituellement un court échauffement suivi d'une longue décroissance."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "warmup-and-cosine-decay",
+      "level": 2,
+      "title": "La chaleur et la décacité des cosines"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le choix le plus courant dans les recettes LLM publiées est un "
+        },
+        {
+          "text": "échauffement",
+          "kind": "strong"
+        },
+        {
+          "text": " linéaire suivi de "
+        },
+        {
+          "text": "pourriture de la cosine",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le graphique ci-dessous trace le taux d'apprentissage sur une seule course, avec l'échauffement ombragé et le plancher en tiret."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisissez l'horaire indicatif pour ajuster le réchauffement et le plancher, ou sélectionnez une course publiée. Appuyez ensuite sur le jeu, sélectionnez une étape ou déplacez le point dans la course pour lire le taux et la rapidité avec laquelle il change."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un programme de réchauffement linéaire et de désintégration des cosinus, avec le taux d'apprentissage et son changement à un moment donné de la course, et les programmes publiés de GPT-3, LLaMA et Llama 3",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant l'échauffement, le taux d'apprentissage grimpe en ligne droite de presque zéro à son sommet. Goyal et ses collègues ont utilisé ce type d'échauffement progressif lorsqu'ils ont augmenté la taille du lot pour la classification d'image. En commençant directement au taux d'apprentissage complet a mal formé tôt, et même une courte phase à faible taux a fait le pic d'erreur quand il a changé. Ils ont donc augmenté progressivement la vitesse au cours des 5 premières époques. "
+        },
+        {
+          "text": "Goyal et al., 2017, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.02677"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'échauffement est donc un moyen pratique de rendre la partie la plus fragile et la plus stable de l'entraînement plus stable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après l'échauffement, le taux suit une demi-onde de cosinus jusqu'au sol. Loshchilov et Hutter ont introduit cette forme de cosinus en 2016. "
+        },
+        {
+          "text": "Loshchilov et Hutter, 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1608.03983"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\eta = \\eta_{\\min} + \\tfrac{1}{2}(\\eta_{\\max}-\\eta_{\\min})\\bigl(1+\\cos(\\pi\\,p)\\bigr),"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " est le progrès par la décomposition, de 0 à 1."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez la forme que cela donne. La cosine est plate près de son départ, raide au milieu et plate encore à la fin. Ainsi, le taux tombe lentement juste après l'échauffement, plus rapide à mi-chemin de la décomposition, et lentement à mesure qu'elle atteint le sol. L'interactif montre le changement par 1% de l'entraînement à chaque point."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici une fonction complète de planification."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import math\n\ndef learning_rate(step, max_lr, min_lr, warmup_steps, total_steps):\n    # step counts updates from 0, and needs total_steps > warmup_steps\n    if step < warmup_steps:\n        return max_lr * (step + 1) / warmup_steps\n    progress = min(1.0, (step - warmup_steps) / (total_steps - warmup_steps))\n    return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * progress))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les "
+        },
+        {
+          "text": "min(1.0, ...)",
+          "kind": "code"
+        },
+        {
+          "text": " Sans elle, une course qui continue "
+        },
+        {
+          "text": "total_steps",
+          "kind": "code"
+        },
+        {
+          "text": " Le cosinus se retournerait et le taux d'apprentissage augmenterait encore."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "published-schedules",
+      "level": 2,
+      "title": "Horaires publiés"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le pic, l'échauffement et le sol sont tous des choix de recette. Trois tirages publiés les ont définis comme ceci."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Exécuter"
+            }
+          ],
+          [
+            {
+              "text": "Taux d'apprentissage maximal"
+            }
+          ],
+          [
+            {
+              "text": "Chaleur"
+            }
+          ],
+          [
+            {
+              "text": "Décaissement"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GPT-3 175B, 2020"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "6 \\times 10^{-5}"
+            }
+          ],
+          [
+            {
+              "text": "Jetons 375M"
+            }
+          ],
+          [
+            {
+              "text": "Cosinus à 10% sur 260B jetons, puis constante"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "LLaMA 7B, 2023"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "3 \\times 10^{-4}"
+            }
+          ],
+          [
+            {
+              "text": "2 000 étapes"
+            }
+          ],
+          [
+            {
+              "text": "Cosinus à 10%"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Lama 3 405B, 2024"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "8 \\times 10^{-5}"
+            }
+          ],
+          [
+            {
+              "text": "8 000 étapes"
+            }
+          ],
+          [
+            {
+              "text": "en cosinus à "
+            },
+            {
+              "kind": "math",
+              "text": "8 \\times 10^{-7}"
+            },
+            {
+              "text": ", 1 %, sur 1,2 M étapes"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les sources sont: "
+        },
+        {
+          "text": "Brown et coll., 2020, tableau 2.1 et annexe B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.3 et tableau 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que les deux plus grands modèles utilisaient des taux de pointe plus bas que LLaMA 7B. Et les planchers diffèrent, à 10% pour GPT-3 et LLaMA et 1% pour Llama 3."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 s'est également terminée par une étape de recuit séparée, où le taux d'apprentissage a été jusqu'à zéro sur les derniers jetons de 40M. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": " Il n'y a donc pas de seul étage correct. Cela dépend de la fin de la course et de ce qui en découle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les horaires plus anciens existent aussi, comme la baisse du taux par un facteur fixe aux points fixes, ou la décomposition exponentielle. Ils fonctionnent toujours dans de nombreux contextes. Mais l'échauffement avec la désintégration de la cosine est la forme la plus publiée recettes LLM décrire."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gradient-clipping",
+      "level": 1,
+      "title": "Clippage progressif"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même avec un bon horaire, certains lots produisent des gradients trop importants. Et une mise à jour très grande peut pousser les paramètres quelque part la perte est bien pire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Découpe progressive",
+          "kind": "strong"
+        },
+        {
+          "text": " Pascanu et ses collègues l'ont proposé pour les réseaux récurrents, où les gradients pourraient exploser alors qu'ils recouraient à de nombreux pas dans le temps. "
+        },
+        {
+          "text": "Pascanu et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1211.5063"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les clips de version habituels par le "
+        },
+        {
+          "text": "norme mondiale",
+          "kind": "strong"
+        },
+        {
+          "text": ". Nous traitons les gradients de tous les paramètres comme un vecteur long "
+        },
+        {
+          "kind": "math",
+          "text": "g"
+        },
+        {
+          "text": " et nous en mesurons la longueur. Si cette longueur est au-dessus d'un seuil "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": ", nous écalons l'ensemble du vecteur vers le bas,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "g \\leftarrow g \\cdot \\min\\left(1, \\frac{c}{\\lVert g \\rVert}\\right)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc la direction reste exactement la même, et seule la longueur change."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez l'exemple ci-dessous, ou sélectionnez une étape, pour suivre le gradient à travers sa norme, son facteur d'échelle et le résultat clippé."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Câblage du gradient (3, 4), avec la norme 5, jusqu'à un seuil de 1. Il devient (0.6, 0.8), même direction, norme 1.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, le gradient "
+        },
+        {
+          "kind": "math",
+          "text": "(3,4)"
+        },
+        {
+          "text": " a la norme 5. Avec un seuil de 1, il est écalé par "
+        },
+        {
+          "kind": "math",
+          "text": "1/5"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "(0.6,0.8)"
+        },
+        {
+          "text": ". Un gradient avec la norme inférieure au seuil est laissé sans toucher."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est le "
+        },
+        {
+          "text": "clip_grad_norm_",
+          "kind": "code"
+        },
+        {
+          "text": " GPT-3 et LLaMA ont tous deux été clips à une norme mondiale de 1.0. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais 1.0 est un choix publié, pas une constante universelle. La norme typique d'un gradient dépend de la taille du modèle, de la réduction des pertes et du lot, donc le bon seuil fait aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et le clipping limite le gradient qui va dans l'optimiseur, pas l'étape qui sort. La mise à jour d'AdamW dépend également de ses moyennes en cours, donc un gradient clippé ne capte pas la taille du paramètre changer directement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "precision-and-numerical-stability",
+      "level": 1,
+      "title": "Précision et stabilité numérique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque numéro de formation est stocké dans un format flottant, et le format définit à la fois la quantité de mémoire qu'il prend et la précision avec laquelle il peut être représenté."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un nombre de points flottants a un signe, un exposant qui fixe son échelle et une fraction qui fixe sa précision. Ainsi l'exposant bit décide de la gamme de valeurs que nous pouvons représenter, et la fraction bit décide de la finesse avec laquelle nous pouvons distinguer les valeurs voisines."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les plans de bit de FP322, BF16 et FP16. BF16 maintient le 8 exposants de FP32 en bits, donc il couvre une gamme similaire avec beaucoup de moindre précision. FP16 a plus de fractions en bits mais en haut à 65504.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FP32",
+          "kind": "strong"
+        },
+        {
+          "text": " utilise 1 bit de signe, 8 exposants et 23 fractions de bits, pour 4 octets par nombre. "
+        },
+        {
+          "text": "16e PC",
+          "kind": "strong"
+        },
+        {
+          "text": " Les valeurs positives sont les plus faibles, les plus faibles sont les suivantes : "
+        },
+        {
+          "kind": "math",
+          "text": "6 \\times 10^{-8}"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "BF16",
+          "kind": "strong"
+        },
+        {
+          "text": " Il conserve la largeur de l'exposant FP32, donc il couvre une gamme similaire, mais avec beaucoup moins de chiffres de précision."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors pourquoi ne pas simplement s'entraîner au FP32?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mémoire est une raison. Dans FP32, les paramètres d'un modèle prennent 4 octets chacun, et AdamW ajoute un gradient et ses deux moyennes de fonctionnement, un autre 12 octets. Donc, 1 milliard de paramètres ont déjà besoin d'environ 16 Go avant que nous stockions toutes les activations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et l'arithmétique 16 bits fonctionne beaucoup plus vite sur les GPU modernes. Ainsi, la plupart des grandes séries gardent le calcul lourd en 16 bits, et garder les parties sensibles en 32."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mixed-precision",
+      "level": 2,
+      "title": "Précision mixte"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Micikevicius et ses collègues ont décrit comment faire avec FP16. Les passes avant et arrière fonctionnent en FP16, qui réduit à peu près de moitié la mémoire et la bande passante dont les tenseurs ont besoin. "
+        },
+        {
+          "text": "Copie maîtresse du FP32",
+          "kind": "strong"
+        },
+        {
+          "text": " des poids, et les poids du FP16 sont copiés à partir de celui-ci. "
+        },
+        {
+          "text": "Micikevicius et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1710.03740"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez une étape d'entraînement ci-dessous, soit en jouant la boucle ou en sélectionnant une étape. Regardez où la perte est multipliée par son échelle, et où les gradients sont à nouveau divisés par elle."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une étape de la formation de précision mixte du FP16. Les poids-maîtres du FP32 sont mis à jour et la perte est augmentée avant les arriérés afin que les petits gradients survivent au FP16.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La copie principale est importante parce que de nombreuses mises à jour sont minuscules par rapport aux poids qu'elles changent. Dans FP16, ajouter une telle mise à jour à un poids beaucoup plus grand peut le tour complètement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'autre problème est les gradients trop petits. Beaucoup de valeurs de gradient sont en dessous des plus petits nombres représentatifs du FP16 et deviennent exactement zéro. Ainsi, la perte est multipliée par un "
+        },
+        {
+          "text": "Facteur d'échelle",
+          "kind": "strong"
+        },
+        {
+          "text": " avant le pas en arrière, qui déplace chaque gradient vers la gamme du FP16. Les gradients sont divisés par le même facteur avant la mise à jour. "
+        },
+        {
+          "text": "Micikevicius et al., 2018, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1710.03740"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce facteur doit être choisi avec soin, car une échelle trop grande déborde au-delà de 65504. La plupart des implémentations l'ajustent automatiquement, l'abaissant lorsqu'ils voient un dépassement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BF16 est en partie en retrait, car sa gamme est proche de celle de FP32, donc ses gradients sont rarement sous-jacents. C'est pourquoi de nombreux tirages récents utilisent plutôt BF16. Lama 3 405B, par exemple, rapporte son débit dans BF16. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais BF16 n'est pas à l'abri des problèmes numériques. Avec seulement 7 fractions de bits, il tourne grossièrement. Ainsi les recettes conservent toujours les poids maîtres, l'état optimiseur et quelques sommes en FP32. Avec la précision mixte AdamW, qui arrive à environ 16 octets par paramètre au total, avant les activations. "
+        },
+        {
+          "text": "Rajbhandari et al., 2020, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Infrastructure et systèmes de formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " prend cette comptabilité de mémoire et montre comment elle est divisée entre les appareils."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une précision inférieure est également utilisée après l'entraînement, pour rendre un modèle moins cher à courir. C'est-à-dire "
+        },
+        {
+          "text": "quantification",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui stocke des poids dans des formats tels que 8-bit ou 4-bits de integers."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "batch-size-and-gradient-accumulation",
+      "level": 1,
+      "title": "Taille du lot et accumulation progressive"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les modèles de langage, nous mesurons habituellement le lot en jetons, le nombre total de jetons qui contribuent à une mise à jour d'optimisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un lot plus grand donne une estimation de gradient moins bruyante, et il maintient plus de matériel occupé à la fois. Mais pour un nombre fixe de jetons, il signifie également moins de mises à jour. Donc au-delà d'un certain point, rendre le lot plus grand passe principalement le calcul sans accélérer l'apprentissage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "McCandlish et ses collègues ont constaté qu'une simple statistique, le "
+        },
+        {
+          "text": "échelle de bruit de gradient",
+          "kind": "strong"
+        },
+        {
+          "text": ", prédit à peu près où se trouve ce point. En gros, elle mesure la quantité de bruit que les gradients sont comparés à leur direction moyenne. "
+        },
+        {
+          "text": "McCandlish et al., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1812.06162"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils l'ont testé sur des tâches allant des classificateurs MNIST et ImageNet à un modèle de langage de milliards de mots, des jeux Atari et Dota. À travers eux, l'échelle sonore a suivi la plus grande taille efficace de lots, tandis que les deux variaient sur environ six ordres de grandeur. "
+        },
+        {
+          "text": "McCandlish et coll., 2018, figure 4 et section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1812.06162"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Leurs "
+        },
+        {
+          "text": "taille critique du lot",
+          "kind": "strong"
+        },
+        {
+          "text": " ont augmenté au cours de leur formation dans leurs expériences, à mesure que la perte tombait et que les gradients devenaient no23 en fonction de leur signal. C'est une raison pour laquelle certains parcours augmentent leur taille de lots au fur et à mesure que l'entraînement se poursuit. "
+        },
+        {
+          "text": "McCandlish et al., 2018, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1812.06162"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les tirages publiés montrent les deux modèles. Le GPT-3 a rampé son lot jusqu'à 3,2 M de jetons sur les premiers 4 à 12 milliards de jetons. LLaMA a utilisé des jetons 4M tout au long. Et Lama 3 405B a commencé à 4M et a doublé à 8M, puis à 16M. "
+        },
+        {
+          "text": "Brown et coll., 2020, tableau 2.1 et annexe B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Tableau 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "building-a-large-batch",
+      "level": 2,
+      "title": "Bâtir un gros lot"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors comment atteindre des millions de jetons par mise à jour quand un GPU détient quelques milliers?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous combinons deux choses. "
+        },
+        {
+          "text": "Parallélisme des données",
+          "kind": "strong"
+        },
+        {
+          "text": " exécute des copies du modèle sur différents appareils, chacun sur sa propre part du lot. "
+        },
+        {
+          "text": "accumulation du gradient",
+          "kind": "strong"
+        },
+        {
+          "text": " exécute plusieurs micro-étapes plus petites l'une après l'autre, en additionnant leurs gradients avant une mise à jour unique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc le lot efficace est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{tokens per update} = \\text{tokens per replica} \\times \\text{replicas} \\times \\text{accumulation steps}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez l'exemple ci-dessous d'une réplique au lot accumulé, soit en jouant soit en sélectionnant une étape. Regardez le nombre de jetons croître pendant que les poids attendent la mise à jour finale."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Huit répliques de données parallèles, chacune traitant 2 séquences de jetons de 2.048, accumulées sur 16 micro-étapes, donnent 524 288 jetons par mise à jour de l'optimiseur.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, avec 8 répliques, chaque traitement de 2 séquences de jetons de 2.048 par micro-étape, une micro-étape couvre "
+        },
+        {
+          "kind": "math",
+          "text": "8 \\times 2 \\times 2{,}048 = 32{,}768"
+        },
+        {
+          "text": " jetons. L'accumulation de 16 micro-étapes donne 524 288 jetons par mise à jour, et 128 micro-étapes donnent 4 194 304, environ 4M."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que nous comptons des données-parallèles "
+        },
+        {
+          "text": "répliques",
+          "kind": "strong"
+        },
+        {
+          "text": ", pas des GPU. Lorsqu'une copie de modèle est elle-même divisée entre plusieurs GPU, ces GPU partagent un seul lot."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les poids ne doivent pas changer avant que le lot entier soit terminé. Et les gradients doivent être pondérés par le nombre de jetons qui comptent réellement vers la perte, de sorte que les micro-jetons avec plus de jetons réels comptent pour plus. Voici un croquis en PyTorch, en supposant que le modèle retourne des logits."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "optimizer.zero_grad(set_to_none=True)\ntotal_tokens = sum(int(mask.sum()) for _, _, mask in micro_batches)\nfor x, y, mask in micro_batches:\n    logits = model(x)\n    token_losses = F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction=\"none\")\n    loss = (token_losses * mask.flatten()).sum() / total_tokens\n    loss.backward()                      # adds to the gradients from earlier micro-batches\ntorch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\noptimizer.step()                         # one update for the whole batch",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La division par le nombre total de jetons sur tous les micro-batches donne le même gradient qu'un grand lot de mêmes jetons. Le criblage se produit alors une fois, sur le gradient complété, pas sur chaque micro-batch."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux sont équivalents seulement jusqu'à l'arrondi flottant, et seulement pour les opérations qui traitent chaque exemple indépendamment. "
+        },
+        {
+          "text": "Infrastructure et systèmes de formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " couvre la façon dont les répliques partagent leurs gradients."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un dernier mot sur le lot et le taux d'apprentissage. Goyal et ses collègues ont établi le taux d'apprentissage proportionnellement à la taille du lot pour SGD sur ImageNet, et il a travaillé jusqu'à environ 8 000 images par lot. "
+        },
+        {
+          "text": "Goyal et al., 2017, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.02677"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cette règle a été testée pour SGD sur la classification d'image, pas pour AdamW sur les modèles de langue. Donc, lorsque le lot change, le taux d'apprentissage doit habituellement être vérifié à nouveau plutôt que gradué par une formule."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-training-runs-look-like",
+      "level": 1,
+      "title": "À quoi ressemble l'entraînement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tous ces paramètres rendent une course plus stable. Mais ils ne la rendent pas sans effort, et les journaux publiés montrent ce que les grandes séries sont en fait comme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'OPT-175B de Meta est l'un des meilleurs documentés. Pendant environ deux mois de formation, les défaillances matérielles ont causé au moins 35 redémarrages manuels, et l'équipe a estimé plus de 70 redémarrages automatiques en plus de cela. "
+        },
+        {
+          "text": "Zhang et al., 2022, section 2.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.01068"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La perte a également divergé plusieurs fois. Chaque fois, l'équipe a baissé le taux d'apprentissage et a redémarré à partir d'un point de contrôle plus tôt. Ils ont même essayé de passer à SGD simple pendant un certain temps, mais les progrès ont rapidement s'estompé et ils sont retournés à AdamW. "
+        },
+        {
+          "text": "Zhang et al., 2022, section 2.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.01068"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des points de contrôle si fréquents, la surveillance des pics de perte et une façon rapide de reculer font aussi partie de la recette. "
+        },
+        {
+          "text": "Infrastructure et systèmes de formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " couvre la façon dont les pistes sont maintenues en vie par suite d'échecs."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "La mettre ensemble"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une loi de mise à l'échelle estime comment répartir le calcul entre le modèle et les données, dans les conditions où il a été installé. Les coûts de service peuvent se déplacer vers des modèles plus petits formés pour plus longtemps. Et les données répétées, les contextes plus longs et les différentes architectures ont besoin de leurs propres mesures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les paramètres de l'optimiseur décident alors de la façon dont le budget est dépensé. AdamW définit les tailles d'étape par paramètre avec la désintégration du poids. Le programme se réchauffe puis désintègre le taux d'apprentissage global. Clipping limite les gradients non habituellement grands. La précision mixte économise mémoire et temps tout en conservant les valeurs sensibles dans FP32. Et le lot efficace est défini par les jetons par réplique, le nombre de répliques et les étapes d'accumulation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Aucune de ces valeurs ne se transfère automatiquement d'une course à l'autre. Les recettes publiées sont un bon point de départ, mais le vrai contrôle est la perte de tenue et les évaluations qui nous intéressent, qui "
+        },
+        {
+          "text": "Évaluation pendant la préformation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " couvre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais tout cela suppose que nous avons déjà de bonnes données de formation. Dans "
+        },
+        {
+          "text": "Formation Ingénierie des données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ", nous examinons d'où proviennent ces données et comment elles sont préparées."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kaplan et al., Écaillement des lois pour les modèles de langues neurales",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2001.08361"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Porian et al., Résolution des disparités dans l'échelle numérique-optimale des modèles linguistiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.19146"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hoffmann et al., Formation de modèles de grande langue pour calcul-optimal",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.15556"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Modèles de langue de fondation ouverts et efficaces",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., Llama 2: Fondation ouverte et modèles de discussion par excellence",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.09288"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sardana et al., Beyond Chinchilla-Optimal",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2401.00448"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yang et al., Programmes Tensor V : Mise en ligne de grands réseaux neuronaux par transfert d'hyperparamètre à chaud zéro",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.03466"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Muennighoff et al., Écalage des modèles linguistiques de données-constraintes",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.16264"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et coll., Écaillement efficace des modèles de fondation à long contexte",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2309.16039"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Équipe de Lama, la troupeau de Lama 3 de modèles",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Clark et coll., Lois unifiées sur l'établissement de modèles linguistiques structurés",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2202.01169"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kingma et Ba, Adam: Une méthode pour l'optimisation stochastique",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1412.6980"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Loshchilov et Hutter, la régularisation de la perte de poids découplée",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1711.05101"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, AdamW",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/generated/torch.optim.AdamW.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Goyal et al., Exactitude, Grand Minibatch SGD",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.02677"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Loshchilov et Hutter, SGDR : Descente stochastique avec des restes chauds",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1608.03983"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Pascanu et coll., Sur la difficulté de la formation Réseaux neuronaux récurrents",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1211.5063"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Micikevicius et al., Formation de précision mixte",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1710.03740"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rajbhandari et al., ZeRO: Optimisations de la mémoire vers l'entraînement des modèles de paramètres de Trillion",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.02054"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "McCandlish et coll., Un modèle empirique de formation en gros lots",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1812.06162"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et al., OPT: Modèles de langage pré-formés ouverts",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.01068"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "d479c7a16f910d5c576d138ff276cfa2f9ee3f1de39b7771d266e99fdbb69012",
+  "translation": "machine"
+}

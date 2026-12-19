@@ -1,0 +1,2127 @@
+{
+  "id": "llm-fundamentals/architecture/tokenization",
+  "title": "Tokenisation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant qu'une transformation puisse traiter le texte, ce texte a besoin d'une représentation numérique. Lorsque vous tapez \"Hello world\" dans ChatGPT, vous voyez des lettres. Le modèle reçoit des ID jeton, qu'il utilise pour rechercher les vecteurs avec lesquels il fonctionne. Nous avons touché à cela dans le "
+        },
+        {
+          "text": "Présentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". Maintenant, examinons de plus près comment le texte devient ces ID."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce chapitre, nous allons commencer par des caractères individuels, puis essayer des mots entiers. Chaque choix résout un problème mais en introduit un autre. Cela nous mènera à "
+        },
+        {
+          "text": "sous-mot tokenisation",
+          "kind": "strong"
+        },
+        {
+          "text": ", où un mot peut être représenté en utilisant des pièces plus petites et réutilisables."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D'ici la fin, nous pourrons suivre une phrase du texte aux jetons aux IDs, et de nouveau. Nous utiliserons le tokenizer "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " de GPT-4o pour les exemples réels, y compris la démonstration ci-dessous. Son vocabulaire et sa cartographie de modèle sont documentés dans "
+        },
+        {
+          "text": "Mise en œuvre de l'OpenAI tiktoken",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken/model.py"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "0db7dd031cb2c5dcd9e0be994c4cd5930a74b46946d5803ebd3a9f79c3defb48.gif",
+      "alt": "Tiktokenizer.gif"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les couleurs montrent des limites de jeton lorsque l'entrée change. Notez que les espaces et la ponctuation sont représentés aussi. Le nombre affiché est pour le texte entré, plutôt que la conversation formatée complète."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-do-we-need-numbers",
+      "level": 1,
+      "title": "Pourquoi avons-nous besoin de chiffres?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans l'introduction, nous avons vu comment un modèle de langue de style GPT apprend à prédire la prochaine "
+        },
+        {
+          "text": "jeton",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le texte de formation fournit la cible à chaque position, de sorte que les gens n'ont pas besoin d'étiqueter chaque réponse suivante à la main. "
+        },
+        {
+          "text": "GPT-2, section 2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais avant de pouvoir former ce modèle, il faut décider quel jeton est. Doit-il être une lettre, un mot entier, ou quelque chose entre les deux?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tokenisation",
+          "kind": "strong"
+        },
+        {
+          "text": " brise le texte en unités et maquille les unités vers les entrées dans un vocabulaire. Chaque entrée a un ID de l'identifiant. Ces ID identifient les jetons, tandis que le modèle apprend à utiliser leurs représentations. Le visuel ci-dessous suit une courte invitation du texte aux IDs, à travers le modèle, et retour au texte. Il joue une fois par lui-même, et rejoue le rediffusion."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "L'invite Le chat s'assit sur les jetons et les identifiants de base de 200k_base, passe par un transformateur deux fois pour produire les identifiants pour le tapis et un arrêt complet, et décodé en Le chat assis sur le tapis.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ID sont de "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": ", et les deux prédictions du modèle, "
+        },
+        {
+          "text": " mat",
+          "kind": "code"
+        },
+        {
+          "text": " et puis "
+        },
+        {
+          "text": ".",
+          "kind": "code"
+        },
+        {
+          "text": ", sont illustratives. Le modèle écrit un ID par run. Cet ID rejoint l'entrée pour la prochaine run, donc la deuxième run lit six ID. Tout à l'intérieur du modèle est compressé dans une seule boîte ici. Notre objectif dans ce chapitre est la conversion entre le texte et les ID à chaque extrémité."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "characters-bytes-and-unicode",
+      "level": 1,
+      "title": "Personnages, octets et Unicode"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ordinateurs ont déjà des moyens de représenter le texte comme des nombres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ASCII",
+          "kind": "strong"
+        },
+        {
+          "text": " assigne des valeurs de 0 à 127 aux lettres latins de base, chiffres, ponctuation et caractères de contrôle. "
+        },
+        {
+          "text": "T",
+          "kind": "code"
+        },
+        {
+          "text": " a la valeur 84 et un espace a la valeur 32. "
+        },
+        {
+          "text": "The cat",
+          "kind": "code"
+        },
+        {
+          "text": " peuvent donc être représentés comme indiqué ci-dessous. "
+        },
+        {
+          "text": "Tableau ASCII en décimale",
+          "kind": "link",
+          "href": "https://theasciicode.com.ar/"
+        },
+        {
+          "text": "\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les personnages du chat ont été massés à leurs valeurs ASCII.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela fonctionne pour ces caractères, mais ASCII ne peut pas représenter des scripts tels que Devanagari ou Japonais, ou des symboles tels que émoji."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Unicode",
+          "kind": "strong"
+        },
+        {
+          "text": " fournit un répertoire beaucoup plus grand. Il attribue des nombres appelés "
+        },
+        {
+          "text": "les points de code",
+          "kind": "strong"
+        },
+        {
+          "text": " Un caractère visible peut aussi se composer de plusieurs points de code, comme cela se passe avec quelques lettres accentuées et beaucoup d'emoji. Ainsi, un symbole à l'écran ne signifie pas toujours un point de code. "
+        },
+        {
+          "text": "FAQ de caractère Unicode",
+          "kind": "link",
+          "href": "https://www.unicode.org/faq/char_combmark.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "UTF-8",
+          "kind": "strong"
+        },
+        {
+          "text": " nous dit comment stocker le texte Unicode en octets. Un octet peut avoir une valeur de 0 à 255 et UTF-8 utilise un à quatre octets pour chaque valeur scalaire Unicode, ce qui signifie un point de code qui peut être codé par lui-même. Pour les caractères ASCII ci-dessus, chaque valeur correspond à un octet. D'autres caractères peuvent nécessiter plusieurs. "
+        },
+        {
+          "text": "FAQ UTF d'Unicode",
+          "kind": "link",
+          "href": "https://www.unicode.org/faq/utf_bom.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons maintenant préserver le texte. Mais nous devons encore choisir les unités que le modèle va prévoir."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "finding-meaningful-chunks",
+      "level": 2,
+      "title": "Trouver des morceaux significatifs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérons le mot "
+        },
+        {
+          "text": "Understanding",
+          "kind": "code"
+        },
+        {
+          "text": ". Nous pourrions le représenter de plusieurs façons."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Avec "
+              },
+              {
+                "text": "tokenisation au niveau du caractère",
+                "kind": "strong"
+              },
+              {
+                "text": ", il faut 13 jetons, un pour chaque lettre."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Avec "
+              },
+              {
+                "text": "tokenisation au niveau du mot",
+                "kind": "strong"
+              },
+              {
+                "text": ", il faut un jeton si le mot est dans le vocabulaire."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Avec "
+              },
+              {
+                "text": "sous-mot tokenisation",
+                "kind": "strong"
+              },
+              {
+                "text": ", il pourrait être divisé en morceaux comme "
+              },
+              {
+                "text": "Under",
+                "kind": "code"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "text": "stand",
+                "kind": "code"
+              },
+              {
+                "text": "et "
+              },
+              {
+                "text": "ing",
+                "kind": "code"
+              },
+              {
+                "text": "Un tokenizer particulier pourrait utiliser des pièces différentes ou garder le mot entier."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En génération ordinaire, le modèle sélectionne un jeton à la fois. Ainsi, les unités que nous choisissons affectent le nombre de étapes qu'il faut pour produire le même texte. Elles affectent également la taille du vocabulaire et la quantité de texte qui correspond à une limite de jeton fixe. La vitesse réelle dépend aussi du modèle et de sa mise en œuvre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Essayons d'abord la plus petite de ces unités."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "character-level-tokenization",
+      "level": 1,
+      "title": "Tokénisation de niveau de caractère"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un tokenizer simple de caractère peut traiter chaque point de code Unicode comme un jeton. Pour notre exemple en anglais, cela donne un jeton par lettre. Pour garder la cartographie familière, nous utiliserons les valeurs ASCII comme ID dans cette illustration."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Input: \"Understanding\"\n\nCharacters: [\"U\", \"n\", \"d\", \"e\", \"r\", \"s\", \"t\", \"a\", \"n\", \"d\", \"i\", \"n\", \"g\"]\n\nExample IDs: [85, 110, 100, 101, 114, 115, 116, 97, 110, 100, 105, 110, 103]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un vrai tokenizer peut attribuer ses propres ID. Ils n'ont pas à égaler les codes de caractères."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un petit alphabet, cela nous donne un vocabulaire compact. Il nous permet également de représenter de nouveaux mots en utilisant des lettres familières. Mais le même passage a généralement besoin de plus de jetons qu'une représentation de mot ou de sous-mot. Ici, un seul mot occupe 13 positions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle peut encore apprendre des modèles dans l'orthographe et le sens. Il doit les apprendre à travers ces petites unités. Et si nous restreignons le vocabulaire de caractère, un personnage extérieur qui se définit a encore besoin d'un moyen de le manipuler. "
+        },
+        {
+          "text": "Sennrich et al., 2016, section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/P16-1162.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "word-level-tokenization",
+      "level": 1,
+      "title": "Tokenisation au niveau des mots"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si on gardait des mots entiers ensemble?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un simple "
+        },
+        {
+          "text": "tokenizer de niveau de mot",
+          "kind": "strong"
+        },
+        {
+          "text": ", nous avons divisé le texte en espaces et séparé la ponctuation, puis donner à chaque mot ou ponctuation conservé une entrée dans le vocabulaire."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une simple division de niveau de mot, avec ponctuation maintenue séparément.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque entrée de vocabulaire reçoit un ID de classeur. La cartographie reste fixe lorsque nous utilisons ce tokenizer avec un modèle formé. Un tokenizer différent peut assigner des nombres complètement différents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour l'associer à l'Introduction, les deux diagrammes suivants réutilisent notre exemple "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": ". Ses pièces se trouvent en phase avec des mots entiers dans cette phrase, bien qu'il s'agisse d'un tokeniseur sous-mot. Plusieurs pièces contiennent également un espace de tête."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The",
+                "kind": "code"
+              },
+              {
+                "text": " cartes jusqu'à 976."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": " cat",
+                "kind": "code"
+              },
+              {
+                "text": ", y compris son espace de tête, cartes jusqu'à 9059."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": ".",
+                "kind": "code"
+              },
+              {
+                "text": " cartes à 13."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont des entrées dans un vocabulaire particulier. Leurs chiffres ne disent pas au modèle ce que signifient les mots. "
+        },
+        {
+          "text": "Définition de l'encodage d'OpenAI",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Recherche de vocabulaire pour l'exemple de base o200k. Plusieurs pièces affichées incluent un espace de tête.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le processus inverse est la détokéisation",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après que le modèle sélectionne les identifiants de jeton de sortie, nous devons les transformer en texte lisible. L'examen des pièces correspondantes et la reconstruction du texte s'appelle "
+        },
+        {
+          "text": "détokénisation",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou décodage de jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " décodage "
+        },
+        {
+          "text": "[976, 9059]",
+          "kind": "code"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "text": "The cat",
+          "kind": "code"
+        },
+        {
+          "text": ". Le capital "
+        },
+        {
+          "text": "T",
+          "kind": "code"
+        },
+        {
+          "text": " et l'espace fait partie de ce qui est représenté."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Décoder les identifiants de base de o200k dans la phrase, y compris les espaces et la ponctuation.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour ce tokenizer, encoder le texte ordinaire et décoder le résultat préserve ce texte. D'autres tokenizers peuvent jeter des informations, par exemple en remplaçant un mot inconnu ou en normalisant son orthographe. Dans les deux cas, le modèle doit utiliser le vocabulaire et les règles de traitement avec lesquels il a été formé. "
+        },
+        {
+          "text": "Mise en œuvre de l'OpenAI tiktoken",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-out-of-vocabulary-problem",
+      "level": 3,
+      "title": "Le problème \"hors vocabulaire\""
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Revenons maintenant à un vocabulaire composé de mots entiers. Noms, inflections, variations d'orthographe et mots nouvellement inventés rendent difficile d'inclure chaque mot que nous pourrions rencontrer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons donc limiter le vocabulaire, peut-être en ne conservant que les mots les plus fréquents dans le texte de formation. Mais que se passe-t-il lorsque nous rencontrons un mot en dehors de cette liste?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons, comme petit exemple illustratif, que nous construisions un vocabulaire de 900 mots à partir de textes plus anciens. Plus tard, nous lui donnons une phrase contenant "
+        },
+        {
+          "text": "desktop",
+          "kind": "code"
+        },
+        {
+          "text": ", qui est absent de ce vocabulaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est un "
+        },
+        {
+          "text": "non-vocaculaire (OOV)",
+          "kind": "strong"
+        },
+        {
+          "text": " mot. Une façon de le gérer est de remplacer un "
+        },
+        {
+          "text": "jeton inconnu",
+          "kind": "strong"
+        },
+        {
+          "text": ", souvent écrit "
+        },
+        {
+          "text": "<unk>",
+          "kind": "code"
+        },
+        {
+          "text": ". L'orthographe dépend du tokenizer."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Input       The cat sat on desktop\nTokens      The | cat | sat | on | <unk>",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous exécute cette phrase à travers un vocabulaire de petit mot. Il essaie les trois derniers mots une fois par lui-même, et ensuite vous pouvez passer entre "
+        },
+        {
+          "text": "sofa",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "desktop",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "laptop",
+          "kind": "code"
+        },
+        {
+          "text": ". Les ID sont des valeurs d'exemple, avec 0 debout pour "
+        },
+        {
+          "text": "<unk>",
+          "kind": "code"
+        },
+        {
+          "text": ".\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La phrase Le chat s'assied avec un dernier mot qui est soit dans un vocabulaire petit mot ou remplacé par le jeton inconnu, avec des identifiants de jeton d'exemple",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les mots qui les entourent restent disponibles, mais l'identité de "
+        },
+        {
+          "text": "desktop",
+          "kind": "code"
+        },
+        {
+          "text": " est perdue. Si "
+        },
+        {
+          "text": "laptop",
+          "kind": "code"
+        },
+        {
+          "text": " est également inconnue, il devient le même détenteur de place. Le modèle ne peut plus distinguer ces deux mots de leurs jetons seuls. "
+        },
+        {
+          "text": "Sennrich et al., 2016",
+          "kind": "link",
+          "href": "https://aclanthology.org/P16-1162/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "special-tokens",
+      "level": 3,
+      "title": "Jetons spéciaux"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le jeton inconnu a un travail différent d'un mot ordinaire. D'autres "
+        },
+        {
+          "text": "jetons spéciaux",
+          "kind": "strong"
+        },
+        {
+          "text": " peuvent marquer la structure dans une séquence."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "A "
+              },
+              {
+                "text": "Jeton de début de séquence",
+                "kind": "strong"
+              },
+              {
+                "text": ", parfois écrit "
+              },
+              {
+                "text": "<bos>",
+                "kind": "code"
+              },
+              {
+                "text": ", indique où commence une séquence."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Une "
+              },
+              {
+                "text": "fin de séquence",
+                "kind": "strong"
+              },
+              {
+                "text": ", parfois écrit "
+              },
+              {
+                "text": "<eos>",
+                "kind": "code"
+              },
+              {
+                "text": ", marque sa fin et peut fournir un signal d'arrêt pendant la génération."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Un "
+              },
+              {
+                "text": "jeton de rembourrage",
+                "kind": "strong"
+              },
+              {
+                "text": ", parfois écrit "
+              },
+              {
+                "text": "<pad>",
+                "kind": "code"
+              },
+              {
+                "text": ", peut remplir des positions inutilisées lorsque les séquences sont regroupées en lots."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces noms sont des exemples. Les modèles diffèrent par les jetons spéciaux qu'ils utilisent et par ce que ces jetons marquent. La fin d'un message n'est pas nécessairement la fin d'une conversation entière. "
+        },
+        {
+          "text": "les outils de documentation tokenizer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/main_classes/tokenizer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi rembourrer?",
+          "kind": "strong"
+        },
+        {
+          "text": " Supposons qu'un lot contienne des séquences de cinq et dix jetons. Une approche courante consiste à ajouter cinq positions de rembourrage à la séquence plus courte, de sorte que les deux s'intègrent dans un tableau rectangulaire. Les masques d'attention empêchent les jetons réels de s'occuper de ces positions de rembourrage, et les cibles rembourrées sont exclues de la perte d'entraînement. Nous examinerons l'attention qui sera accordée à cette question plus tard. "
+        },
+        {
+          "text": "Documents d'élaboration",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/pad_truncation"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "masques d'attention",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/glossary#attention-mask"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "collator de données de modèle de langue",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/main_classes/data_collator#transformers.DataCollatorForLanguageModeling"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles de discussion doivent également être cohérents pour distinguer les messages. "
+        },
+        {
+          "text": "modèle de chat",
+          "kind": "strong"
+        },
+        {
+          "text": " des rôles tels que "
+        },
+        {
+          "text": "system",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "user",
+          "kind": "code"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "text": "assistant",
+          "kind": "code"
+        },
+        {
+          "text": ", avec leur contenu de message, dans la séquence attendue par le modèle. Différents modèles utilisent différents séparateurs et jetons de contrôle. "
+        },
+        {
+          "text": "Documentation du modèle de discussion",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/chat_templating"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "cf89fbd663397418069c1c9603594f26ed8d9cbbb6451c949338f125d50a0058.png",
+      "alt": "Un outil de tokenizer affiche les rôles de message et les marqueurs de limite. Le format exact dépend du modèle."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La capture d'écran montre la représentation des limites des messages par un outil. Elle illustre comment la structure peut être ajoutée autour du texte, plutôt que d'établir le format exact utilisé par chaque modèle GPT. Les noms de rôles eux-mêmes ne doivent pas tous être des jetons spéciaux."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sub-word-tokenization",
+      "level": 1,
+      "title": "Sous-mots tokenisation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les mots entiers nous donnent des séquences courtes, mais un vocabulaire de mot fixe lutte avec des mots inconnus. Les caractères individuels nous donnent plus de flexibilité, mais produisent habituellement des séquences plus longues."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sous-mots tokenisation",
+          "kind": "strong"
+        },
+        {
+          "text": " nous donne un autre choix. Nous conservons ensemble des séquences fréquentes et utilisons des morceaux plus petits pour d'autres mots. Ces morceaux peuvent ressembler à des parties de mots, mais ils n'ont pas à suivre des limites grammaticales ou significatives."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors comment décider quelles pièces appartiennent au vocabulaire?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "byte-pair-encoding",
+      "level": 2,
+      "title": "Encodage de paires d'octets"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À l'origine, "
+        },
+        {
+          "text": "Encodage de paires d'octets (BPE)",
+          "kind": "strong"
+        },
+        {
+          "text": " a été une technique de compression des données introduite par "
+        },
+        {
+          "text": "Philip Gage en 1994",
+          "kind": "link",
+          "href": "https://www.derczynski.com/papers/archive/BPE_Gage.pdf"
+        },
+        {
+          "text": ". Il a remplacé à plusieurs reprises les paires fréquentes d'octets adjacents par des valeurs d'octets inutilisées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plus tard, "
+        },
+        {
+          "text": "Sennrich et ses collègues, en travail publié à l'ACL 2016",
+          "kind": "link",
+          "href": "https://aclanthology.org/P16-1162/"
+        },
+        {
+          "text": ", a adapté cette idée de fusion pour la segmentation sous-mot dans la traduction de machine neuronale."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un simple exemple de caractère, imaginez que tout notre corpus d'entraînement contient les mots "
+        },
+        {
+          "text": "cat sat mat the the",
+          "kind": "code"
+        },
+        {
+          "text": ". Nous commençons par des caractères séparés à l'intérieur de chaque mot et comptons des paires adjacentes."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "La paire "
+              },
+              {
+                "text": "a t",
+                "kind": "code"
+              },
+              {
+                "text": " se produit trois fois, donc nous le fusionnons dans "
+              },
+              {
+                "text": "at",
+                "kind": "code"
+              },
+              {
+                "text": ". Les mots "
+              },
+              {
+                "text": "cat",
+                "kind": "code"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "text": "sat",
+                "kind": "code"
+              },
+              {
+                "text": "et "
+              },
+              {
+                "text": "mat",
+                "kind": "code"
+              },
+              {
+                "text": " maintenant contenir "
+              },
+              {
+                "text": "c at",
+                "kind": "code"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "text": "s at",
+                "kind": "code"
+              },
+              {
+                "text": "et "
+              },
+              {
+                "text": "m at",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Nous comptons encore. "
+              },
+              {
+                "text": "t h",
+                "kind": "code"
+              },
+              {
+                "text": " et "
+              },
+              {
+                "text": "h e",
+                "kind": "code"
+              },
+              {
+                "text": " Supposons que notre règle de rupture de lien choisi "
+              },
+              {
+                "text": "t h",
+                "kind": "code"
+              },
+              {
+                "text": ", donner "
+              },
+              {
+                "text": "th e",
+                "kind": "code"
+              },
+              {
+                "text": " dans les deux cas "
+              },
+              {
+                "text": "the",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Maintenant "
+              },
+              {
+                "text": "th e",
+                "kind": "code"
+              },
+              {
+                "text": " est la paire la plus fréquente, donc nous la fusionnons dans "
+              },
+              {
+                "text": "the",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous continuons jusqu'à ce que nous atteignions la taille du vocabulaire choisi ou une autre condition d'arrêt. Les pièces utiles dépendent du corpus d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici "
+        },
+        {
+          "text": "formation au tokenizer",
+          "kind": "strong"
+        },
+        {
+          "text": ". Il apprend un vocabulaire et fusionne l'ordre avant que le modèle de langue ne les utilise. Lorsque nous encoderons une nouvelle phrase, nous appliquerons les fusions enregistrées. Nous ne comptabilisons pas les fréquences de paires et nous apprenons un nouveau vocabulaire à partir de chaque invite. "
+        },
+        {
+          "text": "OpenAI : la mise en œuvre pédagogique du BPE",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken/_educational.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le BPE basé sur les caractères dépend toujours de son alphabet de départ. Si un caractère est en dehors de cet alphabet et qu'il n'y a pas de recul, le tokenizer ne peut pas le représenter en utilisant ses pièces apprises."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons donc rendu les mots inconnus plus faciles à représenter, mais nous n'avons pas nécessairement résolu des caractères inconnus. Pouvons-nous commencer par un ensemble d'unités plus petit qui couvre tout notre texte?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "byte-level-bpe",
+      "level": 2,
+      "title": "Niveau d'octets BPE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'approche utilisée par GPT-2. "
+        },
+        {
+          "text": "Niveau d'octets BPE",
+          "kind": "strong"
+        },
+        {
+          "text": " Comme le texte Unicode valide peut être codé en octets UTF-8, le vocabulaire de base peut le représenter même lorsqu'il n'y a pas de correspondances plus grandes. "
+        },
+        {
+          "text": "GPT-2, section 2.2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": "\n Par exemple, "
+        },
+        {
+          "text": "🚀",
+          "kind": "code"
+        },
+        {
+          "text": " est encodé dans UTF-8 comme "
+        },
+        {
+          "text": "[240, 159, 154, 128]",
+          "kind": "code"
+        },
+        {
+          "text": ". Ce sont des valeurs octets, pas des ID jetons. Un tokenizer de niveau octets a un moyen de représenter les quatre, et ses fusions apprises peuvent combiner certains d'entre eux en jetons plus grands. "
+        },
+        {
+          "text": "RFC 3629, section 3",
+          "kind": "link",
+          "href": "https://datatracker.ietf.org/doc/html/rfc3629#section-3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cet emoji particulier utilise quatre octets. D'autres emoji visibles peuvent contenir plusieurs points de code et nécessitent plus d'octets, donc nous ne devrions pas traiter quatre octets comme une règle pour chaque emoji. "
+        },
+        {
+          "text": "La norme émoji d'Unicode",
+          "kind": "link",
+          "href": "https://unicode.org/reports/tr51/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans l'implémentation de GPT-2, le texte est d'abord divisé en morceaux à l'aide d'un motif fixe. Chaque morceau est converti en octets UTF-8, et BPE applique l'ordre de fusion appris en son sein. Le tokenizer n'inspecte pas la signification d'un mot ou n'apprend pas de nouvelles fusions lors du traitement. "
+        },
+        {
+          "text": "Mise en œuvre de l'encodeur GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/encoder.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " tokenizer dans nos exemples utilise également le niveau BPE octet. "
+        },
+        {
+          "text": "bycloudAI",
+          "kind": "code"
+        },
+        {
+          "text": ", il produit "
+        },
+        {
+          "text": "by",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "cloud",
+          "kind": "code"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "text": "AI",
+          "kind": "code"
+        },
+        {
+          "text": ", avec des cartes d'identité "
+        },
+        {
+          "text": "[2345, 21616, 17527]",
+          "kind": "code"
+        },
+        {
+          "text": ". La capture d'écran ci-dessous montre ces trois pièces."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "119456d5d8e15ce40f4bf40bf4537b7d02b6d678eddb17703e01c5854bffdfec.png",
+      "alt": "Les données sont disponibles sur le site internet de l'Union européenne."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un mot inconnu n'a donc pas besoin d'une entrée de vocabulaire propre. Il peut être assemblé à partir de pièces existantes, jusqu'à des octets individuels si nécessaire. Avoir ces octets disponibles évite un remplacement inconnu du texte ordinaire. Cela ne signifie pas que le modèle de langue a appris ce que chaque mot possible signifie. "
+        },
+        {
+          "text": "Définition de l'encodage d'OpenAI",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de rassembler le pipeline, regardons deux autres noms que vous rencontrerez.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "wordpiece-tokenization",
+      "level": 1,
+      "title": "Tokénisation WordPiece"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mot-clé",
+          "kind": "strong"
+        },
+        {
+          "text": " est la méthode de sous-mot utilisée par BERT. Comme BPE, il construit un vocabulaire de pièces réutilisables. L'approche originale de WordPiece a sélectionné des ajouts en utilisant un critère de probabilité de modèle de langue, tandis que BPE sélectionne des paires adjacentes par fréquence. "
+        },
+        {
+          "text": "Wu et al., 2016, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/1609.08144"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Devlin et al., 2019",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1423/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois le vocabulaire corrigé, le tokenizer de BERT traite un mot de gauche à droite. À chaque position, il faut la plus longue pièce disponible. Une pièce qui continue un mot porte un préfixe "
+        },
+        {
+          "text": "##",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, dans un vocabulaire illustratif, "
+        },
+        {
+          "text": "playing",
+          "kind": "code"
+        },
+        {
+          "text": " pourrait devenir "
+        },
+        {
+          "text": "play",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "##ing",
+          "kind": "code"
+        },
+        {
+          "text": ". Si "
+        },
+        {
+          "text": "playing",
+          "kind": "code"
+        },
+        {
+          "text": " il est disponible, il peut rester comme un jeton. Si le tokenizer de BERT ne peut pas compléter le mot en utilisant son vocabulaire, il retourne "
+        },
+        {
+          "text": "[UNK]",
+          "kind": "code"
+        },
+        {
+          "text": " pour ce mot. "
+        },
+        {
+          "text": "Mise en œuvre du tokenizer du BERT",
+          "kind": "link",
+          "href": "https://github.com/google-research/bert/blob/master/tokenization.py"
+        },
+        {
+          "text": "\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "WordPiece divise et IDs du vocabulaire non-casé de la base de la dette. Le marqueur de suite est montré par ##.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces scissions et ces ID proviennent de la sortie du BERT "
+        },
+        {
+          "text": "bert-base-uncased",
+          "kind": "code"
+        },
+        {
+          "text": " vocabulaire, qui n'a pas d'entrée pour "
+        },
+        {
+          "text": "tokenization",
+          "kind": "code"
+        },
+        {
+          "text": " mais n'en a pas une pour "
+        },
+        {
+          "text": "playing",
+          "kind": "code"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Les modèles libérés par BERT",
+          "kind": "link",
+          "href": "https://github.com/google-research/bert"
+        },
+        {
+          "text": " Les "
+        },
+        {
+          "text": "##",
+          "kind": "code"
+        },
+        {
+          "text": " marqueur nous dit de fixer la pièce suivante à la précédente lors de la reconstruction du mot."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sentencepiece-tokenization",
+      "level": 1,
+      "title": "Tokénisation de la sensibilité des pièces"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a une autre question que nous n'avons pas encore abordée. Devons-nous diviser une phrase en mots avant d'apprendre ses morceaux? C'est à moins de dire simple pour des langues comme le chinois et le japonais, où les espaces ne séparent pas normalement les mots."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pièce de sens",
+          "kind": "strong"
+        },
+        {
+          "text": " est une bibliothèque de tokenizer qui peut s'entraîner directement sur les phrases brutes. Il prend en charge les algorithmes dont BPE et Unigram, de sorte que son nom n'identifie pas un seul algorithme de segmentation. "
+        },
+        {
+          "text": "Kudo et Richardson, 2018",
+          "kind": "link",
+          "href": "https://aclanthology.org/D18-2012/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SENENCEPiece représente les espaces en utilisant "
+        },
+        {
+          "text": "▁",
+          "kind": "code"
+        },
+        {
+          "text": ", le caractère Unicode U+2581. Cela permet à l'espace blanc de rester une partie de la séquence de jetons. Le marqueur enregistre les espaces plutôt que de découvrir les limites de mots dans des langues qui ne les écrivent pas. "
+        },
+        {
+          "text": "Documents relatifs aux pièces de l'article",
+          "kind": "link",
+          "href": "https://github.com/google/sentencepiece"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec "
+        },
+        {
+          "text": "Unigramme",
+          "kind": "strong"
+        },
+        {
+          "text": ", la formation du tokenizer commence par un grand nombre de pièces candidates. Elle évalue leurs probabilités et élimine progressivement les pièces dont l'enlèvement réduirait le moins la probabilité du texte de formation. Une fois la formation terminée, l'encodage ordinaire choisit une segmentation avec la plus forte probabilité sous ce modèle de jeton appris. "
+        },
+        {
+          "text": "Kudo, 2018, chapitre 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/P18-1007.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a aussi un détail à retenir lors du décodage. SENENCEPiece peut normaliser l'entrée avant la segmentation. Ses paramètres par défaut peuvent changer les caractères et effondrer les espaces répétés, de sorte que le décodage ne récupère pas nécessairement le formatage original. "
+        },
+        {
+          "text": "Documentation sur la normalisation des pièces de sens",
+          "kind": "link",
+          "href": "https://github.com/google/sentencepiece/blob/master/doc/normalization.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces méthodes font des choix différents sur la taille du vocabulaire, la longueur de la séquence et la couverture. Les tokenizers de sous-mots basés sur les caractères et les caractères dépendent de leur alphabet supporté. Les vocabulaires de mots entiers peuvent perdre des mots inconnus. Donc, être capable de représenter le texte et de le représenter efficacement sont des questions distinctes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous fait passer un texte à travers plusieurs de ces choix à la fois. Tapez votre propre texte ou choisissez un exemple. La ligne de mots entiers vérifie chaque mot par rapport aux entrées de mots entiers du vocabulaire 30 522 entrées BERT, en minuscules, donc ses manques sont réels plutôt que inventés."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le même texte s'est divisé en caractères, mots entiers, BPE de niveau par octets GPT-2 et pièces BERT WordPiece, avec le marqueur d'espace de SenENCEPiece et le nombre de jetons nécessaires",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les personnages ne perdent jamais rien, mais ils ont besoin des jetons les plus. Les mots entiers ont généralement besoin du plus petit, mais tout mot en dehors du vocabulaire devient "
+        },
+        {
+          "text": "[UNK]",
+          "kind": "code"
+        },
+        {
+          "text": ". Le BPE de niveau octet de GPT-2 revient à des morceaux plus petits, et pour un émoji il peut aller jusqu'à des valeurs octet, montré ici comme des nombres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "WordPiece marque les pièces qui continuent un mot avec "
+        },
+        {
+          "text": "##",
+          "kind": "code"
+        },
+        {
+          "text": ", montré en vert. Il peut encore produire "
+        },
+        {
+          "text": "[UNK]",
+          "kind": "code"
+        },
+        {
+          "text": " quand un mot contient quelque chose de son vocabulaire manque. La ligne SenENCEPiece montre seulement le marqueur d'espace, parce que les pièces un modèle SenENCEPiece alors choisit dépend de la façon dont il a été formé."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-complete-pipeline",
+      "level": 1,
+      "title": "Le pipeline complet"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Faisons tout ensemble en utilisant "
+        },
+        {
+          "text": "The cat is playing.",
+          "kind": "code"
+        },
+        {
+          "text": " et les mêmes "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " vocabulaire que nous avons utilisé tout au long de la vie."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Commencez par le texte.",
+                "kind": "strong"
+              },
+              {
+                "text": " Notre contribution est "
+              },
+              {
+                "text": "The cat is playing.",
+                "kind": "code"
+              },
+              {
+                "text": ", y compris la dernière période."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Encodez-le dans des jetons et des ID.",
+                "kind": "strong"
+              },
+              {
+                "text": " Les pièces sont "
+              },
+              {
+                "text": "[\"The\", \" cat\", \" is\", \" playing\", \".\"]",
+                "kind": "code"
+              },
+              {
+                "text": ", et leurs cartes d'identité sont "
+              },
+              {
+                "text": "[976, 9059, 382, 8252, 13]",
+                "kind": "code"
+              },
+              {
+                "text": ". Remarquez les espaces de tête."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Décodez ces papiers.",
+                "kind": "strong"
+              },
+              {
+                "text": " Levant les yeux et en rejoignant les pièces nous donne encore "
+              },
+              {
+                "text": "The cat is playing.",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il s'agit d'un aller-retour de tokenisation. Cela n'implique pas de générer une nouvelle phrase. Les valeurs proviennent de "
+        },
+        {
+          "text": "Le vocabulaire d'encodage publié par OpenAI",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les étapes ci-dessus sont fixées, donc voici une que vous pouvez exécuter vous-même, en utilisant le tokenizer de GPT-2. Il joue d'abord le tour une fois, construire la pièce avec le plus de fusions une à la fois. Puis tapez une phrase ou choisissez un exemple, et cliquez sur n'importe quel token pour voir les fusions qui ont construit sa pièce."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le tokenizer de GPT-2 découpe le texte en morceaux, fusionne chaque morceau en jetons avec leurs IDs, liste les fusions pour une pièce et décodage les IDs dans le texte",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-2 coupe d'abord le texte avec un motif fixe, qui maintient un espace attaché au mot après lui. C'est pourquoi la plupart des pièces commencent par un point, qui représente l'espace. Dans chaque pièce, le tokenizer fusionne à plusieurs reprises la paire adjacente qui a été apprise le plus tôt, jusqu'à ce qu'aucune paire apprise ne soit laissée. Le décodage recherche chaque ID et rejoint les octets, donc le texte revient exactement. "
+        },
+        {
+          "text": "Mise en œuvre de l'encodeur GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/encoder.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les IDs qu'il rapporte ne correspondent pas à ceux ci-dessus. Cette démonstration utilise le vocabulaire de GPT-2 plutôt que "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": ", parce que GPT-2 est le modèle que nous construisons à partir de zéro dans "
+        },
+        {
+          "text": "un chapitre ultérieur",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ". Donc "
+        },
+        {
+          "text": " cat",
+          "kind": "code"
+        },
+        {
+          "text": " est 3797 et 9059 ici. Les deux sont corrects, et le désaccord est la partie utile. Une identification ne signifie rien de lui-même. Elle signifie seulement quelque chose à côté du vocabulaire dont elle est issue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour générer une suite, le modèle de langue utilise les ID d'entrée pour rechercher les embarquations, calculer les probabilités de la prochaine ligne et sélectionner un autre jeton selon une règle de décodage. Ce nouveau jeton est ajouté à la séquence, et le processus se répète, comme nous l'avons vu dans le "
+        },
+        {
+          "text": "Présentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-s-next",
+      "level": 1,
+      "title": "Et ensuite?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant des ID qui préservent la séquence de jetons. Mais le numéro 9059 qui identifie "
+        },
+        {
+          "text": " cat",
+          "kind": "code"
+        },
+        {
+          "text": " dans notre exemple, n'est qu'un index de vocabulaire. Sa distance numérique par rapport à un autre ID ne dit rien sur la façon dont leurs significations sont liées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, l'étape suivante est de chercher un vecteur appris pour chaque ID. Ces "
+        },
+        {
+          "text": "les éléments d'intégration",
+          "kind": "strong"
+        },
+        {
+          "text": " donnent les représentations numériques du modèle qu'il peut ajuster pendant la formation. Nous allons suivre cette étape dans "
+        },
+        {
+          "text": "La couche d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le Consortium Unicode, Caractères et Marques de la Vocation",
+                "kind": "link",
+                "href": "https://www.unicode.org/faq/char_combmark.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le Consortium Unicode, UTF-8, UTF-16, UTF-32 et BOM",
+                "kind": "link",
+                "href": "https://www.unicode.org/faq/utf_bom.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gage, un nouvel algorithme pour la compression des données",
+                "kind": "link",
+                "href": "https://www.derczynski.com/papers/archive/BPE_Gage.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sennrich et al., Traduction automatique des mots rares avec sous-mots",
+                "kind": "link",
+                "href": "https://aclanthology.org/P16-1162/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Les modèles linguistiques sont des apprenants multitâches non supervisés",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, tiktoken",
+                "kind": "link",
+                "href": "https://github.com/openai/tiktoken"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wu et al., Système de traduction automatique neuronale de Google",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1609.08144"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://aclanthology.org/N19-1423/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kudo et Richardson, SENENCEPiece",
+                "kind": "link",
+                "href": "https://aclanthology.org/D18-2012/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kudo, Régularisation des sous-mots",
+                "kind": "link",
+                "href": "https://aclanthology.org/P18-1007/"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ressources suivantes fournissent des explications et des démonstrations supplémentaires."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Construire un modèle de langue à partir de Scratch, code d'accompagnement",
+                "kind": "link",
+                "href": "https://github.com/rasbt/LLMs-from-scratch"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de hugging, résumé tokenizer",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/en/tokenizer_summary"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Comprendre les LLM de Scratch en utilisant les mathématiques du collège",
+                "kind": "link",
+                "href": "https://medium.com/data-science/understanding-llms-from-scratch-using-middle-school-math-e602d27ec876"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Tiktokenizer",
+                "kind": "link",
+                "href": "https://tiktokenizer.vercel.app/"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "5d79576c96ec209ab363a972ced1eea1c8573b3c144f0908a947f0df9e0a0c05",
+  "translation": "machine"
+}

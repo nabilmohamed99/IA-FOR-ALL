@@ -1,0 +1,20 @@
+{
+  "id": "llm-fundamentals/pre-training/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Que peut prédire la modélisation de la langue causale pour un modèle de décodeur seulement?",
+      "choices": [
+        "Un jeton masqué en utilisant un texte libre des deux côtés",
+        "Une étiquette de catégorie pour un document entier",
+        "Le prochain jeton utilisant seulement les jetons qui sont venus avant lui",
+        "La séquence future complète en une seule étape de classification"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "bb1c3f68157fe7c365b545397a9c7c2fffb2f3f64fbb6ace995f7cf72ed39bcf",
+  "translation": "machine"
+}

@@ -1,0 +1,2655 @@
+{
+  "id": "advanced/mixture-of-experts/mixture-of-experts-moe",
+  "title": "Mélange d'experts (MoE)",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez que vous devez construire un réseau neuronal pour traiter le code Python, les contrats juridiques, le dialogue causal, les preuves mathématiques et la poésie. Les modèles de langages modernes tentent exactement cela en formant une seule fonction dense sur un ensemble de données qui contient tous ces comportements simultanément."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, ces comportements ne forment pas une seule distribution cohérente : ils occupent différentes régions de l'espace d'entrée, obéissent à différentes régularités statistiques et exigent des biais inductifs différents du modèle (c'est-à-dire des hypothèses intégrées différentes sur les motifs importants et la façon dont ils devraient être représentés)."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Malgré cette hétérogénéité, un modèle de langage dense applique les mêmes paramètres et le même calcul à chaque jeton. Que le jeton soit du code source, de la poésie ou du raisonnement mathématique, il circule dans tout le réseau et active tous les paramètres. Ce choix de conception est simple et stable, mais il suppose implicitement que toutes les entrées méritent le même calcul interne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette hypothèse est là où commence l'inadéquation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque les données sont structurellement diverses mais que le calcul est uniforme, le modèle est contraint de réutiliser les mêmes voies internes pour des problèmes fondamentalement différents. Les mêmes paramètres doivent simultanément soutenir la précision symbolique, la cohérence logique à longue portée, la compression pragmatique et l'ambiguïté stylistique. Au lieu d'adapter son calcul à l'entrée, le modèle adapte l'entrée à un seul calcul et la tension apparaît pendant l'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Interférence",
+          "kind": "strong"
+        },
+        {
+          "text": " Cette inadéquation se manifeste pendant l'entraînement comme une interférence, souvent appelée transfert négatif. L'interférence n'est pas une limitation de capacité vague. Elle survient parce que les mêmes paramètres sont forcés d'encoder des exigences incompatibles en même temps. Le code exige des représentations précises, sensibles aux indentations et fragiles. Le texte de mathématiques et le texte juridique exigent une cohérence logique à long terme. Le dialogue occasionnel favorise la générosité et la flexibilité pragmatique, tandis que la poésie repose sur l'ambiguïté, la métaphore et le rythme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant l'optimisation, ces exigences se traduisent par des signaux de gradient contradictoires. Les mises à jour provenant d'exemples de code poussent le modèle vers la précision symbolique et la rigidité. Les mises à jour provenant de la poésie encouragent la flexibilité et la variation stylistique. Comme ces gradients agissent sur les mêmes paramètres, le progrès dans un domaine peut dégrader activement les représentations utiles pour un autre. Il ne s'agit pas seulement d'une question de capacité limitée. C'est une conséquence structurelle qui oblige un ensemble unique de paramètres à expliquer des motifs incompatibles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi l'échelle à elle seule ne résout pas le problème",
+          "kind": "strong"
+        },
+        {
+          "text": " A première vue, l'augmentation de la taille du modèle semble offrir une solution. Avec suffisamment de paramètres, peut-être le modèle peut-il simplement mémoriser tous les comportements sans conflit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même les modèles très grands et denses appliquent toujours le même calcul à chaque jeton. Chaque entrée est acheminée à travers toutes les couches, et chaque paramètre reste enchevêtré avec chaque domaine."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les mêmes paramètres continuent de recevoir des gradients de régimes de données incompatibles, et l'interférence persiste. Le problème n'est pas que le modèle est trop petit, mais que son calcul est inconditionnel."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela révèle une inefficacité plus profonde dans les architectures denses. Ils couplent la taille du modèle pour calculer les coûts et faire appliquer un calcul uniforme, même lorsque l'entrée elle-même ne le justifie pas."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui manque, c'est la capacité de calcul elle-même à dépendre de l'entrée. Au lieu de demander à un seul réseau monolithique de tout traiter, nous aimerions que le modèle adapte sa voie interne en fonction de ce qu'il voit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez maintenant un autre design. Le modèle contient plusieurs sous-réseaux, chacun capable de se spécialiser dans une région plus étroite de l'espace d'entrée. Un sous-réseau traite principalement le code, un autre mathématiques, une autre poésie, et un autre dialogue occasionnel. En plus de ces experts, il existe un petit contrôleur qui examine chaque jeton et décide quel sous-réseau doit le traiter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce cadre, les paramètres ne sont plus compétitifs pour expliquer tous les comportements à la fois. Chaque expert reçoit des gradients principalement à partir des données qu'il convient, permettant la spécialisation pour émerger naturellement. Les représentations utiles pour le code ne sont pas écrasées par des gradients de la poésie, et la capacité n'est pas gaspillée modélisation des modèles non pertinents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'idée fondamentale derrière "
+        },
+        {
+          "text": "Mélange d'experts",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le MoE n'est pas un ensemble et non un mécanisme de vote. C'est une façon d'introduire le calcul conditionnel dans les réseaux neuraux, permettant à différentes entrées d'activer différents sous-ensembles de paramètres."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "conditional-computation",
+      "level": 1,
+      "title": "Calcul conditionnel"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que nous acceptons que le calcul uniforme est la source de l'inefficacité, la prochaine étape naturelle est de le détendre. Au lieu de forcer chaque jeton à travers le même graphique de calcul, nous permettons au calcul lui-même de dépendre de l'entrée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette idée est connue sous le nom de "
+        },
+        {
+          "text": "calcul conditionnel",
+          "kind": "strong"
+        },
+        {
+          "text": ". À un niveau élevé, le calcul conditionnel signifie que seul un sous-ensemble des paramètres d'un modèle est activé pour une entrée donnée, tandis que le reste reste inactif. Le modèle n'est plus évalué comme une fonction monolithique unique. Au lieu de cela, il se comporte comme une collection de fonctions, avec l'active choisie dynamiquement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le cadre du Mixture of Experts, le calcul conditionnel prend une forme très concrète. Le modèle contient de nombreux experts, généralement mis en œuvre comme blocs MLP indépendants. Pour chaque jeton, seul un petit nombre de ces experts sont exécutés. En conséquence, le nombre total de paramètres peut augmenter très fortement, tandis que la quantité de calcul effectuée par jeton reste à peu près constante."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "4a116af3fd5a965c4fc367c5ddea0b5781f3912ab60e9bc17648ca52634d90d4.png",
+      "alt": "Image collée 20260223180026.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Guide visuel du Ministère de l'éducation",
+          "kind": "link",
+          "href": "https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-mixture-of-experts"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les modèles denses, l'augmentation de la capacité augmente nécessairement. Dans les modèles du MdE, les échelles de capacité avec le nombre d'experts, tout en calculant les échelles avec le nombre d'experts activés. La taille du modèle et le coût par jeton ne sont plus liés ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul conditionnel recadre donc l'échelle. Au lieu de demander combien de calcul nous pouvons nous permettre par jeton, nous demandons combien "
+        },
+        {
+          "text": "Capacité spécialisée",
+          "kind": "em"
+        },
+        {
+          "text": " nous pouvons attacher derrière un budget de calcul fixe. Mixture d'experts est l'une des réalisations les plus réussies de cette idée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, le calcul conditionnel n'est pas suffisant. Une fois que nous avons introduit de nombreux experts, nous devons répondre à une nouvelle question : "
+        },
+        {
+          "text": "Qui décide quels experts courent pour quels jetons?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "conditional-routing-assignment",
+      "level": 2,
+      "title": "Routage/affectation conditionnel"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le routage conditionnel est le mécanisme qui rend le calcul conditionnel opérationnel. Il détermine quels experts sont chargés de traiter un jeton donné et dans quelle mesure leurs produits devraient contribuer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, le routage est mis en place par un petit réseau de jogging. La porte prend la représentation cachée du jeton comme entrée et produit un score pour chaque expert. Ces scores sont ensuite utilisés pour sélectionner un petit sous-ensemble d'experts, généralement le top-k, qui traitera le jeton. Tous les autres experts sont ignorés pour ce jeton."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "997bee3fd83b45ebc736c75fa4170f4f41bdbc1cba906f66c7eec3e2145e684e.png",
+      "alt": "Image collée 20260223180127.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Guide visuel du Ministère de l'éducation",
+          "kind": "link",
+          "href": "https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-mixture-of-experts"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette étape introduit plusieurs contraintes non-traditionnelles. Le routage doit être suffisamment stable pour s'entraîner avec une optimisation basée sur le gradient. Il doit éviter l'effondrement pathologique, où un petit nombre d'experts reçoivent tous les jetons alors que d'autres ne sont jamais utilisés. En même temps, il doit permettre une spécialisation significative pour que les experts ne soient pas des copies de l'autre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les premiers schémas de routage naïfs ont fait des tâches difficiles et discrètes. Un jeton a été envoyé à exactement un expert, sans gradient se déplaçant dans la décision de routage elle-même. Bien que cela ait atteint la sparsité, il a rendu l'optimisation fragile et a souvent conduit à des experts morts qui n'ont jamais reçu de mises à jour."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les architectures modernes du MoE s'attaquent à cela en utilisant "
+        },
+        {
+          "text": "doux",
+          "kind": "em"
+        },
+        {
+          "text": " routage pendant la formation. Au lieu de prendre une décision difficile, la grille produit une distribution par rapport aux experts, permettant aux gradients de circuler à travers le mécanisme de routage lui-même. Sans contraintes supplémentaires, le routeur peut encore s'effondrer sur un petit sous-groupe d'experts."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour contrer cela, les modèles du MoE présentent des pertes auxiliaires qui façonnent explicitement le comportement de routage. Ces pertes n'améliorent pas directement les objectifs de la tâche. Au lieu de cela, ils agissent comme régulateurs structurels, encourageant les jetons à être répartis entre les experts afin que la capacité soit effectivement utilisée. En effet, ils enseignent au routeur "
+        },
+        {
+          "text": "Comment",
+          "kind": "em"
+        },
+        {
+          "text": " pour utiliser les experts, "
+        },
+        {
+          "text": "Quoi",
+          "kind": "em"
+        },
+        {
+          "text": " les experts devraient calculer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le routage conditionnel n'est donc pas seulement une table de recherche. C'est un mécanisme appris et différentiable qui doit satisfaire simultanément des objectifs concurrents : la sparsité, l'équilibre de charge et la spécialisation. Le succès des modèles peu nombreux du MoE dépend autant de la conception du routage que des experts eux-mêmes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec un calcul conditionnel fournissant la capacité et l'itinéraire conditionnel déterminant la façon dont la capacité est accessible, nous avons maintenant la structure complète de Mixture d'experts."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "1fc5afff469b289331b76187b40ef59e514e1210707842529477991054c2147c.png",
+      "alt": "Image collée 20260225102756.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Shazeer et al., 2017",
+          "kind": "link",
+          "href": "https://openreview.net/forum?id=B1ckMDqlg"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les questions restantes ne sont plus conceptuelles mais pratiques : comment concevoir la porte, comment mettre les experts à l'échelle des appareils et comment maintenir le système stable à l'échelle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois le routage introduit, le problème se déplace à nouveau. Le calcul conditionnel nous donne la capacité, et le routage conditionnel nous donne un moyen d'y accéder, mais ni garantie que les experts seront utilisés de manière saine ou significative. En pratique, les systèmes peu nombreux de MoE ont tendance à échouer sur deux axes récurrents."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "load-imbalance",
+      "level": 2,
+      "title": "Imbalance de charge"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première est "
+        },
+        {
+          "text": "déséquilibre de charge",
+          "kind": "strong"
+        },
+        {
+          "text": ". Dans un système idéal, les jetons seraient distribués uniformément entre experts afin que toute la capacité disponible soit utilisée. En réalité, les décisions de routage concentrent souvent le trafic sur un petit sous-ensemble d'experts. Quelques experts reçoivent la majorité des jetons, tandis que d'autres sont rarement ou jamais activés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En termes de calcul, les experts surchargés deviennent des goulets d'étranglement, limitant le débit et forçant des contraintes de capacité strictes. Les experts sous-utilisés reçoivent moins de mises à jour de gradients et ne parviennent pas à apprendre à prendre des représentations utiles, devenant ainsi des paramètres morts."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "expert-redundancy-weak-specialization",
+      "level": 2,
+      "title": "Expert Redondance / Faible spécialisation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La deuxième méthode de défaillance est "
+        },
+        {
+          "text": "Redondance d'un expert",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou spécialisation faible. Même lorsque la charge est équilibrée, il n'y a aucune garantie que différents experts apprendront des fonctions significativement différentes. Sans pression supplémentaire, plusieurs experts peuvent converger vers des comportements similaires, ne différant que dans la paramétrisation plutôt que dans la fonction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce régime, le modèle paie la complexité des systèmes de maintenir de nombreux experts sans obtenir les avantages de la spécialisation en termes de représentation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces deux modes de défaillance tirent dans des directions opposées. La charge d'équilibrage agressive peut encourager les experts à se comporter de la même manière, réduisant la spécialisation. Une grande partie des travaux pratiques sur le mélange d'experts peut être comprise comme la navigation de ce compromis."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le reste de la littérature du Ministère de l'environnement est surtout consacré à la maîtrise de ces modes de défaillance. Les pertes d'équilibrage des charges, la régularisation du routage, les contraintes de capacité d'experts et les choix architecturaux sont autant d'efforts pour assurer que les experts soient à la fois utilisés de façon uniforme et autorisés à se différencier. La compréhension du MdE à l'échelle exige donc non seulement l'idée fondamentale de calcul à faible densité, mais aussi les mécanismes qui l'empêchent de se dégénérer."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "brief-history",
+      "level": 1,
+      "title": "Bref historique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'idée derrière le MoE est plus ancienne que les modèles de langage modernes. En fait, l'intuition centrale prédate les transformateurs par des décennies. Ce qui a changé au fil du temps n'était pas l'idée elle-même, mais la capacité de la faire fonctionner à l'échelle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formulation du MdE a été établie dans les années 90, notamment dans le cadre des travaux du "
+        },
+        {
+          "text": "Jacobs et al.",
+          "kind": "link",
+          "href": "https://www.cs.toronto.edu/~fritz/absps/jjnh91.pdf"
+        },
+        {
+          "text": ". Ces modèles contenaient déjà les éléments essentiels : plusieurs experts et un mécanisme de gage qui a décidé avec un expert de gérer les entrées. Ils ont été principalement explorés comme modèles statistiques plutôt que comme architectures neurales évolutives, et ils ne sont jamais devenus un paradigme dominant."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "26adc47d14210a40042b35d2c2dbaa2f83e5b535f57462a1302f3330a74b5ac5.png",
+      "alt": "oe1.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Jacobs et al., Mélanges adaptatifs d'experts locaux",
+          "kind": "link",
+          "href": "https://www.cs.toronto.edu/~fritz/absps/jjnh91.pdf"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le cadrage moderne du calcul conditionnel est apparu beaucoup plus tard. "
+        },
+        {
+          "text": "Bengio et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1308.3432"
+        },
+        {
+          "text": " a explicitement soutenu que l'évaluation de tous les paramètres pour chaque entrée était inefficace. Ils ont proposé le calcul conditionnel comme moyen d'évaluer la capacité du modèle sans calcul de la mise à l'échelle, suggérant que seul un sous-ensemble de paramètres devrait être actif pour chaque exemple. Cette idée était alors largement conceptuelle : la formation d'un vaste réseau neuronal, peu activé, était difficile, l'infrastructure distribuée était immature et l'instabilité du routage rendait l'approche irréalisable au-delà des petites expériences."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "c82aac198035ce41a8232da01fce04b009ff1e5344da146ad4deddf86731ea6a.png",
+      "alt": "oe2.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Bengio et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1308.3432"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le tournant est venu avec le travail de "
+        },
+        {
+          "text": "Shazeer et al., 2017",
+          "kind": "link",
+          "href": "https://openreview.net/forum?id=B1ckMDqlg"
+        },
+        {
+          "text": ". Cet article a démontré, pour la première fois à l'échelle, que le MdE clairsemé pouvait être intégré dans des réseaux neuraux profonds et formé de bout en bout. Plusieurs idées introduites dans ce travail sont devenues fondamentales."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "40d772eda6b5f3f5387d6dfbb5368d5beb143f8a60801651a9b7e9a91cbdcba2.png",
+      "alt": "Les données sont disponibles sur le site internet de l'Union européenne."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Shazeer et al., 2017",
+          "kind": "link",
+          "href": "https://openreview.net/forum?id=B1ckMDqlg"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Premièrement, ils ont montré que les couches du MoE pouvaient être insérées dans les modèles de séquence existants, dans leur cas empilés architectures LSTM, sans nécessiter une refonte complète du réseau environnant. Ce MoE établi clairsemé comme un composant architectural pratique plutôt que de curiosité théorique. Deuxièmement, l'article a introduit un routage de haut en k clairsemé, où chaque jeton n'est envoyé qu'à un petit nombre d'experts. Cela a rendu le calcul conditionnel pratique en maintenant le calcul par jeton limité même lorsque le nombre total de paramètres a augmenté de façon spectaculaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce travail a montré que le Ministère de l'éducation n'était pas seulement théoriquement attrayant, mais systématiquement viable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Fin 2010, les idées fondamentales derrière le mélange d'experts étaient en place. Le calcul conditionnel est bien motivé. Le routage par Sparse était connu comme nécessaire. L'équilibrage de charge était compris comme un mode de défaillance central. Ce qui restait non résolu était comment faire fonctionner ces idées de façon fiable dans les systèmes de formation distribués."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est "
+        },
+        {
+          "text": "GShard",
+          "kind": "link",
+          "href": "https://openreview.net/forum?id=qrwe7XHTmYb"
+        },
+        {
+          "text": " qui entre dans l'image."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plutôt que d'introduire un nouveau mécanisme de routage ou une conception fondamentalement nouvelle, GShard s'est concentré sur une autre question : "
+        },
+        {
+          "text": "comment rendre le MoE peu dense et facile à entraîner à l'échelle.",
+          "kind": "strong"
+        },
+        {
+          "text": " Ce faisant, il a établi l'architecture de base sur laquelle la plupart des systèmes modernes du MdE s'appuieraient."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gshard",
+      "level": 2,
+      "title": "GShard"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lepikhin et al., 2021",
+          "kind": "link",
+          "href": "https://openreview.net/forum?id=qrwe7XHTmYb"
+        },
+        {
+          "text": " a introduit GShard, qui a combiné un MoE clairsemé avec le parallélisme automatique de modèle pour permettre l'entraînement de modèles très grands. Sa contribution n'était pas un simple tour algorithmique, mais une pile cohérente qui a rendu le MoE pratique dans les paramètres distribués."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au niveau architectural, GShard forma un modèle maintenant familiaire. Les couches de flux denses dans le transformateur ont été remplacées par des couches de MoE, où chaque jeton est acheminé vers un petit nombre d'experts utilisant le gating top-k. Chaque expert est indépendant MLP, et les experts sont resserrés à travers les appareils plutôt que répliqués. Cela permet immédiatement aux modèles de faire une échelle avec le nombre d'experts, sans augmenter le calcul par jeton."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "080ccfd0ac39193e574b10685406b9560932df4dbbb59d1ab00e1e9554976236.png",
+      "alt": "oe4.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Lepikhin et al., 2021",
+          "kind": "link",
+          "href": "https://openreview.net/forum?id=qrwe7XHTmYb"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les jetons sont attribués à des experts soumis à des contraintes de capacité explicites, garantissant qu'aucun expert ne devient un goulot d'étranglement informatique. Lorsqu'un expert dépasse sa capacité, les jetons excédentaires sont abandonnés ou réacheminés, introduisant une approximation contrôlée plutôt qu'un ralentissement non lié."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour éviter l'effondrement de l'itinéraire, GShard a conservé des pertes d'équilibrage auxiliaires qui favorisent une utilisation uniforme des experts. Ces pertes n'améliorent pas directement l'objectif de la tâche. En effet, ils transforment l'utilisation d'experts en une ressource qui doit être gérée activement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui se verrouille GShard n'est pas un seul choix de conception, mais un ensemble d'abstractions qui persisteraient dans les travaux ultérieurs. Les jetons sont acheminés vers des experts via top-k gating. Capacité d'expert est appliqué explicitement. Et surtout, le Ministère de l'éducation est traité comme un problème de systèmes distribués autant que comme la modélisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une grande partie du travail qui suit peut être considérée comme une tentative de simplifier, de détendre ou de remplacer des parties de la conception GShard sans perdre de stabilité."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-cost-of-stability",
+      "level": 3,
+      "title": "Le coût de la stabilité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GShard a démontré que le MdE peu répandu pouvait être formé de façon fiable à l'échelle, mais il l'a fait en introduisant un ensemble soigneusement équilibré de mécanismes. Les décisions d'acheminement devaient être régularisées. Aucun de ces composants n'était facultatif. Ensemble, ils formaient un système étroitement couplé dans lequel la stabilité n'apparaissait que lorsque chaque pièce était correctement ajustée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela a eu deux conséquences importantes. Premièrement, le Ministère de l'éducation a cessé d'être une idée de modélisation et est devenu un défi opérationnel. La dynamique de la formation dépendait non seulement de la perte de tâches, mais aussi des hyperparamètres de routage, des facteurs de capacité et du coefficient d'équilibrage de charge. Les petits changements pourraient modifier radicalement les modes de circulation, ce qui entraînerait une sous-utilisation des experts ou une surcharge de la part des autres. Deuxièmement, la complexité de la machine de routage elle-même a commencé à limiter l'évolutivité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question centrale n'est donc plus de savoir si le calcul conditionnel peut fonctionner, mais combien de machines est vraiment nécessaire pour le faire fonctionner. Le routage peut-il être simplifié sans formation déstabilisatrice? L'utilisation d'experts peut-elle être contrôlée sans objectifs auxiliaires soigneusement ajustés? Et plus largement, pourrait-on rendre le Ministère suffisamment robuste pour servir de choix architectural par défaut plutôt que de construction de recherche délicate?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "switch-transformer",
+      "level": 2,
+      "title": "Switchser"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première tentative majeure de simplifier GShard est venue avec le "
+        },
+        {
+          "text": "Switchser",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.03961"
+        },
+        {
+          "text": ". Plutôt que de repenser le calcul conditionnel à partir de zéro, Switch fait un seul mouvement agressif: il supprime complètement le routage top-k. Chaque jeton est acheminé à exactement un expert."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A première vue, cela semble une restriction inutilement sévère. Le routage top-k permet à un jeton de faire appel à plusieurs experts, potentiellement en captant une structure plus riche. En pratique, cependant, cette flexibilité est coûteuse. Switch observe que la plupart des avantages du MdE ne proviennent pas de la combinaison d'experts, mais de "
+        },
+        {
+          "text": "pas",
+          "kind": "em"
+        },
+        {
+          "text": " activant tous ces derniers. Une fois la sparsité atteinte, la complexité du routage diminue les retours."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "b3d13588275053905d777355df3498920351e1bd62edd5841e43e2ec41dc32fb.png",
+      "alt": "oe5.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Fedus et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.03961"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En collant le routage vers le haut-1, Switch si considérablement facilite la dynamique de formation. Chaque jeton produit une décision de routage unique, une seule expédition d'experts et un seul chemin de gradient. Cela réduit les frais de communication, améliore l'efficacité matérielle et facilite le parallélisme expert. Il est important de noter que les modes d'échec sont plus faciles à expliquer. Lorsqu'un jeton est détourné, il n'y a aucune ambiguïté quant à l'expert responsable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Bien sûr, cette simplification n'élimine pas les principaux défis du Ministère de l'E. L'effondrement du routage demeure un risque et le déséquilibre des experts ne disparaît pas simplement parce que le routage est plus simple. Ces pertes encouragent le routeur à distribuer les jetons uniformément entre experts, empêchant un petit sous-groupe de dominer la charge de travail. Les contraintes de capacité sont toujours appliquées et les jetons qui dépassent la capacité sont soit abandonnés ou réacheminés, introduisant un autre axe d'arbitrage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui change n'est pas l'objectif, mais le régime d'exploitation. Switch trade un routage expressif pour la stabilité et le débit. Le modèle devient plus facile à former, plus facile à évaluer et plus facile à déployer, même s'il laisse une certaine flexibilité théorique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi Switch compte. Il recadre le MoE non pas comme une construction délicate qui doit être soigneusement conçue, mais comme une architecture prête à la production avec une simple recette de formation. De nombreux systèmes ultérieurs se mesureraient par rapport à cette base, soit en essayant de retirer ses machines auxiliaires restantes ou en offrant d'autres moyens pour garantir l'équilibre et la spécialisation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "base-layers",
+      "level": 2,
+      "title": "Calque de base"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si vous changez d'objectifs du MoE en collant le routage vers le haut-1, mais il maintient intact un élément important de la machinerie : les pertes auxiliaires. L'équilibre expert est encore quelque chose que le modèle doit "
+        },
+        {
+          "text": "apprendre",
+          "kind": "em"
+        },
+        {
+          "text": " par un objectif supplémentaire, et la stabilité de l'entraînement dépend toujours des facteurs de capacité soigneusement ajustés et des poids de perte. "
+        },
+        {
+          "text": "Les couches de base",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2103.16716"
+        },
+        {
+          "text": " part de l'observation que cet appareil d'équilibrage est un moyen de contourner une question plus fondamentale."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le problème est que le routage est traité comme un problème de prédiction lorsqu'il s'agit, en fait, d'un problème d'allocation des ressources."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans Switch, le routeur prévoit à quel expert un jeton devrait aller, et l'équilibre est encouragé indirectement en pénalisant l'utilisation inégale. Inbase, cette logique est inversée. Au lieu de demander où chaque jeton devrait aller et l'espoir d'équilibre émerge, Base fait respecter l'équilibre par la construction et permet au modèle de s'adapter dans ces contraintes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Concrètement, en base, le routage comme un problème d'assignation bipartite entre les jetons et les experts. Chaque jeton produit un score de préférence par rapport aux experts, comme d'habitude. Cependant, au lieu de choisir indépendamment le meilleur expert par jeton, le système résout une affectation contrainte qui assure que chaque expert reçoit exactement le nombre de jetons qui lui est attribué. Le résultat est un routage globalement équilibré, non pas parce que le modèle est appris à équilibrer, mais parce que le déséquilibre n'est pas permis."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "5152a3b87d7b7a3e20e5a173dd2234cf5bc2556c655415e4266b1469f39b04a1.png",
+      "alt": "Les données sont disponibles sur le site internet de l'Union européenne."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Lewis et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2103.16716"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce changement supprime entièrement la nécessité de pertes auxiliaires d'équilibrage des charges. Il n'y a pas d'effondrement à prévenir, car aucun expert ne peut recevoir plus que sa capacité. Il n'y a pas d'experts morts, car chaque trafic est garanti."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le coût de cette approche est complexe. La résolution d'un problème d'affectation global est plus coûteuse que la prise de décisions indépendantes en matière d'acheminement et elle introduit une coordination supplémentaire entre les jetons. Ce qu'il gagne dans la propreté conceptuelle, il paie pour en algorithmique et systèmes frais généraux."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Néanmoins, les pertes d'argent n'ont rien d'important. Elles ne sont pas une exigence fondamentale du Ministère de l'environnement. Elles sont une façon de rapprocher l'équilibre, mais elles ne sont pas la seule façon."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette reformulation ouvre la porte à une question plus large que beaucoup de la littérature ultérieure explore: si l'équilibre est le véritable objectif, combien de façons différentes y a-t-il pour y parvenir, et quels compromis imposent-ils?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "hash-layers",
+      "level": 2,
+      "title": "Calque de hasch"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à ce point, chaque conception dont nous avons discuté suppose que l'acheminement doit être appris. Même si l'équilibre est appliqué, comme enbase, le modèle calcule toujours les scores d'experts dépendants. Un réseau de gatting existe toujours. Hash Layers défie cette hypothèse directement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu d'apprendre une fonction de routage, l'affectation d'experts est déterminée par un hachage fixe de l'identité symbolique. L'acheminement n'est plus un problème de prédiction."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "8917f82208e8a159ec66df124bf5672fe9a72d4e72738f79983f6236d93034b2.png",
+      "alt": "oe8.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Roller et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.04426"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il n'y a pas de paramètres de routeur pour optimiser, pas de réseau de gantage pour former, pas de pertes d'équilibrage auxiliaires, et pas d'heuristique de capacité en forme de gradient. L'équilibre de charge provient statistiquement des propriétés du hachage plutôt que de l'optimisation ou de l'affectation restreinte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque jeton est constamment mapée au même expert sous une configuration de hachage donnée. Le routage est stable, sans paramètre et calculable. Du point de vue des systèmes, cela rend le trafic prévisible et bon marché."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette simplification s'accompagne toutefois d'un compromis clair."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le routage appris a le potentiel d'aligner la spécialisation experte avec la structure dans les données. Un routeur peut, en principe, découvrir que les jetons de code cluster différemment des jetons de poésie et attribuer les experts en conséquence. Il impose une partition statique de l'espace jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'hypothèse sous-jacente est que la spécialisation peut encore émerger même si le routage est fixé. Si chaque expert reçoit systématiquement un sous-ensemble de jetons, il peut apprendre à se spécialiser sur les modèles qui apparaissent dans ce sous-ensemble. Le modèle ne choisit pas la partition, mais il peut encore s'y adapter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la partition de hachage respecte approximativement la structure latente, la performance peut rester compétitive tout en simplifiant considérablement l'entraînement. Si la partition se désaligne avec la structure des tâches, le modèle ne peut pas la créer, car le routage n'est pas apprisable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si GShard a traité le routage comme un sous-système appris et fortement régularisé, et que Base l'a traité comme un problème d'optimisation limitée, Hash Layers le traite comme un système déterministe primitif."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le prochain développement de cette séquence ne simplifie pas davantage le routage. Au contraire, il l'inverse."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "expert-choice-routing",
+      "level": 2,
+      "title": "Routage de choix d'experts"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, chaque schéma de routage partage une abstraction commune. Les jetons choisissent des experts. Le routeur regarde une représentation symbolique, calcule les scores par rapport aux experts et sélectionne les meilleurs candidats. Des contraintes de capacité sont ensuite appliquées pour limiter le nombre de jetons que chaque expert peut accepter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Routage de choix d'experts",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2202.09368"
+        },
+        {
+          "text": " retourne cette perspective."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de demander, «les experts devraient traiter ce jeton?», il demande, «les jetons doivent-ils ce processus d'experts?\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La distinction est subtile mais structurellement importante."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le routage de choix de jeton, l'unité primaire est le jeton. Chaque jeton sélectionne indépendamment ses experts principaux, et les experts doivent absorber tout trafic résultant de ces décisions. Les contraintes de capacité sont réactives. Si trop de jetons choisissent le même expert, certains doivent être abandonnés ou réacheminés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le choix des experts, la capacité est proactive. Chaque expert se voit attribuer un quota fixe, une taille de godet. L'expert examine tous les jetons et sélectionne ceux qu'il préfère, jusqu'à sa capacité. Les jetons peuvent être sélectionnés par plusieurs experts ou aucun, selon la configuration du routage."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "62c65eac9c17adba558499607c256fb934da3807641be32ba52edd0fa3284877.png",
+      "alt": "oe9.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Zhou et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2202.09368"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La surface de contrôle passe des jetons aux experts. Cette inversion a deux conséquences immédiates."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D'abord, la balance de charge devient structurellement garantie. Comme chaque expert a une taille fixe de godet, aucun expert ne peut devenir surchargé. Il n'est pas nécessaire de pertes d'équilibrage auxiliaires pour encourager un trafic uniforme. L'utilisation est imposée par la construction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deuxièmement, le nombre d'experts assignés par jeton devient variable. Dans le routage de choix de jeton, nous fixons généralement k. Dans le routage de choix d'expert, le nombre effectif d'experts par jeton dépend du nombre d'experts qui le sélectionnent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Conceptuellement, ce routage recadre comme un problème de correspondance sous des contraintes de capacité, mais avec la direction de l'optimisation inversée. Au lieu de jetons concurrents pour les créneaux experts, les experts rivalisent pour les jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Du point de vue des systèmes, cette conception améliore la prévisibilité. Chaque expert traite exactement sa taille de godet, pas plus, pas moins. Les modèles de communication deviennent réguliers, et le jeton d'abandon peut être réduit ou éliminé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D'un point de vue de la modélisation, les implications sont plus subtiles. Les experts sélectionnent maintenant activement des jetons qui correspondent à leurs préférences apprises. La spécialisation peut aiguiser parce que chaque expert est formé principalement sur les jetons qu'il choisit systématiquement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, cela introduit également une nouvelle dynamique. Si plusieurs experts préfèrent fortement le même sous-ensemble de jetons, la redondance peut réapparaître. Le mécanisme garantit l'équilibre en volume, mais pas nécessairement la diversité en fonction. Comme toujours, les garanties structurelles résolvent un axe de défaillance tout en potentiellement déplacer la pression vers un autre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant d'aller plus loin, il est utile de synthétiser ces approches. Pas pour les classer, mais pour préciser quand et pourquoi chaque conception aide."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-why-each-approach-helps",
+      "level": 3,
+      "title": "Quand / Pourquoi chaque approche aide"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À ce stade, le paysage de routage n'est plus une trajectoire unique d'améliorations. C'est un ensemble d'axes de conception, chacun traitant d'un mode de défaillance différent ou contrainte système. Les différences sont plus faciles à comprendre si nous les frameing en termes de ce qui est optimisé: flexibilité, équilibre, simplicité ou prévisibilité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GShard représente la version expressive complète du MoE. Il utilise le routage top-k token choix avec des pertes de charge auxiliaires et des limites de capacité explicites. Cette conception préserve une flexibilité maximale. Le routeur est pleinement appris, les jetons peuvent choisir plusieurs experts, et la spécialisation peut émerger organiquement. La complexité est le résultat d'une approche prudente de la stabilité, qui repose sur des objectifs auxiliaires soigneusement ajustés et sur une heuristique de capacité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Switch Transformer si s'adapte à cette conception en réduisant le routage vers le haut-1. Chaque jeton active exactement un expert. Le résultat est une amélioration spectaculaire de la stabilité et du débit. La communication est plus simple, les noyaux sont plus faciles à optimiser et la formation devient plus prévisible. Le coût est réduit. Avec un seul expert par jeton, le mélange de représentation est plus limité et les erreurs de routage deviennent plus difficiles à corriger."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les couches se déplacent dans une direction différente. Au lieu d'encourager l'équilibre par des pertes auxiliaires, elles le font appliquer par une affectation globale. L'acheminement devient un problème d'optimisation résolu sous des contraintes de capacité strictes. Cependant, il introduit des frais généraux supplémentaires pour résoudre le problème d'affectation et affaiblit légèrement la nature purement locale du routage des jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les calques de Hash prennent l'étape la plus radicale. Ils suppriment entièrement le routage appris. Les jetons sont attribués aux experts via une fonction de hachage déterministe. Cela élimine les paramètres du routeur, les pertes auxiliaires et le risque d'effondrement. Cependant, la spécialisation n'est plus adaptative. Tout alignement entre experts et structure sémantique doit émerger implicitement plutôt que par l'itinéraire appris."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le routage de choix d'experts modifie la direction du contrôle. En permettant aux experts de sélectionner des jetons, il garantit une utilisation équilibrée au niveau des experts tout en conservant les points appris. Cela améliore la prévisibilité et réduit l'effondrement sans supprimer complètement l'adaptabilité. Pourtant, il déplace également la dynamique de spécialisation et peut redessiner la redondance si les experts convergent vers des préférences similaires de jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces méthodes, vues ensemble, révèlent un schéma plus profond. Il n'existe pas de conception de routage universellement optimale. Chaque proposition met l'accent sur un point différent dans le triangle formé par la capacité d'apprentissage, les garanties d'équilibre et l'efficacité des systèmes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "systems-reality-check",
+      "level": 1,
+      "title": "Vérification de la réalité des systèmes"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À l'époque où les modèles peu nombreux du MdE atteignaient des milliards et des billions d'échelle, il est devenu clair que leurs principaux goulets d'étranglement n'étaient pas conceptuels mais infrastructuraux. La contrainte dominante passe de l'arithmétique au mouvement des données."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque les jetons sont acheminés vers des experts qui vivent sur différents appareils, la formation exige une grande quantité de tout pour tous les échanges d'états cachés. Chaque pas avant implique des représentations en jeton émouvant à travers les GPU, exécutant des MLP experts, et ensuite en renvoyant des sorties à leurs positions d'origine. Si cette communication est mal optimisée, elle domine rapidement l'exécution. Les économies théoriques de la sparsité disparaissent sous les limites de la latence du réseau et de la bande passante."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est dans ce contexte que les systèmes ciblés comme DeepSpeed-MoE deviennent centraux plutôt que périphériques."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "deepspeed-moe",
+      "level": 2,
+      "title": "DeepSpeed-MoE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DeepSpeed-MoE",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2201.05596"
+        },
+        {
+          "text": " fournit une fin de formation et de pile d'inférence conçues spécifiquement pour le parallélisme expert. Au lieu de traiter le MdE comme un complément de modélisation, il intègre le parallélisme expert au parallélisme de données et au parallélisme modèle dans un cadre unifié. Les experts sont répartis entre les appareils, les modèles de communication sont optimisés et la gestion de la mémoire est soigneusement conçue. La contribution n'est pas un nouvel algorithme de routage mais un modèle d'exécution évolutive qui rend le MoE grand éparse pratique en dehors d'une infrastructure hautement spécialisée. En effet, il réduit la barrière entre les prototypes de recherche et le déploiement à l'échelle de la production."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "509e31e4913633e91436a7870bb94eeee921c0ce1d34bf55e243b2e19fcf9d93.png",
+      "alt": "oe10.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Rajbhandari et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2201.05596"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un problème connexe mais plus fin de systèmes grainés apparaît dans le calcul expert lui-même. Le routage par Sparse crée des lots de jetons de taille variable par expert. Certains experts reçoivent beaucoup de jetons, d'autres peu. Les GPU, cependant, préfèrent denses, charge de travail régulière."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est là que MegaBlocks entre dans l'image."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "megablocks",
+      "level": 2,
+      "title": "Mégablocs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mégablocs",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.15841"
+        },
+        {
+          "text": " recadre l'exécution d'experts à faible densité comme un problème de matrice d'un bloc de matrice d'un certain nombre d'indicateurs. Au lieu de rembourrer les entrées d'experts à une capacité fixe, qui gaspille les jetons de calcul ou qui fait tomber les jetons de débordement, ce qui nuit à la qualité, MegaBlocks restructure le calcul d'experts de sorte que les tâches de jeton d'un seul bloc peuvent être exécutées efficacement comme un noyau d'un seul bloc. Le but est l'efficacité du noyau plutôt que la conception de routage. Le compromis clé qu'il adresse est entre le jeton et le rembourrage. Dropping améliore l'efficacité matérielle mais sacrifie le signal d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "8f7b1a4deb77cf0c1d0c5927ed8a07ad72919e1cf8171ece6bf3bb913b80d47f.png",
+      "alt": "M.M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M.M., M., M., M., M., M., M., M., M., M., M.,, M., M., M., M., M., M., M.,"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Gale et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.15841"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces contributions de systèmes forment ce qui devient une pratique courante dans la formation moderne du Ministère de l'éducation. Les décisions d'acheminement sont limitées par la topologie de la communication. Les tailles des lots sont considérablement réduites pour maintenir l'utilisation d'experts. La fusion des noyaux et le chevauchement entre la communication et le calcul deviennent des préoccupations de première classe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Contraintes pratiques qui façonnent la «pratique populaire actuelle».",
+          "kind": "strong"
+        },
+        {
+          "text": " À ce stade, le Ministère de l'environnement n'est plus seulement un choix architectural. Il s'agit d'un problème de co-conception entre la structure du modèle et les systèmes distribués. Ce qui survit dans la pratique à grande échelle n'est pas nécessairement le mécanisme de routage le plus expressif, mais celui qui s'intègre dans la bande passante de communication, les limites d'utilisation du GPU et les budgets de mémoire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette réalité de systèmes explique pourquoi de nombreux articles mettent l'accent sur le débit, l'évolutivité et l'infrastructure autant que la perplexité. Dans le MoE clairsemé, l'élégance de la modélisation doit passer par le filtre de l'efficacité matérielle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "moe-goes-mainstream",
+      "level": 1,
+      "title": "Le Ministère de l'environnement va dans la filière principale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à ce point (fin 2023 au début 2024), le MoE peu commun avait largement vécu à l'intérieur de groupes de recherche avec une infrastructure de systèmes forte. Les idées ont été validées à l'échelle, mais elles n'étaient pas encore canoniques dans l'écosystème ouvert."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mixtral",
+      "level": 2,
+      "title": "Mélangeur"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mélangeur",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.04088"
+        },
+        {
+          "text": " n'a pas introduit un algorithme de routage radicalement nouveau. Il a fait quelque chose de plus important. Il a démontré qu'une configuration de MoE clairsemée soigneusement choisie et de taille moyenne pourrait fournir une qualité élevée tout en restant entraînée et déployable sous des contraintes réalistes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle architectural est maintenant familier. L'épine dorsale du transformateur reste intacte. Les couches d'auto-attention sont denses. Le MoE remplace les blocs réseau avant de flux. Au lieu d'un seul MLP dense dans chaque couche du transformateur, Mixtral utilise plusieurs experts par couche. Dans la configuration couramment référencée, chaque couche de MoE contient "
+        },
+        {
+          "text": "8 experts",
+          "kind": "strong"
+        },
+        {
+          "text": ", et le routeur sélectionne "
+        },
+        {
+          "text": "2 experts par jeton par couche",
+          "kind": "strong"
+        },
+        {
+          "text": ". C'est le routage du haut-2, pas du haut-1."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "ad4aa1f51abc2506def38bbacdd2aef10b8dd561da2b55c6962e77a17309f488.png",
+      "alt": "Les données sont disponibles sur le site internet de l'Agence."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Jiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.04088"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le cadrage qui accompagne cette conception est crucial. Mixtral souligne la distinction entre "
+        },
+        {
+          "text": "paramètres totaux",
+          "kind": "strong"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "paramètres actifs",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le nombre total de paramètres inclut tous les experts de toutes les couches. Cependant, pour un jeton donné, seul un petit sous-ensemble de ces paramètres est effectivement exécuté. Si 8 experts sont sélectionnés et 2 sont sélectionnés, alors seulement un quart des paramètres experts sont actifs pour ce jeton dans cette couche. Dans le modèle complet, le nombre de paramètres actifs par pas avant est nettement inférieur au nombre total de paramètres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela rend le compromis concret. Vous pouvez augmenter la capacité totale en ajoutant des experts, tout en gardant le calcul par jeton plus proche de celui d'un modèle dense. En pratique, cela se traduit souvent par un modèle qui se comporte comme un modèle beaucoup plus grand et dense en termes de qualité, mais avec un débit plus proche d'un modèle plus petit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le placement du MdE strictement à l'intérieur des blocs de flux avant reflète également la sagesse accumulée par les travaux antérieurs. Les couches FFN dominent le nombre de paramètres dans un transformateur. En même temps, les couches d'attention restent denses, préservant la modélisation de séquence stable et évitant les communications aériennes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le routage du top-2 en Mixtral représente un terrain intermédiaire dans l'espace de conception du routage. Comparé au top-1, il offre un débit de gradient légèrement plus riche et une spécialisation plus lisse, puisque chaque jeton contribue à deux experts. Comparé à k supérieur, il maintient la communication et calculable gérable. Ce choix reflète un équilibre pratique entre la flexibilité de la modélisation et l'efficacité des systèmes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au moment où Mixtral apparaît, le narratif autour du MoE a changé. Il n'est plus présenté principalement comme une curiosité de recherche sur le calcul conditionnel. Au lieu de cela, il est conçu comme une stratégie d'échelle pratique. C'est la recette moderne que beaucoup de modèles ouverts suivants suivent."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "fce5bf6dd77731e4e892a4176c0e3bc2d7d85c1e128706a7f3ddcf0aa9d0cb87.png",
+      "alt": "oe13.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Jiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.04088"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En ce sens, Mixtral ne redéfinit pas le MoE. Il le consolide. Il regroupe les leçons de Shazeer, GShard, Switch et les systèmes empilent dans une configuration qui est simple à reproduire. Experts de défilement dans les couches FFN. Routage Top-2. Gestion explicite des capacités. Un entraînement équilibré et un positionnement clair par rapport à la qualité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À ce stade, le Ministère de l'éducation n'est plus une expérience fragile. Il devient l'une des options standard dans l'espace de conception des grands modèles de langage."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "deepseekmoe",
+      "level": 2,
+      "title": "DeepSeekMoE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si Mixtral représente une exécution propre de la recette de MoE éparse établie, "
+        },
+        {
+          "text": "DeepSeekMoE",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.06066"
+        },
+        {
+          "text": " prend un angle différent. Plutôt que de se concentrer principalement sur la stabilité et le débit, il pose une question plus précise : la spécialisation peut-elle être rendue plus délibérée?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à ce point, la plupart des conceptions du Ministère de l'environnement reposent sur la dynamique du routage et les pertes d'équilibrage de charge à la spécialisation "
+        },
+        {
+          "text": "encourager",
+          "kind": "em"
+        },
+        {
+          "text": ". Au lieu d'espérer la spécialisation, elle modifie l'architecture de sorte que la spécialisation devient plus facile structurellement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il introduit deux techniques qui remodelent directement la façon dont les experts sont organisés et utilisés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première est "
+        },
+        {
+          "text": "segmentation des experts à grains fins",
+          "kind": "strong"
+        },
+        {
+          "text": ". Au lieu de traiter chaque expert comme un grand MLP monolithique, DeepSeekMoE divise chaque expert en plusieurs experts plus petits. Supposons que la base active les experts K par jeton. Après segmentation, chaque expert original est divisé en m plus petits, et le routeur active les experts mK par jeton. La contrainte clé est que le calcul total par jeton reste approximativement constant. Le modèle ne devient pas plus cher. Ce qui change est la granularité de la spécialisation. En augmentant le nombre d'unités de parcours indépendant, le modèle peut représenter des partitions plus nuancées de l'espace d'entrée."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "fdedec5b1191e8952affc9f17b4f91919e9c635610fcf19d993a4c60cf8cea8e.png",
+      "alt": "d'une valeur de 77.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Dai et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.06066"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La deuxième technique est "
+        },
+        {
+          "text": "isolation des experts",
+          "kind": "strong"
+        },
+        {
+          "text": ". DeepSeekMoE réserve un petit nombre d'experts partagés qui sont toujours activés pour chaque jeton. Ces experts partagés capturent des représentations largement utiles qui ne devraient pas dépendre des décisions de routage. Pour garder constant le calcul, le nombre d'experts routés est réduit en conséquence. L'effet est une décomposition du calcul en deux parties : un épine dorsale partagée qui traite toutes les entrées, et un composant routé qui mesure la variation spécifique du domaine."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette conception répond à une faiblesse subtile dans les modèles antérieurs du MoE. Les experts purement routés risquent de se fragmenter, où même la transformation universellement utile doit être redondante à travers plusieurs experts. En séparant explicitement la capacité partagée et routée, DeepSeekMoE réduit la redondance et aiguise le rôle de la spécialisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il s'agit d'une des constatations rapportées par le groupe, à savoir que le fait de désactiver les experts les plus avancés de DeepSeekMoE entraîne une forte dégradation des performances par rapport aux configurations comparables de style GShard avec un calcul similaire. Cela suggère que les experts de DeepSeekMoE sont less-Mame. Le comportement du modèle dépend plus fortement des experts spécifiques choisis par le routeur. En ce sens, la spécialisation est non seulement encouragée mais empiriquement plus prononcée."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "702ca704d73fc3bb0e9cc07d60e0e7e3fab0eb80b48b7efc99334785230a2535.png",
+      "alt": "oe90.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Dai et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.06066"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les experts partagés, en particulier, se montrent difficiles à remplacer. Leur élimination entraîne une perte de qualité importante, ce qui indique qu'ils saisissent une structure linguistique commune qui n'encode pas redondant les experts routés. Cette séparation des rôles partagés et spécialisés soutient l'affirmation que la spécialisation peut être architecturale plutôt que laissée entièrement à la dynamique de routage émergente."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mixtral-vs-deepseekmoe",
+      "level": 2,
+      "title": "Mixtral vs. DeepSeekMoE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Placé à côté de Mixtral, le contraste devient clair. Les deux sont des modèles début 2024 MoE fonctionnant dans un cadre de haut niveau similaire: experts en blocs FN, routage de haut-k clairsemé, gestion explicite des capacités. Cependant, ils optimisent pour des objectifs légèrement différents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mixtral peut être compris comme une réalisation disciplinée du modèle standard de MoE clairsemé. Son accent est la clarté, la stabilité et la reproductibilité de la recette maintenant canonique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DeepSeekMoE, par contre, pousse plus profondément dans la structure de spécialisation elle-même. Il modifie la granularité des experts et isole explicitement la capacité partagée, en essayant de réduire la redondance et de renforcer l'identité d'expert."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La leçon de conception plus large est que la spécialisation n'est pas seulement un effet secondaire émergent de routage clairsemé. Elle peut être façonnée par des contraintes architecturales. Comment les experts sont cloisonnés, quels composants sont toujours actifs, et comment la granularité est choisie toute influence si les experts deviennent réellement distincts ou restent des répliques peu différenciées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À ce stade de l'évolution du Ministère de l'éducation, l'accent n'est plus seulement mis sur la formation ou l'efficacité des modèles à faible densité. Il s'agit de la façon dont la capacité est organisée en interne."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "modern-moe-ideas",
+      "level": 1,
+      "title": "Les idées modernes du MoE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, le paradigme dominant du MdE a fonctionné dans un régime structurel relativement étroit. Les modèles déploient généralement un nombre modéré d'experts assez grands, souvent huit ou seize par couche, parfois quelques dizaines à des échelles plus grandes. Chaque expert est un bloc de flux complet comparable au MLP dense qu'il remplace, et l'acheminement sélectionne un ou deux experts par jeton. La capacité augmente en reproduisant ces modules substantiels tout en maintenant l'activation clairsemée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette conception suppose implicitement que les experts sont des unités de calcul grossières. La sparté est obtenue en choisissant parmi eux, et non en réduisant leur échelle interne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une orientation plus récente remet en question cette hypothèse en repensant ce qu'un expert devrait représenter. Au lieu de renforcer les capacités en y ajoutant des experts plus importants, ce domaine d'activité explore la réduction spectaculaire des experts tout en augmentant leur nombre à des échelles extrêmes. Cette idée est explorée dans le cadre "
+        },
+        {
+          "text": "Mélange d'un million d'experts",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.04153"
+        },
+        {
+          "text": ", où les experts sont traités comme des modules de paramètres très petits et très granulaires. Le nombre total d'experts peut atteindre des centaines de milliers, voire des millions, alors que chaque jeton n'en active encore qu'un petit sous-ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La motivation est de pousser le découplage entre les paramètres et de calculer beaucoup plus loin que le MoE classique clairsemé permet. Comme nous l'avons vu dans les dessins traditionnels, le calcul par jeton est déterminé par le nombre d'experts activés multiplié par la taille de chaque expert. Lorsque les experts restent de grands MLP, activer même un ou deux introduit un coût de calcul substantiel. Dans le régime de million d'experts, chaque expert est intentionnellement léger. L'activation devient peu coûteux, permettant la capacité de paramètre de croître considérablement tout en maintenant limité par jeton FLOPs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un routeur traditionnel qui calcule les scores de compatibilité entre chaque jeton et chaque expert devient infeasible par calcul. L'opération de routage dominerait à la fois la mémoire et le calcul, éliminant les avantages d'efficacité de la sparsité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour surmonter ce goulot d'étranglement, le cadre Mixture of a Million Experts introduit "
+        },
+        {
+          "text": "Produit Expert de la clé Retrieval (PEER)",
+          "kind": "strong"
+        },
+        {
+          "text": " comme mécanisme de routage évolutif. Au lieu d'évaluer directement chaque expert, le routage est reformulé comme un problème de récupération appris. Les jetons génèrent des représentations de requêtes, tandis que les experts sont organisés dans un espace clé structuré construit à partir de décomposition clé produit. Cette structure permet une recherche approximative du style voisin le plus proche, permettant au routeur d'identifier les experts concernés avec une complexité sublinéaire par rapport au nombre total d'experts."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "20554c9a71ed2f9f75594055601676f682afcaa40098fa533262895280bfeaca.png",
+      "alt": "oe18.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Il et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.04153"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans cette formulation, le routage se comporte comme une branche conditionnelle et plus comme une indexation différenciable. Le modèle apprend un espace de représentation dans lequel les jetons agissent comme des requêtes et les experts agissent comme des entrées de mémoire indexées. Plutôt que de marquer chaque expert candidat, le routeur récupère un petit ensemble d'experts qui sont susceptibles d'être pertinents en fonction de la proximité géométrique dans l'espace clé appris."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette perspective représente une interprétation extrême du principe du MdE. Au lieu de maintenir une collection limitée de grands modules spécialisés, le modèle contient une énorme bibliothèque de micro experts. L'activation de la parse évolue d'un mécanisme d'efficacité de calcul en une forme d'accès à la mémoire structurée. Le nombre de paramètres peut augmenter par ordre de grandeur sans augmenter proportionnellement le coût de calcul de chaque jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les premiers travaux ont démontré que le calcul conditionnel pourrait découpler la capacité du modèle du calcul. Les travaux ultérieurs ont porté sur la stabilisation du routage et l'amélioration de l'efficacité des systèmes. Le million d'experts tente d'étendre encore plus la portée de la capacité en transformant les experts en unités de paramètres à grain fin et en reformage du routage comme récupération évolutive."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce régime, la question centrale se déplace. La stabilité et l'équilibre des charges restent importants, mais la performance dépend de plus en plus de la qualité de la structure d'indexation apprise. Si l'espace clé organise des experts d'une manière qui s'harmonise avec la structure significative dans les données, la spécialisation peut émerger naturellement. Si la géométrie d'indexation est mal structurée, la qualité de récupération se détériore et la spécialisation s'affaiblit. La spécialisation devient donc étroitement couplée à la géométrie de représentation plutôt qu'à l'optimisation du routage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A cette frontière, le MoE commence à intersecter avec des idées de mémoire des réseaux neuronaux et des systèmes de récupération à grande échelle. La distinction entre les paramètres du modèle et la mémoire externe devient claire. L'intuition originale du MoE reste inchangée, différentes entrées devraient activer différents paramètres, mais le mécanisme évolue vers une indexation à grande échelle différentiable sur des bibliothèques de paramètres massives."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "moe-scaling-laws",
+      "level": 1,
+      "title": "Ministère de l'éducation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À mesure que le MoE s'est évanoui, passant d'une expérience systémique à une stratégie de mise à l'échelle, une question plus profonde a commencé à se poser. Les modèles de langage dense suivent des lois bien établies : la perte de formation diminue de façon prévisible lorsque nous augmentons le nombre de paramètres, la taille des ensembles de données et l'augmentation du calcul. Ces relations sont lisses, empiriques et étonnamment stables entre les architectures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles du MoE compliquent cette image."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un modèle dense, chaque paramètre participe à chaque pas avant. La taille du modèle et le calcul par jeton sont étroitement couplés; l'augmentation l'un augmente nécessairement l'autre. Dans un MoE clairsemé, ce couplage est rompu. Le modèle peut contenir des centaines de milliards de paramètres, mais seulement un petit sous-ensemble est actif pour chaque jeton. La capacité et le calcul ne sont plus des quantités identiques. Une fois ce découplage apparu, le cadre classique de mise à l'échelle dense devient incomplet."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question qui nous guide est donc de changer. Il ne suffit plus de demander comment les échelles de perte avec le nombre total de paramètres. Il faut plutôt savoir quelle notion de nombre de paramètres régit réellement la performance : les paramètres totaux, les paramètres actifs par jeton, ou une certaine interaction entre les deux."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des travaux récents commencent à officialiser la réponse."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "joint-moe-scaling",
+      "level": 2,
+      "title": "Échelle conjointe du Ministère de l'environnement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ludziejewski et al., 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2502.05172"
+        },
+        {
+          "text": " fournit une des premières réponses empiriques systématiques. Leur travail distingue explicitement entre les paramètres totaux et les paramètres actifs et étudie comment les deux interagissent avec l'échelle de données et le calcul. Sur une grande grille de configurations du MoE avec des comptes experts et des stratégies de routage variables, ils démontrent que la perte correspond plus fortement au nombre de paramètres actifs par jeton qu'au nombre total de paramètres seul."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "6314dd938c6614a05a63e9f10a1c49cc87449139fe97a4d8603a370432c39117.png",
+      "alt": "oe98.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les lois de taille dense, le nombre de paramètres est un scalaire unique qui détermine la capacité et calcule simultanément. Dans le MoE, les paramètres totaux déterminent l'empreinte mémoire et la diversité de représentation potentielle, mais les paramètres actifs déterminent la quantité de capacité réellement engagée par jeton et la fréquence à laquelle les paramètres reçoivent des mises à jour de gradient. L'augmentation du nombre d'experts sans augmentation de données réduit la fréquence des mises à jour par expert et réduit les rendements. L'élargissement devient donc un problème de coordination entre la taille des ensembles de données, le rapport d'activation et le nombre d'experts."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs montrent de façon empirique que les modèles suivent un comportement de la loi de la puissance lorsque la perte est exprimée en fonction de paramètres actifs et de la taille des ensembles de données. L'avantage se produit parce que le calcul conditionnel permet une capacité de représentation totale plus élevée sans augmenter proportionnellement par calcul."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "efficiency-leverage",
+      "level": 2,
+      "title": "Efficience de la couverture"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une perspective complémentaire apparaît dans des travaux plus récents ("
+        },
+        {
+          "text": "Tian et al., 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2507.17702"
+        },
+        {
+          "text": " ), qui permettent de mesurer une échelle à faible échelle en termes de levier d'efficacité. Plutôt que de prédire directement la perte absolue, ce cadre mesure l'avantage de rendement du Ministère de l'éducation par rapport à une base de référence dense dans des budgets de calcul identiques."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La conclusion centrale est que le bénéfice du MoE augmente avec l'échelle globale, mais seulement dans un régime d'activation intermédiaire. Si trop peu d'experts sont activés, la capacité de représentation par jeton devient limitée. Si trop d'entre eux sont activés, les économies de calcul disparaissent et l'architecture approche un comportement dense. Les performances optimales se dégagent d'un rapport d'activation équilibré avec une échelle de calcul et de données."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "a84e985bb4a22da936fbbb31126fb39627833aab5ea2067472100b3fdd35025e.png",
+      "alt": "oe837.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Tian et al., 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2507.17702"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les données empiriques à grande échelle du "
+        },
+        {
+          "text": "Rapport Ling 2.0",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2510.22115"
+        },
+        {
+          "text": " renforcent cette vision. Dans les expériences portant sur des tests de milliards à un billion de paramètres dans des configurations très peu nombreuses, les résultats montrent que le rapport d'activation est le principal moteur de l'efficacité du MdE dans des budgets de calcul fixes. Les modèles avec des rations d'activation soigneusement ajustées ont toujours obtenu de meilleures réductions de perte que les configurations qui n'ont fait qu'augmenter le nombre total de paramètres. Le rapport observe en outre que le levier d'efficacité n'est pas constant entre les échelles. L'investissement dans le calcul6 augmente, l'avantage des modèles clairs et bien configurés sur les lignes de base denses devient plus prononcé, ce qui suggère que l'activation et le calcul interagissent en compounding plutôt que linéaire."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "57602d83e766ae4b5e1766cf22156791bf064e8ee5dd38c9c7a4e2fe8b3702cf.png",
+      "alt": "Image collée 20260225104718.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Rapport technique Ling 2.0",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2510.22115"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces résultats montrent collectivement que le Ministère de l'éducation obéit aux lois de mise à l'échelle, mais les variables qui régissent les systèmes sont différentes des systèmes denses. La capacité devient multidimensionnelle. Les paramètres totaux, les paramètres actifs, la granularité experte et l'échelle de données interagissent non trivialement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les lois de la méthode de calcul de l'échelle de degré révèlent des régularités de la loi de puissance lisse sur un seul axe dominant. Les lois de la méthode de calcul de l'échelle de degré révèlent une structure dimensionnelle supérieure dans laquelle la spécialisation, la fréquence de gradient et la sparsité d'activation déterminent conjointement les performances."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-infrastructure-wall",
+      "level": 1,
+      "title": "Le mur des infrastructures"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si les lois sur la mise à l'échelle clarifient quand le mélange d'experts devrait fonctionner, la réalité de l'infrastructure clarifie pourquoi elles ne le font pas souvent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En principe, le MoE offre un compromis élégant. Vous augmentez la capacité totale tout en gardant le calcul par jeton délimité. En pratique, ce découplage entre mémoire et calcul crée un problème de systèmes qui est beaucoup plus difficile que l'entraînement dense."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette difficulté devient visible lorsque l'on tente de former des MoEs de style frontière de taille moyenne, par exemple des modèles de moins de vingt milliards de paramètres totaux. On peut s'attendre à ce que des outils matures existent pour ce régime. Les cadres existants tels que Megatron, NeMo ou TorchTitan sont optimisés pour des environnements denses ou à l'échelle de la production. Ils sont puissants mais rigides, et souvent difficiles à adapter pour une itération de recherche rapide."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'absence d'un mdE propre et axé sur la recherche n'est pas accidentelle. Il reflète trois pressions structurelles qui rendent l'entraînement éparse fondamentalement plus difficile que l'entraînement dense : efficacité du flop, stabilité du routeur et qualité des données."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "flop-efficiency-and-stranded-compute",
+      "level": 2,
+      "title": "Efficacité de la bobine et calcul à étrier"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tous les paramètres sont actifs à chaque étape. Si votre architecture est suffisamment surparamétrée, le flux de gradient est pardonné. De nombreuses imperfections d'implémentation sont absorbées par la redondance des mises à jour denses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les comportements du MoE ultra clairsemé sont différents. Seul un sous-groupe d'experts est actif pour chaque jeton. Avec l'évolution des politiques de routage, différents experts sont activés au fil du temps. La dynamique de formation est donc partiellement découplée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce découplage oblige les dépenses de calcul supplémentaires. Vous devez investir plus de flops pour apprendre une politique de routage stable et pour s'assurer que chaque expert reçoit suffisamment de signal de gradient. En même temps, l'utilisation de la mémoire augmente considérablement parce que tous les experts doivent résider dans la mémoire de bande passante élevée, même si la plupart sont inactif par étape."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous attribuez de grandes empreintes de mémoire GPU aux experts hôtes, mais beaucoup de flops restent sous-utilisés. Les stratégies traditionnelles de soudage comme le FSDP ont été conçues pour des charges de travail denses. En conséquence, de nombreux praticiens observent une utilisation extrêmement faible des flops de modèle pendant la formation au Ministère de l'éducation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les efforts récents déployés dans le domaine des systèmes visent à combler cette lacune. "
+        },
+        {
+          "text": "l'indice des infrastructures ouvertes",
+          "kind": "link",
+          "href": "https://github.com/deepseek-ai/open-infra-index"
+        },
+        {
+          "text": " et DeepSeek OS Week, documenter l'état de l'ingénierie nécessaire pour rendre la formation peu efficace. "
+        },
+        {
+          "text": "DeepSeekMoE",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.06066"
+        },
+        {
+          "text": " Le rapport technique démontre en outre que la réalisation d'une efficacité extrême n'est pas seulement une question architecturale mais une question topologique. L'expédition parallèle d'experts, le calendrier de communication et la disposition de mémoire devient une préoccupation de premier ordre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En d'autres termes, la modélisation peu développée transforme ce qui était autrefois un problème de modélisation en un problème d'optimisation des systèmes distribués."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous pouvez regarder notre vidéo de présentation sur DeepSeek OS Week pour obtenir plus de détails sur les initiatives de DeepSeek."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Vidéo YouTube",
+      "index": 0
+    },
+    {
+      "kind": "heading",
+      "id": "mixed-precision-and-router-instability",
+      "level": 2,
+      "title": "Précision mixte et instabilité du routeur"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la pression de mémoire est sévère, l'instinct naturel est de réduire la précision experte. Diminuer les poids experts à fp8 ou encore moins la précision réduit l'utilisation de HBM et améliore l'efficacité de l'inférence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, la précision mixte interagit pathologiquement avec la dynamique du routeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les routeurs sont déjà fragiles. Ils doivent apprendre à des tâches d'experts qui sont à la fois équilibrées et sénétiques. Lorsque les poids d'experts sont fortement quantifiés, l'ampleur des gradients qui traversent ces experts se rétrécit souvent. Cependant, comme les décisions de routage dépendent des signaux d'apprentissage en aval, la réduction des gradients d'experts affaiblit les retours d'information qui informe le routeur. Le routeur a donc du mal à mettre à jour sa politique d'affectation de façon efficace. Avec le temps, cela crée une boucle de rétroaction dans laquelle un petit sous-groupe d'experts absorbe la majeure partie du trafic tandis que d'autres meurent de faim. Une fois ce déséquilibre se met en place, la dynamique de formation se détériore et l'instabilité émerge au niveau du système plutôt qu'au niveau numérique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le rapport technique de DeepSeek V3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2412.19437"
+        },
+        {
+          "text": " présente une élégante configuration de routage auxiliaire sans perte, en s'appuyant fortement sur des tailles de lots massives pour stabiliser la dynamique. La variance de gradient lisse de l'entraînement de lots de grande taille et aide les routeurs à converger."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enquêtes empiriques inspirées par "
+        },
+        {
+          "text": "Les interventions de caractère de l'IA Kaiju",
+          "kind": "link",
+          "href": "https://blog.character.ai/inside-kaiju-building-conversational-models-at-scale/"
+        },
+        {
+          "text": " montrer que la stabilisation nécessite une échelle de taille prudente. techniques telles que "
+        },
+        {
+          "kind": "math",
+          "text": "\\mu P"
+        },
+        {
+          "text": " L'intégration de l'échelle et de logit contrôlé peut amplifier les gradients par ailleurs en disparaissant, permettant aux routeurs d'apprendre sous des régimes de faible précision. Dans certains contextes expérimentaux, l'élimination du clipping rétablit entièrement la dynamique de l'apprentissage, mais à risque accru."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les modèles denses, la précision mixte est avant tout un problème d'optimisation numérique. Dans les modèles MoE, c'est un problème de systèmes dynamiques. Tout gradient de type \"Gouverneur\" à \"expert\" se retrouve immédiatement dans la stabilité du routage, qui remodele la trajectoire d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La charge d'infrastructure n'est donc pas seulement calculatrice mais aussi algorithmique."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-as-a-multiplier",
+      "level": 2,
+      "title": "Données en tant que multiplicateur"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même avec un routage stable et une utilisation acceptable du matériel, le Ministère de l'environnement introduit un autre effet d'amplification : la sensibilité aux données."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme les experts se spécialisent, chaque expert voit effectivement une plus petite tranche de l'ensemble de données. Si la qualité des données est incohérente, spécialisation un amplifie le bruit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les rejets ouverts comme "
+        },
+        {
+          "text": "OLMo 3",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        },
+        {
+          "text": " fournissent une transparence précieuse dans la construction du mélange. Cependant, le mélange brut nécessite souvent un nettoyage important pour atteindre des performances concurrentielles. Inspiré par des approches comme "
+        },
+        {
+          "text": "Codeur de semences",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2509.25149v1"
+        },
+        {
+          "text": ", on peut utiliser des modèles d'oracle de grande taille pour générer des annotations de qualité et les distiller en classificateurs légers avec des mécanismes de sortie précoce."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour le Ministère de l'environnement, ce filtrage n'est pas cosmétique. Les données plus propres améliorent la cohérence du routage, réduisent les starvations expertes et accélèrent la spécialisation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-emerging-pattern",
+      "level": 2,
+      "title": "Le modèle émergent"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces observations, prises ensemble, montrent pourquoi la construction d'infrastructures autour du Ministère de l'environnement demeure exceptionnellement difficile."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tout d'abord, la sparsité gonfle les besoins en mémoire tout en réduisant l'utilisation instantanée de calcul, forçant des stratégies de sharding et d'expédition personnalisées. Dans un modèle de MoE peu développé avec 1 trillion de paramètres totaux mais seulement 100 milliards de paramètres actifs par jeton, les trillions de paramètres doivent toujours résider en mémoire à travers les appareils même si seulement une fraction participe à chaque calcul. En conséquence, un modèle qui est calculé comme un modèle de 100 milliards de denses peut exiger un ordre de grandeur plus de mémoire simplement pour héberger des experts inactifs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deuxièmement, la précision mixte interagit directement avec la dynamique du routage, rendant l'optimisation numérique inséparable de la stabilité algorithmique. Dans une couche de MoE routée, le réseau de ginginging produit des scores softmax qui déterminent quels experts reçoivent chaque jeton. Sous des formats de faible précision tels que FP16 ou BF16, le petit numérique de ces logits peut changer lequel score d'un expert au-dessus de celui d'un autre, modifiant l'affectation du jeton à un expert. Cela change l'équilibrage de charge, le flux de gradient et même quels paramètres reçoivent des mises à jour dans cette étape. En conséquence, la précision numérique n'affecte pas seulement la stabilité au sens traditionnel du débordement ou du sous-écoulement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Troisièmement, la qualité des données exerce une influence plus forte parce que la spécialisation permet de corriger les irrégularités de distribution. Dans un modèle dense, tous les paramètres sont exposés à la répartition complète de la formation à chaque étape, si rares ou bruyants échantillons sont moyens en une représentation partagée. Dans un modèle peu développé du MdE, le routage encourage certains experts à se spécialiser sur des modèles particuliers. Si les données de formation contiennent une distribution asymétrique, des artefacts en double ou un bruit spécifique au domaine, le routeur peut toujours attribuer ces modèles au même sous-groupe d'experts. Au fil du temps, ces experts se sont trop adaptés à des signaux étroits tout en étant peu exposés à la distribution plus large, ce qui crée une généralisation inégale entre les experts et peut dégrader les performances globales, même si le volume de données agrégé est important."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DeepSeek, les récents efforts d'infrastructure ouverte montrent que pour atteindre l'efficacité extrême, il faut des progrès coordonnés entre les trois axes. L'architecture seule est insuffisante."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le Ministère de l'environnement ne représente donc pas seulement un changement de modelisation, mais aussi un changement de pile. Lorsque la mise à l'échelle dense exigeait principalement plus de matériel et de ensembles de données plus importants, la mise à l'échelle éparse exige une vision architecturale, une ingénierie des systèmes distribués et un contrôle de la dynamique de formation dans des proportions égales."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "engram",
+      "level": 1,
+      "title": "Engramme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au cours de cette discussion, la sparsité a essentiellement été synonyme de calcul conditionnel. Mixture d'experts a élargi la capacité du modèle en n'activant qu'un sous-ensemble de paramètres pour chaque jeton, découplant ainsi les paramètres totaux de la méthode de calcul par jeton. Cependant, le calcul conditionnel ne traite qu'un seul aspect du problème d'efficacité. Le langage lui-même contient un grand volume de modèles récurrents et structurés localement qui ne nécessitent pas une recomputation profonde à chaque fois qu'ils apparaissent. Le calcul est dépensé pour réapprendre ce qui est, en substance, la mémoire structurée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cheng et al., 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.07372"
+        },
+        {
+          "text": " argumente que cela révèle un deuxième axe de sparsité que les architectures actuelles sous-utilisent. Le MoE active sélectivement le calcul, mais il n'introduise pas un primitif natif pour la recherche clairsemée. Les auteurs proposent la mémoire conditionnelle comme mécanisme complémentaire qui permet aux modèles de récupérer les représentations stockées directement plutôt que de les recalculer par la voie de la transformation en couches."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "0345a9a03e0e47a3f3610ba678021c8e01620d5ca3ae8d54fdeb27aafd4858e7.png",
+      "alt": "Nég.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Cheng et al., 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.07372"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Leur module proposé, Engram, peut être compris comme une évolution évolutive des ancrages classiques de n-gram. Au lieu de traiter les séquences de jetons comme des entrées à transformer par l'attention, Engram stocke des représentations de modèles locaux fréquemment présents dans une mémoire structurée. Dans un transformeur standard, chaque occurrence de cette phrase est traitée en jeton par l'intermédiaire de multiples couches d'attention et de flux, reconstituant sa signification compositionnelle à partir de zéro chaque fois qu'elle apparaît. Même si la phrase a une fonction sémantique stable comme une transition de discours, le modèle recalcule sa représentation à chaque position et dans chaque contexte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si une phrase comme, en revanche, apparaît fréquemment pendant la formation, le modèle stocke une représentation apprise de ce modèle entier dans la mémoire structurée. Quand la même séquence de jetons apparaît à nouveau, la recherche est effectuée par l'adressage déterministe plutôt que par une recomputation profonde. La recherche fonctionne en temps constant par rapport à la longueur de la séquence, permettant au modèle d'accéder directement à une représentation stable. En effet, la charge de travail passe de la transformation dynamique répétée à l'accès structuré à la mémoire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela n'élimine pas le raisonnement contextuel, car les couches supérieures peuvent encore intégrer la représentation récupérée avec les jetons environnants. Mais il réduit le calcul redondant pour les structures stables localement. Le résultat est une deuxième forme de sparsité: pas l'activation conditionnelle des experts, mais la récupération conditionnelle des modèles mémorisés."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "6926ee9c1a2fcfa56250f166b0faa8b05bfc30964f6cbf3dffae41db95c76ae2.png",
+      "alt": "Eng.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Cheng et al., 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.07372"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui rend cette proposition significative n'est pas seulement l'ajout de mémoire, mais aussi le cadrage de sa façon d'interagir avec le Ministère de l'éducation. L'article introduit le concept de répartition de la sparsité. Plutôt que de supposer que plus d'experts produisent toujours de meilleurs résultats, les auteurs évaluent empiriquement comment le rendement évolue à mesure que l'attribution se déplace entre ces deux formes de sparsité."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "65e979084addd7b4c140b815b00850f23b61fa7c7d019494c2b4cf23504649aa.png",
+      "alt": "Eng2.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Figure tirée de "
+        },
+        {
+          "text": "Cheng et al., 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.07372"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Leurs expériences révèlent un modèle cohérent. Lorsque toute capacité est attribuée aux experts du Ministère de l'E, le modèle élargit le calcul en reconstruisant de nombreux modèles statiques. Le rendement s'améliore lorsqu'une partie modérée des paramètres est attribuée à la mémoire conditionnelle, tandis que la capacité restante appuie le calcul conditionnel. Cette répartition équilibrée permet, dans les échelles examinées dans l'article, de réduire la perte de validation et de produire des résultats plus forts en aval que les valeurs de référence du paramètre iso MoE dans des budgets de calcul équivalents. La relation suit une courbe en U, où les allocations immédiates surpassent les deux extrêmes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette découverte recadre la façon dont l'échelle éparse peut être conceptualisée. Le MoE élargit la capacité du modèle à se spécialiser dynamiquement dans le calcul. Engram introduit un mécanisme structuré de spécialisation en stockage. Au lieu de traiter tous les paramètres comme des unités de calcul, certains paramètres fonctionnent explicitement comme mémoire indexée. Le réseau de base est donc réémané par la reconstruction de modèles récurrents et peut consacrer plus de profondeur et de largeur de bande d'attention aux dépendances d'ordre supérieur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme Engram repose sur l'adressage déterministe, les entrées de mémoire pertinentes peuvent être préfétérées efficacement. Les représentations statiques n'exigent pas les mêmes modèles de communication dynamique que les experts du Ministère de l'environnement. Cela réduit la synchronisation des frais généraux et permet à certains composants de mémoire de résider en dehors du tiers le plus cher de la mémoire de l'appareil. Le résultat est non seulement l'élégance conceptuelle mais aussi la conception alignée matériel."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Seen en continuité avec le MoE, Engram ne remplace pas le calcul conditionnel. Il introduit plutôt un second axe le long duquel la sparsité peut fonctionner. Un axe gouverne quels paramètres calculent. L'autre régit quelles représentations sont récupérées. Quand les deux sont présents, l'échelle n'est plus une question d'ajouter plus d'experts seuls. Il devient question de la façon de diviser les ressources limitées entre la pensée et le souvenir."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette perspective déplace subtilement la trajectoire de la modélisation clairsemée. Plus tôt, le défi central était de savoir comment augmenter la capacité sans augmenter le coût par jeton. Le Ministère de l'éducation a répondu en activant des sous-ensembles de calcul. Engram étend la réponse en suggérant que certaines connaissances n'ont pas besoin d'être recalculées du tout. Si le calcul à faible échelle était la première rupture structurelle par rapport à l'échelle dense, la mémoire conditionnelle pourrait représenter le prochain raffinement, où la capacité est répartie non seulement entre les experts mais aussi entre des rôles fonctionnels fondamentalement différents au sein du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En ce sens, la sparsité n'est plus une dimension unique. Elle devient un espace de conception. Le calcul conditionnel et la mémoire conditionnelle coexistent, et la performance émerge de la façon dont ils sont équilibrés."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-bottom-line",
+      "level": 1,
+      "title": "La ligne de fond"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles denses appliquent un calcul uniforme à des données structurellement diverses. Mixture d'experts corrige ceci en rendant le calcul conditionnel, en activant seulement un sous-ensemble de paramètres par jeton. Cette découple la capacité de calcul par jeton et reste la raison principale du MoE fonctionne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le routage est le défi central de l'ingénierie. Chaque grand design après GShard peut être compris comme une réponse différente à la même question: comment maintenir les experts à la fois équilibrés et spécialisés. Aucun schéma de routage unique domine. Top-1 est simple et plus facile à manier. Le Top-2 offre un débit de gradient plus fluide à un coût de communication modéré. Expert Choice garantit l'équilibre par construction. Le bon choix dépend de vos contraintes système plus que de la préférence de modélisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les experts partagés, tels qu'ils sont présentés dans DeepSeekMoE, réduisent de façon fiable la redondance et renforcent la spécialisation. Si votre cadre les supporte, utilisez-les."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les lois de mise à l'échelle du MoE diffèrent des lois de mise à l'échelle denses. Performance suit les paramètres actifs plus étroitement que les paramètres totaux. Ajouter des experts sans données de mise à l'échelle proportionnelle donne des rendements décroissants parce que chaque expert voit moins de mises à jour."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'infrastructure n'est pas secondaire. Le routage par voie de communication crée une communication irrégulière et des tailles de lots variables par expert. La précision mixte interagit directement avec la stabilité du routeur. Traitez ces questions comme des préoccupations de premier ordre, et non comme des pensées après coup."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mémoire conditionnelle, telle que proposée dans Engram, introduit un deuxième axe de sparsité orthogonale au MoE. Pas toutes les capacités doivent être calculées. Certains peuvent stocker. L'allocation optimale se situe entre les deux extrêmes, pas à l'une ou l'autre extrémité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jeu facultatif"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Prêt à vérifier votre compréhension?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez un court chapitre quiz et de revoir tous les concepts qui ont besoin d'un autre regard.6 questions. 3 min"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez le chapitre quiz ",
+          "kind": "link",
+          "href": "/en/quiz/advanced/mixture-of-experts",
+          "lessonId": "advanced/mixture-of-experts/chapter-quiz"
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "425e7a441e247c326a6c92b63185e1b6d1f21a70b9668dd160d02c219d5912d9",
+  "translation": "machine"
+}

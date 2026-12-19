@@ -1,0 +1,18 @@
+{
+  "id": "advanced/optimizers/chapter-quiz",
+  "title": "Chapter quiz",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "What does backpropagation provide before an optimizer updates a neural network?",
+      "choices": [
+        "A random direction that ignores the loss",
+        "The final optimal value of every weight in one pass",
+        "A newly generated training dataset for the next step",
+        "The gradient of the loss with respect to each trainable parameter"
+      ],
+      "expected": 6
+    }
+  ]
+}

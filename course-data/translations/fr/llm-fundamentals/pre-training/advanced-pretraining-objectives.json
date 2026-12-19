@@ -1,0 +1,1817 @@
+{
+  "id": "llm-fundamentals/pre-training/advanced-pretraining-objectives",
+  "title": "Objectifs avancés de préformation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous avez choisi un modèle, assemblé les données et travaillé sur la façon de le former. Mais la recette de formation doit-elle rester fixe du premier jeton au dernier?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pourrions changer les exemples que le modèle voit, augmenter sa longueur de contexte, continuer sur un nouveau domaine, ou terminer avec un autre calendrier de taux d'apprentissage. Ces changements gardent souvent le même objectif de prédiction de prochain jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc la question utile est ce que chaque changement améliore dans le budget de formation. Si nous changeons les données et le calendrier ensemble, il devient plus difficile de dire quelle partie a aidé. Commençons par l'ordre dans lequel le modèle voit ses exemples."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "curriculum-learning-and-phased-training",
+      "level": 1,
+      "title": "Apprentissage des programmes et formation progressive"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les enfants apprennent l'addition avant l'algèbre. Cela nous donne une analogie attrayante pour la formation d'un modèle. Peut-être aide-t-elle à commencer par des exemples plus simples et à introduire des exemples plus difficiles au fur et à mesure que l'apprentissage progresse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'idée qui sous-tend un programme d'études facile à diluer. Il nous faut un moyen de classer les exemples par difficulté et un calendrier pour changer les exemples disponibles."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un programme facile à diluer élargit progressivement le sous-ensemble de formation admissible, ce qui illustre un horaire possible et non une preuve qu'il surpasse l'échantillonnage aléatoire.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Adapté de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Wang, Chen et Zhu, 2021, Enquête sur l'apprentissage des programmes d'études, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2010.13166"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'espoir est que certains modèles deviennent plus faciles à apprendre après que le modèle a acquis des modèles connexes. En commençant par un sous-ensemble restreint pourrait alors rendre les mises à jour précoces plus utiles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la restriction pourrait aussi retenir la diversité utile. Le texte difficile contient encore des jetons prévisibles, afin qu'il puisse contribuer à l'apprentissage précoce de la course. Nous devons tester la commande, en commençant par ce que nous entendons réellement par difficulté."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "word-rarity-as-a-difficulty-measure",
+      "level": 2,
+      "title": "La rareté des mots comme mesure de difficulté"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un simple proxy de difficulté est le mot rareté.Comparer \"Le chat assis sur le tapis\" avec \"Le félin perché sur le tatami.\" La deuxième phrase utilise le vocabulaire commun, bien que sa structure soit similaire. Un programme pourrait introduire des phrases contenant des mots fréquents d'abord."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la rareté n'est qu'un proxy. Un terme technique rare peut être prévisible dans un contexte familier, tandis qu'un mot commun peut être surprenant. Fréquence des mots, fréquence des tokenizers, et la perte de prédiction du modèle sont des quantités différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela nous donne un classement possible. Nous avons encore besoin d'un calendrier pour présenter les exemples."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "competence-based-curriculum",
+      "level": 2,
+      "title": "Programmes d'études axés sur les compétences"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un programme fondé sur les compétences augmente progressivement la fraction des données éligibles à l'échantillonnage. Supposons que des exemples aient été classés du plus facile au plus difficile. "
+        },
+        {
+          "kind": "math",
+          "text": "0.2"
+        },
+        {
+          "text": " pourrait permettre l'échantillonnage à partir du cinquième le plus facile. "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": ", l'ensemble de données complet devient disponible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Platanios et ses collègues ont testé cette idée dans la traduction automatique neuronale, en utilisant la longueur des phrases et la rareté des mots comme mesure de difficulté. Leur seuil de compétence suivait un calendrier, donc le nom ne signifiait pas qu'ils mesuraient directement ce que le modèle comprenait. "
+        },
+        {
+          "text": "Platanios et consorts, 2019, Section 2",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1119/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À chaque étape, échantillon du sous-ensemble admissible. À mesure que le seuil augmente, des exemples plus difficiles deviennent disponibles, mais les exemples précédents restent également admissibles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela nous donne une méthode de planification. La question de savoir si la même méthode aide le pré-entraînement au décodeur large est une question distincte, à laquelle nous reviendrons ci-dessous."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "domain-based-phased-training",
+      "level": 2,
+      "title": "Formation progressive par domaine"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons également modifier l'échantillonnage sans classer les exemples individuels par difficulté. Un plan basé sur le domaine change les types de données que le modèle voit à différents stades."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette approche s'appuie sur "
+        },
+        {
+          "text": "mélange de données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#data-mixing",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ". Un mélange fixe donne à chaque source une part d'échantillonnage stable. Un mélange échelonné change ces parts au fil du temps. Il peut encore inclure le code, le prose et d'autres sources dans chaque phase."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici un exemple hypothétique. "
+        },
+        {
+          "kind": "math",
+          "text": "60"
+        },
+        {
+          "text": " milliards de jetons avec "
+        },
+        {
+          "kind": "math",
+          "text": "20\\%"
+        },
+        {
+          "text": " code, alors "
+        },
+        {
+          "kind": "math",
+          "text": "40"
+        },
+        {
+          "text": " milliards de jetons avec "
+        },
+        {
+          "kind": "math",
+          "text": "40\\%"
+        },
+        {
+          "text": " code. L'exposition totale au code est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "60\\text{B}\\times0.2+40\\text{B}\\times0.4=28\\text{B tokens}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une constante "
+        },
+        {
+          "kind": "math",
+          "text": "28\\%"
+        },
+        {
+          "text": " le mélange de code sur le même "
+        },
+        {
+          "kind": "math",
+          "text": "100"
+        },
+        {
+          "text": " En comparant ces résultats, on permet de séparer l'effet du timing de l'effet d'ajouter simplement plus de code."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Aryabumi et ses collègues ont étudié l'exposition par étapes au code en utilisant des modèles 470M et 2.8B. "
+        },
+        {
+          "kind": "math",
+          "text": "200"
+        },
+        {
+          "text": " milliards de jetons d'un corpus de code et de marque, suivi par "
+        },
+        {
+          "kind": "math",
+          "text": "200"
+        },
+        {
+          "text": " milliards de jetons avec une "
+        },
+        {
+          "kind": "math",
+          "text": "10\\%"
+        },
+        {
+          "text": " La phase ultérieure a retenu un certain code pour limiter le déplacement de distribution. "
+        },
+        {
+          "text": "Aryabumi et al., 2024, sections 3.1 et 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2408.10914"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les recettes par étapes et par mélange fixe ont donné lieu à des compromis différents entre les tâches de langage naturel, de connaissance du monde et de code. Elles différaient également en termes d'exposition totale au code, de sorte que leurs résultats n'isolent pas le moment seul. Le balayage par partage de code est couvert par "
+        },
+        {
+          "text": "Formation Ingénierie des données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#code-in-the-mix",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-the-pretraining-experiments-show",
+      "level": 1,
+      "title": "Ce que montrent les expériences pré-formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Que se passe-t-il alors que les programmes sont testés pendant la préformation linguistique?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Zhang et ses collègues ont formé plus de 200 modèles, de 0,5B à 3B, sur des jetons allant jusqu'à 100 milliards de jetons. Ils ont testé des données limitées, des données illimitées et des réglages de formation continue. "
+        },
+        {
+          "text": "Zhang et al., 2026 révision",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2506.11300v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Certains programmes ont atteint la performance de base aléatoire plus tôt. Et un réchauffement du programme suivi d'un échantillonnage aléatoire a conservé des gains à la fin de la formation. Mais le résultat dépendait de la mesure de difficulté et de la stratégie, et même les plus grandes séries étaient loin d'un budget multi-trillions-token. "
+        },
+        {
+          "text": "Zhang et al., 2026 révision",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2506.11300v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Commencez donc par un échantillonnage aléatoire à partir d'un mélange soigneusement choisi. Ensuite, testez le programme proposé à la même taille de modèle et budget de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si le classement de difficulté utilise des scores de modèle, produire ces scores ajoute du travail. Inclure ce coût et les frais généraux de la ligne de données lors de la comparaison de l'efficacité. Commander est une partie de la recette."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "long-context-extension",
+      "level": 1,
+      "title": "Extension longue durée"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle formé sur de courtes séquences peut devoir traiter un document entier ou une longue conversation. Une approche consiste à continuer la formation d'un modèle existant à plus long terme, en adaptant son schéma de position le long du chemin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une attention intense, augmenter une séquence complète de "
+        },
+        {
+          "kind": "math",
+          "text": "2,048"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "131,072"
+        },
+        {
+          "text": " jetons multiplie sa longueur par "
+        },
+        {
+          "kind": "math",
+          "text": "64"
+        },
+        {
+          "text": " et son travail de paire d'attention par environ "
+        },
+        {
+          "kind": "math",
+          "text": "64^2=4,096"
+        },
+        {
+          "text": ". Cette comparaison tient le nombre de séquences fixes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais à un budget total fixe, il y a "
+        },
+        {
+          "kind": "math",
+          "text": "64"
+        },
+        {
+          "text": " fois moins de séquences, donc le terme d'attention grandit par environ "
+        },
+        {
+          "kind": "math",
+          "text": "64"
+        },
+        {
+          "text": " Les autres opérations et l'efficacité matérielle affectent également l'ensemble de la course. Ces estimations décrivent les séquences complètes de formation. Ils ne sont pas des facteurs de ralentissement pour générer chaque nouveau jeton avec un cache KV."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les techniques des chapitres précédents nous aident à gérer ce coût. "
+        },
+        {
+          "text": "Attention aux éclairs",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#flashattention",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " réduit le trafic de mémoire, et "
+        },
+        {
+          "text": "contexte parallélisme",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems#context-parallelism",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " L'attention intense a encore l'arithmétique quadratique, et l'adaptation du modèle aux nouvelles distances positionnelles est un problème distinct."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "positional-interpolation-pi",
+      "level": 2,
+      "title": "Interpolation positionnelle (IP)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Rappelez les rotations de "
+        },
+        {
+          "text": "Autres",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#rope",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": ". Pour la paire de coordonnées "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": ", l'angle en position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " est "
+        },
+        {
+          "kind": "math",
+          "text": "p\\omega_j"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "\\omega_j"
+        },
+        {
+          "text": " est fixé pour cette paire. "
+        },
+        {
+          "text": "Su et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons calculer cet angle aux positions que le modèle n'a jamais vues pendant l'entraînement. Mais une rotation définie ne garantit pas que le modèle formé utilisera bien les nouvelles distances. Interpolation de position, proposée par Chen et collègues, compresse ces coordonnées de position. "
+        },
+        {
+          "text": "Chen et al., 2023, section 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la longueur du contexte original est "
+        },
+        {
+          "kind": "math",
+          "text": "L"
+        },
+        {
+          "text": " et que la nouvelle longueur est "
+        },
+        {
+          "kind": "math",
+          "text": "L'"
+        },
+        {
+          "text": ", définissez "
+        },
+        {
+          "kind": "math",
+          "text": "s=L'/L"
+        },
+        {
+          "text": " et utilisez"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "p'=\\frac{p}{s}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un exemple travaillé, laissez-nous faire "
+        },
+        {
+          "kind": "math",
+          "text": "L=2,048"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "L'=4,096"
+        },
+        {
+          "text": ". Alors "
+        },
+        {
+          "kind": "math",
+          "text": "s=2"
+        },
+        {
+          "text": ", comme dans le tableau ci-dessous."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Position de la marque "
+            },
+            {
+              "kind": "math",
+              "text": "p"
+            }
+          ],
+          [
+            {
+              "text": "Coordonnée à l'échelle "
+            },
+            {
+              "kind": "math",
+              "text": "p'"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "0"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "0"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "2,000"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "1,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "4,000"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "2,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "4,095"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "2,047.5"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Toutes les coordonnées s'inscrivent dans l'intervalle continu "
+        },
+        {
+          "kind": "math",
+          "text": "[0,2,048)"
+        },
+        {
+          "text": ". Elles n'ont pas besoin d'être des ténageurs qui sont apparus lors de la préformation. Gardez les valeurs fractionnelles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour RoPE, l'angle devient "
+        },
+        {
+          "kind": "math",
+          "text": "(p/s)\\omega_j"
+        },
+        {
+          "text": ". De façon équivalente, chaque paire tourne à la fréquence "
+        },
+        {
+          "kind": "math",
+          "text": "\\omega_j/s"
+        },
+        {
+          "text": ". Un écart de huit jetons devient un écart de quatre dans les coordonnées échelles, tandis que les jetons eux-mêmes restent distincts. Déplacez le curseur de position pour suivre un jeton à travers la cartographie."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une coordination RoPE avec et sans Interpolation de Position. Diviser les positions par deux cartes toutes les positions de jeton 4,096 dans la gamme de coordonnées de position originale de 2.048.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le facteur de deux est conforme à l'exemple de travail ci-dessus. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Chen et coll., 2023, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le PI change le modèle de distance que l'attention voit, donc l'adaptation est encore importante. Chen et ses collègues ont étendu les modèles LLaMA originaux à 32,768 jetons avec au plus 1000 étapes de mise en forme fine. "
+        },
+        {
+          "text": "Chen et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et nous devons vérifier ce qui se passe sur des entrées plus courtes aussi. Le tableau ci-dessous montre deux évaluations de court-contexte avant et après l'extension du modèle 7B."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Modèle 7B"
+            }
+          ],
+          [
+            {
+              "text": "Fenêtre contextuelle"
+            }
+          ],
+          [
+            {
+              "text": "Finement frappé sur"
+            }
+          ],
+          [
+            {
+              "text": "BoolQ (%)"
+            }
+          ],
+          [
+            {
+              "text": "PAQA (%)"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Original: ANGLAIS"
+            }
+          ],
+          [
+            {
+              "text": "2,048"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "76.1"
+            }
+          ],
+          [
+            {
+              "text": "78.9"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Étendu"
+            }
+          ],
+          [
+            {
+              "text": "32,768"
+            }
+          ],
+          [
+            {
+              "text": "Pile"
+            }
+          ],
+          [
+            {
+              "text": "64.7"
+            }
+          ],
+          [
+            {
+              "text": "77.2"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont des scores à court-contexte zéro-shot, pas la précision de long-contexte. Dans cette comparaison, BoolQ est tombé considérablement tandis que PIQA a changé less. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Chen et al., 2023, tableau 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La compression uniforme change à proximité et les relations de position éloignées. Cela suggère une autre possibilité. "
+        },
+        {
+          "text": "Pourrions-nous préserver certaines des fréquences originales tout en ralentissant d'autres?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "yarn-yet-another-rope-extension",
+      "level": 2,
+      "title": "YaRN (et une autre extension ROPE)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "YaRN combine une échelle de fréquence dépendante avec un changement de température d'attention. Sa règle de fréquence s'appuie sur une méthode appelée NTK-par-parts, comme le montre le diagramme. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 3",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les relations entre PI, NTK-aware scale, NTK-by-parts et YaRN. YaRN combine la mise à l'échelle de fréquence NTK-by-parts avec la mise à l'échelle de température de l'attention.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Figure 1",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le composant NTK-by-parts traite les paires de coordonnées selon leurs longueurs d'onde par rapport à la longueur du contexte original."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Région de fréquence"
+            }
+          ],
+          [
+            {
+              "text": "Traitement"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Hautes fréquences, qui tournent rapidement"
+            }
+          ],
+          [
+            {
+              "text": "Conserver la fréquence originale"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Basses fréquences qui tournent lentement"
+            }
+          ],
+          [
+            {
+              "text": "Diviser la fréquence par le facteur d'extension"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Fréquences intermédiaires"
+            }
+          ],
+          [
+            {
+              "text": "Mélange entre ces deux traitements"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les rotations rapides changent davantage sur les positions voisines. Les rotations lentes varient sur de plus longues distances. Ainsi, la règle préserve les rotations rapides tout en compressant les rotations plus lentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "YaRN redessine également les logits d'attention avant la softmax. Ecrit comme "
+        },
+        {
+          "kind": "math",
+          "text": "\\operatorname{softmax}(z/t)"
+        },
+        {
+          "text": " pour les logits d'attention "
+        },
+        {
+          "kind": "math",
+          "text": "z"
+        },
+        {
+          "text": ", une température positive "
+        },
+        {
+          "kind": "math",
+          "text": "t<1"
+        },
+        {
+          "text": " aiguise la distribution et "
+        },
+        {
+          "kind": "math",
+          "text": "t>1"
+        },
+        {
+          "text": " la planifie. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 3",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le graphique ci-dessous compare PI et NTK-by-parts dans une tête de style LLaMA, avec 64 paires de coordonnées, base 10 000 et 2.048 positions originales. Choisissez un facteur d'extension. Le graphique montre combien chaque méthode ralentit chaque paire, de la paire la plus rapide sur la gauche au plus lente sur la droite."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il utilise les "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha=1"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta=32"
+        },
+        {
+          "text": " suggéré par Peng et ses collègues pour les modèles Llama. NTK-by-parts maintient les paires qui tournent plus de 32 fois dans le contexte original, ralentit complètement celles qui tournent moins qu'une fois, et mélange le reste. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 3",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparez cela avec PI, qui ralentit chaque paire par le même facteur. La dernière lecture est l'échelle d'attention de YaRN, le facteur "
+        },
+        {
+          "kind": "math",
+          "text": "1/t"
+        },
+        {
+          "text": " qui multiplie les logits."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Combien d'Interpolation Position et NTK-par-parts ralentissent chacune des 64 paires de ROPE pour un facteur d'extension choisi, avec l'échelle d'attention de YaRN",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la comparaison du document, le LLaMA 7B a été étendu à 32K jetons avec chaque méthode et formé pour 400 étapes à un facteur d'échelle de 16. YaRN a convergé plus vite que les autres méthodes et a maintenu une perte d'entraînement inférieure, bien que NTK-par-pistes, sur laquelle il s'appuie, est resté proche. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 4.1 et Figure 2",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Xiong et ses collègues ont étudié les données de formation et les longueurs des séquences en même temps que les paramètres de position, montrant pourquoi ces choix doivent être considérés ensemble. "
+        },
+        {
+          "text": "Xiong et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2309.16039"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc testez la récupération à différentes positions, les tâches qui combinent l'information à travers un document, et la conservation de la performance de court-contexte. Un succès de recherche de passkey couvre seulement une de ces capacités. Et mesurez la mémoire et la latence aux longueurs que vous prévoyez de servir. La longueur du contexte utile est celle qui répond aux exigences de qualité et de ressources de la tâche."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "continual-pretraining-and-domain-adaptation",
+      "level": 1,
+      "title": "Préformation permanente et adaptation du domaine"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous venons d'adapter un point de contrôle existant à des séquences plus longues. Nous pouvons également continuer à le former sur un nouveau domaine, langue ou corpus plus récent. C'est "
+        },
+        {
+          "text": "Préformation continue",
+          "kind": "strong"
+        },
+        {
+          "text": ". Le point de contrôle fournit un point de départ, et un modèle de langue causale peut continuer à utiliser le même objectif de prochain jeton. Ce qui change, c'est le texte qu'il tire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En quoi cela diffère-t-il de la mise en forme fine?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La terminologie se chevauche.La préformation continue signifie généralement une formation supplémentaire sur le modèle de langue sur le texte large ou sur le domaine. "
+        },
+        {
+          "text": "Contrôle de la mise au point",
+          "kind": "strong"
+        },
+        {
+          "text": " utilise habituellement des exemples conçus pour enseigner une tâche ou un comportement suivi d'instructions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux peuvent utiliser l'entropie croisée de prochain jeton. Un exemple de tuning d'instruction peut contenir une prompte et la réponse tout en marquant seulement les jetons de réponse. Ainsi, la distinction concerne les données, le conditionnement, les positions notées, et le but. Voir "
+        },
+        {
+          "text": "Fine-tuning supervisée",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": " pour cette étape. La marche à suivre ci-dessous suit un itinéraire possible à travers ces étapes. Sélectionnez chaque étape pour voir où elle correspond."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un flux de travail possible en trois étapes. La préformation de base conduit à une préformation continue sur le texte de domaine, ce qui conduit à la mise au point d'une tâche.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un flux de travail possible commence par la préformation de base, continue sur le texte du domaine, puis utilise la mise au point précise spécifique aux tâches. Les étapes peuvent partager une perte prochaine, et chaque projet n'a pas besoin des trois.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le problème catastrophique d'oubli",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le nouveau texte met à jour le même modèle qui supporte ses capacités antérieures. La formation peut améliorer le domaine cible tout en réduisant les performances ailleurs. Donc suivre les évaluations du domaine cible et les évaluations générales tout au long de l'adaptation, et comparer les points de contrôle à des jetons supplémentaires appariés ou calculer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une option est "
+        },
+        {
+          "text": "rejouer",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui mélange les données de la distribution précédente. Ibrahim et ses collègues ont étudié le replay avec des horaires de cours renouvelés dans les modèles 405M et 10B. Cela a aidé à réduire l'oubli dans leurs déplacements de distribution testés. "
+        },
+        {
+          "text": "Ibrahim et consorts, 2024, sections 5 et 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.08763"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le replay part doit encore être choisi pour le nouveau domaine. Plus replay laisse aussi la place à des exemples de nouveau domaine dans un budget fixe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le programme d'apprentissage est également important. Un poste de contrôle sauvé près de la fin d'un programme délabré peut nécessiter un taux différent pour une formation continue substantielle. "
+        },
+        {
+          "text": "le nouveau-feu",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gupta et ses collègues ont étudié cette question en Pythia-410M. Rewarming a produit une augmentation initiale des pertes, tandis que les pics plus élevés ont amélioré la perplexité de validation ultérieure sur la nouvelle distribution et a augmenté l'oubli sur l'ancienne. "
+        },
+        {
+          "text": "Gupta et al., 2023, rubrique 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.04014"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, comparez le pic et la carie proposés avec une continuation à taux inférieur. Le calendrier utile dépend de l'adaptation et de la rétention."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "examples-of-continual-pretraining",
+      "level": 2,
+      "title": "Exemples de préformation continue"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Code Llama",
+          "kind": "strong"
+        },
+        {
+          "text": " Les modèles originaux de code 7B, 13B et 34B ont été initialisés à partir de la Llama 2 et formés pour un autre "
+        },
+        {
+          "kind": "math",
+          "text": "500"
+        },
+        {
+          "text": " un milliard de jetons sur un mélange de code-heavy. "
+        },
+        {
+          "text": "Rozière et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.12950"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais un corpus de domaine plus grand n'est pas toujours le meilleur choix. Dans Xie et collègues' Pythia-1B expériences de financement, certains sélectionnés "
+        },
+        {
+          "kind": "math",
+          "text": "2.39"
+        },
+        {
+          "text": " sous-ensembles de jetons de milliards surperformés suite sur la totalité "
+        },
+        {
+          "kind": "math",
+          "text": "23.9"
+        },
+        {
+          "text": " corpus financier en F1 moyen sur quatre missions de financement. "
+        },
+        {
+          "text": "Xie et al., 2024, section 4.2 et tableau 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/2024.findings-acl.606/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux parties de cette comparaison ont poursuivi un modèle existant, qui montre pourquoi la sélection des données mérite sa propre expérience lors du choix du budget d'adaptation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quand s'entraîner de Scratch versus l'entraînement pré-continu?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, la préformation continue vaut la peine d'être testée lorsqu'un modèle de base disponible est un point de départ utile et que vous avez des données pertinentes à la capacité dont vous avez besoin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation à partir de zéro devient plus pertinente lorsque les modèles disponibles ne conviennent pas. Il peut être nécessaire de disposer d'une architecture ou d'un contrôle sensiblement différents sur la provenance de l'ensemble du corpus de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question est de savoir si l'adaptation du poste de contrôle existant est pratique et produit les capacités dont vous avez besoin dans le cadre du budget."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "annealing-and-late-stage-optimizations",
+      "level": 1,
+      "title": "Optimisations de l'Annealing et du Late-Stage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après avoir décidé de ce que le modèle devrait apprendre, nous devons encore décider comment terminer la formation. Une option est de réduire progressivement le taux d'apprentissage, en réduisant chaque mise à jour de l'optimiseur. C'est "
+        },
+        {
+          "text": "recuit",
+          "kind": "strong"
+        },
+        {
+          "text": ", la même idée derrière le "
+        },
+        {
+          "text": "des programmes d'apprentissage",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#warmup-and-cosine-decay",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " que nous avons vu plus tôt."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cela change les exemples utilisés pour calculer les gradients. Si nous changeons à la fois le mélange et le taux d'apprentissage, une amélioration pourrait provenir de l'un ou l'autre choix ou de la façon dont ils travaillent ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La lama 3 illustre ce problème. Sa phase finale a combiné une désintégration linéaire du taux d'apprentissage à zéro avec un échantillonnage accru de sources de haute qualité sélectionnées, suivi par une moyenne de points de contrôle. Le rapport décrit la recette combinée sans isoler la contribution de chaque choix. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, section 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le "
+        },
+        {
+          "text": "étude de cas",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": " examine cette recette en détail. Ici, la question utile est de savoir comment nous pourrions savoir quel changement a aidé. Nous pouvons commencer par un point de contrôle et exécuter quatre continuations, en maintenant le budget supplémentaire jeton, la configuration par lots et la longueur du contexte."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Suite"
+            }
+          ],
+          [
+            {
+              "text": "Mélange de données"
+            }
+          ],
+          [
+            {
+              "text": "Calendrier des études"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "A"
+            }
+          ],
+          [
+            {
+              "text": "Original: ANGLAIS"
+            }
+          ],
+          [
+            {
+              "text": "Maintien de la référence"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "B"
+            }
+          ],
+          [
+            {
+              "text": "Original: ANGLAIS"
+            }
+          ],
+          [
+            {
+              "text": "Relèvement proposé"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "C"
+            }
+          ],
+          [
+            {
+              "text": "Mélange tardif proposé"
+            }
+          ],
+          [
+            {
+              "text": "Maintien de la référence"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "D"
+            }
+          ],
+          [
+            {
+              "text": "Mélange tardif proposé"
+            }
+          ],
+          [
+            {
+              "text": "Relèvement proposé"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant B vs A teste le recuit avec le mélange original, tandis que C vs A teste le nouveau mélange avec le calendrier de base. D combine les deux changements. Comparaison D avec C puis teste le recuit sous le nouveau mélange, afin que nous puissions voir si son effet dépend des données."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais un gain sur la tâche cible n'est qu'une partie du résultat. L'échantillonnage répété d'un petit corpus peut conduire à une suradaptation, et l'amélioration d'une capacité peut en réduire une autre. Cela nous permet de vérifier ce qui a changé et si la formation supplémentaire a aidé, tout en maintenant la "
+        },
+        {
+          "text": "données d'évaluation hors formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#keeping-evaluation-data-out",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " tout au long de cette dernière phase."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "La mettre ensemble"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces techniques changent différentes parties du processus de formation. Un programme d'études change l'échantillonnage au fil du temps. L'extension du contexte modifie le comportement positionnel et la longueur de séquence du modèle apprend. L'annexion change la trajectoire finale du taux d'apprentissage, parfois avec le mélange."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces changements peuvent être combinés, mais chacun devrait répondre à un besoin spécifique. Commencez par la capacité que vous voulez, définissez le niveau de base et changez la recette d'une manière qui vous permet de mesurer l'avantage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le chapitre suivant, "
+        },
+        {
+          "text": "Évaluation en préformation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ", examine comment dire si ces gains sont réels, si les capacités antérieures ont survécu et quand les courbes d'entraînement cachent un problème."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang, Chen et Zhu, Enquête sur l'apprentissage des programmes d'études",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2010.13166"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Platanios et coll., Apprentissage des programmes d'études fondés sur les compétences pour la traduction automatique des neurones",
+                "kind": "link",
+                "href": "https://aclanthology.org/N19-1119/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Aryabumi et al., Coder ou non Coder? Explorer l'impact du code dans la formation préalable",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2408.10914"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et coll., Beyond Random Sample: Efficient Language Model Pretraining via Curriculum Learning",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2506.11300v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer: Transformer amélioré avec adhérence de position rotative",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et coll., Élargissement de la fenêtre contextuelle des modèles de langue grande par interpolation de position",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.15595"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Peng et al., YaRN: Extension de la fenêtre contextuelle efficace des modèles de grande langue",
+                "kind": "link",
+                "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., Écaillement efficace des modèles de fondation à long contexte",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2309.16039"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ibrahim et coll., Stratégies simples et évolutives pour pré-formation continue de modèles de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.08763"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gupta et al., Pré-formation permanente des modèles de grande langue : Comment (re)chauffer votre modèle?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.04014"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rozière et al., Code Lama: Modèles de fondation ouverts pour le code",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.12950"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xie et al., Efficient continu Pré-formation pour la construction de modèles de grande langue spécifiques au domaine",
+                "kind": "link",
+                "href": "https://aclanthology.org/2024.findings-acl.606/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Grattafiori et al., Le troupeau de modèles de Lama 3",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2407.21783v3"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "5bffcaf922291f32953b76ab548a58537425aed8ae366a2b2301701242b46b9f",
+  "translation": "machine"
+}

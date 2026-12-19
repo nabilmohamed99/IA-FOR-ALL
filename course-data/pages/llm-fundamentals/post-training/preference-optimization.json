@@ -1,0 +1,2092 @@
+{
+  "id": "llm-fundamentals/post-training/preference-optimization",
+  "title": "Preference Optimization",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "the previous chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ", we used demonstrations to show the model what a useful response looks like. But sometimes we can identify a better answer without writing one ourselves."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine returning to our sorting task. We ask for the words "
+        },
+        {
+          "text": "pear, apple, banana",
+          "kind": "code"
+        },
+        {
+          "text": " in alphabetical order, with no explanation. One response returns "
+        },
+        {
+          "text": "apple, banana, pear",
+          "kind": "code"
+        },
+        {
+          "text": ". Another gives the same ordering inside a paragraph explaining how alphabetical order works."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Both contain the right ordering. But only the first follows the requested format. That comparison gives us a different training signal from a demonstration alone."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can use that comparison in "
+        },
+        {
+          "text": "preference optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", which learns from feedback about responses. Here we start with pairs that identify which answer is preferred for a prompt. DPO turns those comparisons into a training objective. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This builds on the choices we already made when selecting demonstrations. Both forms of feedback can express what we consider appropriate behavior. InstructGPT used demonstrations and comparisons to improve instruction following, while still reporting mistakes after training. So neither stage guarantees a reliable assistant. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the question is how a comparison becomes a useful update, and what that update can actually tell us about the resulting model."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "preference-data",
+      "level": 1,
+      "title": "Preference Data"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To learn from the comparison, we first need to keep its parts together. A paired preference example contains the prompt and both responses. The names "
+        },
+        {
+          "text": "chosen",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "rejected",
+          "kind": "code"
+        },
+        {
+          "text": " identify the preferred and less preferred alternatives under the labeling criterion. TRL supports this structure as a preference dataset. "
+        },
+        {
+          "text": "Hugging Face, Dataset formats and types",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is an illustrative row using our sorting example."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "{\n  \"prompt\": \"Sort these words alphabetically. Return only the sorted words. The words are pear, apple, banana.\",\n  \"chosen\": \"apple, banana, pear\",\n  \"rejected\": \"The alphabetical order is apple, banana, pear. I compared the first letters to put them in order.\"\n}",
+      "language": "json"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice why the second response is marked as rejected. Its ordering is correct, but it adds an explanation the user explicitly excluded. If the prompt asked for an explanation, we would need to judge the pair again."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And a preference label is not a certificate of correctness. Both alternatives could contain mistakes, or annotators could disagree. InstructGPT's labels reflected a particular group's judgments. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That makes the source of the judgment part of the training setup too. Who, or what, decides that one response better satisfies the request?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One option is "
+        },
+        {
+          "text": "human annotation",
+          "kind": "strong"
+        },
+        {
+          "text": ", where people compare responses against a rubric. InstructGPT collected human rankings to train a reward model. The rubric helps define the training signal. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also ask a model to make the comparison. This gives us "
+        },
+        {
+          "text": "AI feedback",
+          "kind": "strong"
+        },
+        {
+          "text": ". Constitutional AI, for example, used written principles to guide AI-generated harmlessness preferences. Its supervised stage also used model critiques and revisions. This is different from treating its harmlessness labels as human annotations. "
+        },
+        {
+          "text": "Bai et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.08073"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a requirement we can check explicitly, such as whether an answer satisfies a mathematical target, we can use "
+        },
+        {
+          "text": "verifiable feedback",
+          "kind": "strong"
+        },
+        {
+          "text": ". Here the form of feedback can change too. The check can supply rewards for reinforcement learning without first collecting chosen and rejected pairs. We will return to this distinction in the GRPO section. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before choosing an optimizer, then, decide what a good response should satisfy. In our example, that includes both sorting correctly and respecting the requested format."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-modern-way-dpo",
+      "level": 1,
+      "title": "The Modern Way: DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With a set of comparisons in hand, we still need a way to turn them into model updates. One approach trains a reward model, then trains the language model to obtain higher scores. InstructGPT used "
+        },
+        {
+          "text": "Proximal Policy Optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or PPO, a reinforcement-learning algorithm, for that second step. A "
+        },
+        {
+          "text": "Kullback-Leibler divergence",
+          "kind": "strong"
+        },
+        {
+          "text": " penalty, shortened to KL, discouraged changes from the SFT reference distribution. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We develop the reward model and PPO mechanics in the advanced "
+        },
+        {
+          "text": "RLHF chapter",
+          "kind": "link",
+          "href": "/en/advanced/reinforcement-learning/rlhf",
+          "lessonId": "advanced/reinforcement-learning/rlhf"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For now, notice the intermediate step. The comparisons first train a reward model, and its scores then guide the language model. Can we learn directly from the comparisons instead?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is the route taken by "
+        },
+        {
+          "text": "Direct Preference Optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or DPO. It derives a loss from a KL-regularized reward objective and a Bradley-Terry model of pairwise judgments. It avoids fitting a separate reward model and running PPO. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The walkthrough below follows the two routes in turn, PPO first and then DPO, four steps each. Yellow boxes are models being trained, and blue boxes are frozen. Clicking anywhere on it stops the flow, and from there the buttons move between the steps and the two methods."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "PPO and DPO in four steps each. Under PPO, a reward model is fitted to the preference pairs and then frozen. Each round, the policy generates a response, the frozen reward model and reference score it, a trained value model predicts values, and GAE turns them into advantages that update the policy and the value model. Under DPO, the policy and a frozen reference score stored chosen and rejected responses, the two log ratios give the gap, and the DPO loss updates only the policy. A table lists what each method trains, keeps frozen and generates.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Drawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 3.5 and Appendix C.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        },
+        {
+          "text": " and ",
+          "kind": "em"
+        },
+        {
+          "text": "Rafailov et al., 2023, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        },
+        {
+          "text": ", with the PPO model roles as in ",
+          "kind": "em"
+        },
+        {
+          "text": "Shao et al., 2024, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Under PPO, the preference pairs are used once, to fit the reward model before reinforcement learning starts. Each round then generates new responses from the policy and scores them with that frozen reward model. InstructGPT also trained a value model alongside the policy, initialized from the reward model, to help estimate advantages. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 3.5 and Appendix C.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Under DPO, the same pairs go straight into the loss. The policy and a frozen reference score the stored chosen and rejected responses, and only the policy is trained. Nothing is generated during training."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the difference is more than one model fewer. PPO keeps learning from new responses produced by the changing policy, while DPO learns from a fixed dataset collected beforehand. The DPO paper describes this as removing the need to sample from the language model during fine-tuning. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Abstract and Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-dpo-works",
+      "level": 2,
+      "title": "How DPO Works"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To follow that loss, let’s return to our pair of responses. Let "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " be the prompt, "
+        },
+        {
+          "kind": "math",
+          "text": "y_w"
+        },
+        {
+          "text": " the chosen response, and "
+        },
+        {
+          "kind": "math",
+          "text": "y_l"
+        },
+        {
+          "text": " the rejected response. A "
+        },
+        {
+          "text": "policy",
+          "kind": "strong"
+        },
+        {
+          "text": " is the model's probability distribution over responses. We compare the trainable policy "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi_\\theta"
+        },
+        {
+          "text": " with a fixed reference "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi_{\\mathrm{ref}}"
+        },
+        {
+          "text": ", commonly the starting SFT checkpoint. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first step is to score the supplied responses under both policies. For ordinary sigmoid DPO, we add up a response's token log probabilities, each conditioned on the prompt and preceding response tokens. That gives us a score for the response as a whole. The prompt provides context, but its tokens are excluded from this response score. "
+        },
+        {
+          "text": "Hugging Face, DPOTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Next, we compare each response’s probability under the trainable policy with its probability under the reference. We then subtract the rejected response’s log ratio from the chosen response’s log ratio. This gives us the reference-adjusted gap"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\Delta =\n\\log\\frac{\\pi_\\theta(y_w\\mid x)}{\\pi_{\\mathrm{ref}}(y_w\\mid x)}\n-\n\\log\\frac{\\pi_\\theta(y_l\\mid x)}{\\pi_{\\mathrm{ref}}(y_l\\mid x)}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a gap for the pair. DPO turns it into a loss using"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mathcal{L}_{\\mathrm{pair}}=-\\log\\sigma(\\beta\\Delta),\n\\qquad \\sigma(z)=\\frac{1}{1+e^{-z}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training averages this loss over pairs. To connect it back to the reward objective, the implicit reward is "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " times the policy-to-reference log ratio, up to a prompt-dependent constant that cancels in the comparison. So the sigmoid maps the difference between those implicit rewards to a modeled preference probability. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Equations 5 and 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can make those comparisons concrete with the sorting pair. Suppose it has the following invented natural-log probabilities after an update. A log ratio is just the trained log probability minus the reference log probability, so the last column shows the change for each response. These are teaching numbers, not measurements from a trained model."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Response"
+            }
+          ],
+          [
+            {
+              "text": "Reference log probability"
+            }
+          ],
+          [
+            {
+              "text": "Trained log probability"
+            }
+          ],
+          [
+            {
+              "text": "Change from reference"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Chosen, only the sorted words"
+            }
+          ],
+          [
+            {
+              "text": "-8"
+            }
+          ],
+          [
+            {
+              "text": "-9"
+            }
+          ],
+          [
+            {
+              "text": "-1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Rejected, with extra explanation"
+            }
+          ],
+          [
+            {
+              "text": "-9"
+            }
+          ],
+          [
+            {
+              "text": "-12"
+            }
+          ],
+          [
+            {
+              "text": "-3"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The gap is "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta=(-1)-(-3)=2"
+        },
+        {
+          "text": ". With "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta=0.1"
+        },
+        {
+          "text": ", the modeled preference probability is "
+        },
+        {
+          "kind": "math",
+          "text": "\\sigma(0.2)\\approx0.550"
+        },
+        {
+          "text": ", and the loss is about "
+        },
+        {
+          "kind": "math",
+          "text": "0.598"
+        },
+        {
+          "text": ". When the trained policy equals the reference, the gap is zero and the loss is "
+        },
+        {
+          "kind": "math",
+          "text": "-\\log(0.5)\\approx0.693"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now compare the lower loss with the two rows of the table. "
+        },
+        {
+          "text": "Both response probabilities fell",
+          "kind": "strong"
+        },
+        {
+          "text": ", but the rejected response fell further relative to its starting point. So the pair's loss improved even though the chosen response also became less probable. That is why we should not describe DPO as a guarantee that every chosen response becomes more probable in absolute terms."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And "
+        },
+        {
+          "kind": "math",
+          "text": "0.550"
+        },
+        {
+          "text": " is the comparison model's preference probability. It is not the probability that the language model will generate our chosen response. The table and the loss calculation are answering different questions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is one more part of the calculation to keep track of. The parameter "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " comes from the underlying KL weight and scales the preference gap. It is not a learning rate or a guarantee of preserving fluency. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "implementing-dpo",
+      "level": 2,
+      "title": "Implementing DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the pairwise calculation in place, we can turn to a training run using TRL's "
+        },
+        {
+          "text": "DPOTrainer",
+          "kind": "code"
+        },
+        {
+          "text": ". Use a fresh runtime with the installation and model-access steps from "
+        },
+        {
+          "text": "the Overview",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview#the-completion-trap",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ". This example uses the same Transformers 5.18.0 and TRL 1.14.1 versions, with a CUDA GPU that supports native BF16. It updates all model parameters. These are choices for a small demonstration, not a tuned training recipe. "
+        },
+        {
+          "text": "Hugging Face, DPO Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dpo_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "First, we need the starting policy. We use "
+        },
+        {
+          "text": "google/gemma-3-1b-it",
+          "kind": "code"
+        },
+        {
+          "text": ", an already instruction-tuned checkpoint. So this demonstrates an additional preference-training pass, rather than reproducing Gemma's original post-training pipeline. "
+        },
+        {
+          "text": "Google, Gemma 3 Model Card",
+          "kind": "link",
+          "href": "https://huggingface.co/google/gemma-3-1b-it"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Next we need the comparisons. The TRL version of UltraFeedback stores a complete conversation in each "
+        },
+        {
+          "text": "chosen",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "rejected",
+          "kind": "code"
+        },
+        {
+          "text": " branch, along with scores. The trainer extracts their shared prompt."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before training, we discard score ties and identical branches, then keep only pairs whose two complete, chat-formatted branches fit within 512 tokens. This keeps the comparison intact, so we do not silently cut away the part of an answer that explains its label. "
+        },
+        {
+          "text": "TRL, UltraFeedback binarized dataset",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/trl-lib/ultrafeedback_binarized"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hugging Face, DPOTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom datasets import load_dataset\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nfrom trl import DPOConfig, DPOTrainer\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(\n    including_emulation=False\n):\n    raise RuntimeError(\"This example requires a CUDA GPU with native BF16 support.\")\n\nmodel_name = \"google/gemma-3-1b-it\"\ntokenizer = AutoTokenizer.from_pretrained(model_name)\nmax_length = 512\ndataset = load_dataset(\"trl-lib/ultrafeedback_binarized\", split=\"train[:1000]\")\n\n\ndef keep_pair(example):\n    if example[\"score_chosen\"] <= example[\"score_rejected\"]:\n        return False\n    if example[\"chosen\"] == example[\"rejected\"]:\n        return False\n    return all(\n        len(tokenizer.apply_chat_template(\n            example[key], tokenize=True, add_generation_prompt=False\n        )) <= max_length\n        for key in (\"chosen\", \"rejected\")\n    )\n\n\ndataset = dataset.filter(keep_pair)\nif len(dataset) < 2:\n    raise ValueError(\"Too few preference pairs remain after filtering.\")\nsplits = dataset.train_test_split(test_size=0.1, seed=42)\n\nmodel = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.bfloat16)\nmodel.config.use_cache = False\n\nargs = DPOConfig(\n    output_dir=\"./dpo_output\",\n    loss_type=[\"sigmoid\"],\n    beta=0.1,\n    max_length=max_length,\n    precompute_ref_log_probs=True,\n    learning_rate=5e-7,\n    per_device_train_batch_size=1,\n    per_device_eval_batch_size=1,\n    gradient_accumulation_steps=4,\n    num_train_epochs=1,\n    bf16=True,\n    gradient_checkpointing=True,\n    eval_strategy=\"epoch\",\n    save_strategy=\"no\",\n    logging_steps=10,\n    report_to=\"none\",\n    seed=42,\n)\n\ntrainer = DPOTrainer(\n    model=model,\n    args=args,\n    train_dataset=splits[\"train\"],\n    eval_dataset=splits[\"test\"],\n    processing_class=tokenizer,\n)\ntrainer.train()\nmodel.config.use_cache = True\ntrainer.save_model(\"./dpo_output/final\")\ntokenizer.save_pretrained(\"./dpo_output/final\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that the code reserves 10 percent of the filtered rows for evaluation. That gives us a split for this small demonstration. For a real experiment, we would also check that duplicate or related prompts do not cross it, following the data checks in "
+        },
+        {
+          "text": "Training Considerations",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#training-considerations",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". The filtered subset here is only a way to inspect the training workflow."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the reference policy from our equation is still part of this setup. With "
+        },
+        {
+          "text": "precompute_ref_log_probs=True",
+          "kind": "code"
+        },
+        {
+          "text": ", this TRL version caches the initial policy's reference scores for both supplied datasets before updating weights. It can then train without retaining another model copy. So the reference scores remain in the calculation even though the reference model does not need to stay resident. "
+        },
+        {
+          "text": "Hugging Face, DPOTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But that removes only one part of the memory cost. Trainable weights, optimizer state, activations, sequence length, and implementation still matter. So we cannot infer a fixed VRAM saving just by counting models. The memory breakdown from the Overview still applies. "
+        },
+        {
+          "text": "Hugging Face, Model Memory Anatomy",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/model_memory_anatomy"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The learning rate and "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " above are starting choices to evaluate. Keep the original checkpoint for comparison, and test generated responses on held-out requests before treating a lower preference loss as an improvement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "beyond-dpo",
+      "level": 1,
+      "title": "Beyond DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a concrete setup to compare other methods against. DPO uses a particular response score, paired judgments, and a loss built from the reference-adjusted gap. The methods below change different parts of that setup, so we can follow them by asking what changes and what stays the same."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below lays out that setup as four parts, the feedback, the response score, the reference model and the loss. Pick a method to see which parts it changes from DPO, and the shape of its loss."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "DPO, SimPO, KTO, ORPO and IPO compared by their feedback, response score, reference model and loss, with the shape of each method's loss",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each curve is plotted against that method's own gap, so we can compare the shapes but not the heights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Start with DPO. Its loss keeps falling as the gap grows, so a larger gap is always rewarded a little more. IPO uses the same gap but a squared loss, which is lowest at a target gap and rises again beyond it. With "
+        },
+        {
+          "kind": "math",
+          "text": "\\tau=0.1"
+        },
+        {
+          "text": ", that target is a gap of 5. "
+        },
+        {
+          "text": "Azar et al., 2023, Section 5.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.12036"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SimPO keeps the logistic shape but moves it to the right by its margin "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma"
+        },
+        {
+          "text": ", here 1.0, one of the values its paper used. ORPO applies the same shape to a log-odds gap and adds an SFT loss that the curve does not show. "
+        },
+        {
+          "text": "Meng et al., 2024, Section 2.3 and Table 8",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hong et al., 2024, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.07691"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "KTO is the odd one out, because each of its examples is a single response. A desirable response's loss falls as its reward rises above the reference point, an undesirable response's loss rises, and both level off. "
+        },
+        {
+          "text": "Ethayarajh et al., 2024, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.01306"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The sections below take these changes one at a time."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "simpo-dropping-the-reference-model",
+      "level": 2,
+      "title": "SimPO: Dropping the Reference Model"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Start with the reference policy. "
+        },
+        {
+          "text": "SimPO",
+          "kind": "strong"
+        },
+        {
+          "text": ", or Simple Preference Optimization, removes it. Its score uses the response's average log probability per token, scaled by a coefficient. This differs from DPO's summed log-probability ratio against a reference. "
+        },
+        {
+          "text": "Meng et al., 2024, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once it has those scores, SimPO subtracts a target margin from the chosen-minus-rejected score before applying its logistic loss. The margin encourages greater separation. But it shifts a smooth loss rather than creating a threshold after which training stops. Ordinary DPO also continues rewarding a larger gap. "
+        },
+        {
+          "text": "Meng et al., 2024, Sections 2.2 and 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To test those choices, the paper compares SimPO with DPO in four Mistral and Llama 3 settings. In each one, SimPO's length-controlled AlpacaEval 2 win rate was 3.8 to 6.4 percentage points higher than DPO's, and its Arena-Hard win rate was 1.2 to 7.5 points higher. For the instruction-tuned Llama 3 8B model, for example, the length-controlled win rate rose from 40.3% with DPO to 44.7%. These numbers describe those experiments, not a universal ranking of the methods. "
+        },
+        {
+          "text": "Meng et al., 2024, Table 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So removing a reference is one design choice, while deciding whether it improves our model still requires an experiment on our tasks."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "kto-learning-from-thumbs-up-down",
+      "level": 2,
+      "title": "KTO: Learning from Thumbs Up/Down"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also change the form of feedback. DPO requires preference pairs, but sometimes we only have a positive or negative judgment about a single response."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "KTO",
+          "kind": "strong"
+        },
+        {
+          "text": ", or Kahneman-Tversky Optimization, works with that kind of feedback. It accepts a prompt, a response, and a desirable or undesirable label. Its objective draws on prospect theory and permits different weighting of the two label types. The original formulation still uses a reference policy. "
+        },
+        {
+          "text": "Ethayarajh et al., 2024, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.01306"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So KTO gives us an option when our feedback concerns individual responses. We still need to understand what each label means. An unqualified thumbs-up or thumbs-down is not automatically a reliable training label."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "orpo-combining-sft-and-preference-in-one-stage",
+      "level": 2,
+      "title": "ORPO: Combining SFT and Preference in One Stage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Another choice concerns how we combine demonstrations and comparisons. SFT followed by DPO separates demonstration learning from preference learning. "
+        },
+        {
+          "text": "Odds Ratio Preference Optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or ORPO, combines a supervised loss on the chosen response with a preference term in the same training stage. It does not require a reference model. "
+        },
+        {
+          "text": "Hong et al., 2024, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.07691"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see what the added preference term does, look at the two responses again. It compares odds computed from length-normalized response probabilities. It favors the chosen response over the rejected response, rather than measuring whether newly generated text is semantically similar to a rejected example. "
+        },
+        {
+          "text": "Hong et al., 2024, Equations 3 to 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.07691"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the chosen response plays two roles in this objective. It supplies the demonstration-learning target and one side of the preference comparison."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ipo-addressing-overfitting",
+      "level": 2,
+      "title": "IPO: Addressing Overfitting"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is also the question of how strongly to separate the two responses. A preference dataset can make judgments look more certain than the underlying preferences really are. "
+        },
+        {
+          "text": "Identity Preference Optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or IPO, studies this overfitting problem and derives a different objective. Its practical squared loss targets a finite gap between the chosen and rejected responses' reference-adjusted log probabilities. "
+        },
+        {
+          "text": "Azar et al., 2023, Sections 4 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.12036"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So IPO changes what gap the loss asks for. This is a reason to investigate it, not a guarantee that it will handle every noisy dataset better than DPO."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "grpo-and-the-rise-of-verifiable-rewards",
+      "level": 2,
+      "title": "GRPO and the Rise of Verifiable Rewards"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So far, we have been able to work from a fixed feedback dataset. We can also change that part of the setup. In reinforcement learning, we can generate responses during training and score them before updating the policy."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the PPO and GRPO setups we will compare, those scores contribute to an advantage estimate for the policy update. "
+        },
+        {
+          "text": "Group Relative Policy Optimization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or GRPO, was introduced in DeepSeekMath. It estimates an advantage by comparing rewards within a group of responses to the same prompt, instead of learning a separate value model, or critic. The original method still used a learned reward model and a reference policy. "
+        },
+        {
+          "text": "Shao et al., 2024, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The figure makes that replacement visible by comparing GRPO with PPO. In the top panel, "
+        },
+        {
+          "text": "Generalized Advantage Estimation",
+          "kind": "strong"
+        },
+        {
+          "text": ", or GAE, uses the learned value model. In the bottom panel, group comparison replaces that value model."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But notice that the reward model is still there. It is a separate model from the critic that GRPO replaces. The panels also differ in where the KL term enters. PPO folds it into the per-token reward, while GRPO adds it directly to the loss. "
+        },
+        {
+          "text": "Shao et al., 2024, Figure 4 and Section 4.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "PPO and GRPO as drawn in DeepSeekMath. GRPO replaces the trained value model with a group computation over the rewards of several sampled outputs, and adds the KL term to the loss. Yellow boxes are trained models and blue boxes are frozen models. Both panels show a reward model.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Shao et al., 2024, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let "
+        },
+        {
+          "kind": "math",
+          "text": "r_i"
+        },
+        {
+          "text": " be response "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "'s reward and "
+        },
+        {
+          "kind": "math",
+          "text": "G"
+        },
+        {
+          "text": " the number of responses in its group. We compare each reward with the group mean and scale the difference by the group standard deviation. For outcome rewards, the original group normalization is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "A_i = \\frac{r_i-\\operatorname{mean}(r_1,\\ldots,r_G)}\n{\\operatorname{std}(r_1,\\ldots,r_G)}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When the group’s rewards differ, a response above the mean receives a positive advantage, while one below the mean receives a negative advantage. These advantages then enter the clipped policy objective."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can watch both baselines at work on a single question. The animation below plays through PPO and then GRPO, one step at a time. Clicking anywhere on it stops the flow, and from there the buttons move between the steps and the two methods."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One question, 17 × 24, under PPO and under GRPO. Under PPO, the policy writes one answer, a frozen reward model scores it 0.90, and a trained critic predicts a value at each token, so each token's advantage is 0.90 minus that prediction. Under GRPO the critic is not used. Eight answers are scored and compared with their mean of 0.50 and standard deviation of 0.20, and every token of the first answer receives an advantage of +2.0.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Under PPO, the baseline comes from the critic, which predicts the final score before each token. So each token gets its own advantage, from +0.35 at the first token down to +0.20 at the last. Those values assume the simplest case, with γ and λ in GAE both set to 1 and the KL penalty left out, so each advantage is just the final reward minus the critic's prediction. "
+        },
+        {
+          "text": "Schulman et al., 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1506.02438"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Under GRPO, the baseline comes from the other answers to the same question. The first answer's reward of 0.90 sits two standard deviations above the group mean, and every one of its tokens receives that same advantage of +2.0. And the critic, which DeepSeekMath describes as typically comparable in size to the policy, no longer has to be trained. "
+        },
+        {
+          "text": "Shao et al., 2024, Sections 4.1.1 and 4.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The rewards, the critic's predictions and the group of eight are illustrative. DeepSeekMath itself sampled 64 outputs for each question. "
+        },
+        {
+          "text": "Shao et al., 2024, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here we need to keep two comparisons separate. The probability ratio compares the policy being updated with the policy that generated the group, while the separate KL term compares against the reference policy. Those two comparison policies have different roles. "
+        },
+        {
+          "text": "Shao et al., 2024, Sections 4.1.1 and 4.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can see how that group comparison works by isolating the scoring and normalization, without loading a language model. In this toy task, the instruction is to return only the integer answer to "
+        },
+        {
+          "text": "2 + 2",
+          "kind": "code"
+        },
+        {
+          "text": ". Our deliberately strict checker accepts "
+        },
+        {
+          "text": "4",
+          "kind": "code"
+        },
+        {
+          "text": " with optional surrounding whitespace. We use population standard deviation and explicitly handle a group with no reward variation."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from statistics import mean, pstdev\n\n\ndef integer_reward(completion, expected):\n    return float(completion.strip() == str(expected))\n\n\ndef group_advantages(rewards):\n    center = mean(rewards)\n    spread = pstdev(rewards)\n    if spread == 0:\n        return [0.0 for _ in rewards]\n    return [(reward - center) / spread for reward in rewards]\n\n\ncompletions = [\"5\", \"4\", \" 4 \", \"The answer is 4.\"]\nrewards = [integer_reward(text, expected=4) for text in completions]\nprint(rewards)\nprint(group_advantages(rewards))\nprint(group_advantages([1.0, 1.0, 1.0, 1.0]))",
+      "language": "python"
+    },
+    {
+      "kind": "code",
+      "value": "[0.0, 1.0, 1.0, 0.0]\n[-1.0, 1.0, 1.0, -1.0]\n[0.0, 0.0, 0.0, 0.0]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now compare the rewards with the advantages. The two accepted responses receive positive advantages, while the other two receive negative advantages. But when every response receives the same reward, as in the final line, this calculation supplies no relative reward signal."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is the part of the process the snippet isolates. It demonstrates scoring and normalization, without implementing sampling, clipping, the KL term, or a policy update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The toy example also changed where the scores came from. We used an explicit check in place of the learned reward model shown in the figure. "
+        },
+        {
+          "text": "Reinforcement learning with verifiable rewards",
+          "kind": "strong"
+        },
+        {
+          "text": ", or RLVR, uses explicit outcome checks. So GRPO describes the optimization algorithm, while RLVR describes the reward source. Tulu 3, for example, used verifiable rewards with PPO. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can see those choices combined in DeepSeek's "
+        },
+        {
+          "text": "R1-Zero",
+          "kind": "strong"
+        },
+        {
+          "text": " experiment. It applied GRPO directly to a pretrained base model without preliminary SFT, using accuracy and format rewards. The full "
+        },
+        {
+          "text": "R1",
+          "kind": "strong"
+        },
+        {
+          "text": " pipeline also included supervised stages and used learned reward models for broader helpfulness and harmlessness preferences. These are different training setups. "
+        },
+        {
+          "text": "DeepSeek-AI, 2025, Sections 2.2 and 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2501.12948v1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But choosing an explicit check leaves us with the question of what it actually verifies. Return to our toy function. It rewards the requested integer and format, but establishes nothing about how the answer was obtained. Tulu 3 also reports overoptimization of verifiable rewards, so replacing a learned judge does not eliminate reward hacking. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 6.2.1 and Appendix B.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the full policy-update mechanics, continue to "
+        },
+        {
+          "text": "Group Relative Policy Optimization",
+          "kind": "link",
+          "href": "/en/advanced/reinforcement-learning/rlhf#group-relative-policy-optimization-grpo",
+          "lessonId": "advanced/reinforcement-learning/rlhf"
+        },
+        {
+          "text": " in the advanced chapter. Here, the distinction to retain is between the optimizer, the reward source, and what the reward actually verifies."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "outcome-vs-process-rewards",
+      "level": 1,
+      "title": "Outcome vs Process Rewards"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That limit of an outcome check points to another choice. We can give feedback on a complete solution, or provide feedback on its intermediate steps."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Outcome supervision",
+          "kind": "strong"
+        },
+        {
+          "text": " labels the complete result. An outcome reward model can read the whole solution while learning from that single label, so it is not restricted to looking at the final answer token."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "text": "process supervision",
+          "kind": "strong"
+        },
+        {
+          "text": ", the feedback itself is supplied on intermediate steps. We can use those labels to train a process reward model to score the steps. "
+        },
+        {
+          "text": "Lightman et al., 2023, Sections 2.5 and 2.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.20050"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see why that placement matters, imagine a solution with ten steps and an incorrect result. A single failure label does not identify the first bad step. Step-level labels can locate that error, making the feedback more specific. But those labels and the model trained from them can still be mistaken. "
+        },
+        {
+          "text": "Lightman et al., 2023, Sections 2.4 and 6.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.20050"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The experiments in "
+        },
+        {
+          "text": "Let's Verify Step by Step",
+          "kind": "em"
+        },
+        {
+          "text": " give us a concrete comparison. Process-supervised reward models selected correct mathematical solutions more reliably than the outcome-supervised baselines in the reported experiments. The study evaluated selection among generated solutions, not reinforcement-learning updates to the generator. Its results should not be read as a guarantee that process supervision always produces correct reasoning. "
+        },
+        {
+          "text": "Lightman et al., 2023, Sections 2.1 and 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.20050"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So feedback placement and feedback reliability are separate questions. More detailed feedback is useful only if it helps distinguish the behavior we actually want."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-alignment-tax",
+      "level": 1,
+      "title": "The Alignment Tax"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Up to this point, we have focused on the behavior our feedback rewards. But a training change also needs to be checked against the capabilities we were not directly rewarding."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "alignment tax",
+          "kind": "strong"
+        },
+        {
+          "text": " describes performance losses that can accompany alignment training. Such losses are not inevitable. InstructGPT reported regressions on some public NLP tasks and reduced them by mixing pretraining updates into PPO training. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " And some changes need a more specific check than an aggregate capability score. Refusal behavior is one example. A model can reject harmless requests as well as harmful ones. XSTest studies that failure with safe prompts and unsafe contrasts. We will look more closely at refusal calibration in "
+        },
+        {
+          "text": "Tools and Safety Tuning",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Röttger et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.01263"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand what the training feedback covers, we also need to know which model produced the responses in the dataset. "
+        },
+        {
+          "text": "Off-policy",
+          "kind": "strong"
+        },
+        {
+          "text": " responses come from a different policy. "
+        },
+        {
+          "text": "On-policy",
+          "kind": "strong"
+        },
+        {
+          "text": " responses come from the policy of interest. Tulu 3 uses the latter term for responses from the SFT checkpoint about to undergo preference tuning, even though its DPO training then uses a fixed dataset. "
+        },
+        {
+          "text": "Lambert et al., 2024, Sections 5.2 and 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a fixed dataset can include responses sampled from the starting model. That tells us where the examples came from, but does not mean we continually generate new responses as the policy changes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This brings us back to the scope of a preference label. Existing labels do not become false simply because the model changes, but a comparison that covers one pair says nothing directly about a new pair the model might generate."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is why we need to compare checkpoints on separate evaluation prompts, inspecting both improvements and regressions. The feedback used during training cannot by itself tell us how the model will behave on new requests."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evaluation",
+      "level": 1,
+      "title": "Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make that comparison, return to our DPO calculation. The pairwise loss fell even though the chosen response became less probable. So the loss curve alone cannot answer whether the model now gives better responses to new requests."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can check that by keeping the starting checkpoint and a fixed set of held-out prompts. Generate answers from the starting and trained models under the same conditions, then compare them against the intended rubric. In our sorting task, that means checking the ordering and the output constraint separately. The "
+        },
+        {
+          "text": "SFT evaluation section",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#evaluation",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": " already covers instruction-following tests, human comparisons, and the limitations of model judges."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alongside those generation checks, we can test how well a reward signal ranks supplied alternatives. "
+        },
+        {
+          "text": "RewardBench",
+          "kind": "strong"
+        },
+        {
+          "text": " evaluates whether reward models rank supplied chosen and rejected responses correctly across categories including chat, reasoning, and safety. The original study also evaluates implicit DPO rewards. This measures discrimination between supplied alternatives, not the quality of responses a policy generates. "
+        },
+        {
+          "text": "Lambert et al., 2024, RewardBench",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.13787"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When we return to judging generated answers, the evaluation setup matters too. If a benchmark uses a model judge, report which judge, reference responses, and scoring protocol produced the result. Length-controlled AlpacaEval adjusts for an observed response-length bias. It does not remove every possible bias or turn a win rate into a universal measure of usefulness. "
+        },
+        {
+          "text": "Dubois et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.04475"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So for the small DPO run above, these measurements leave us with three questions to keep separate."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Does the model better fit held-out preference comparisons?"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Are its newly generated answers better on the target requests?"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Has performance regressed on tasks and refusal decisions we wanted to preserve?"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first tells us about fitting preference comparisons. The next two tell us whether that change helped the intended use while preserving the behavior we still need."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "Putting it Together"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We began with the sorting task and a demonstration of one desirable answer. Adding an alternative let us express why we preferred one response, and DPO gave us a loss that learns from that comparison."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once that calculation was clear, we could ask what happens when we change the score, the feedback format, or the optimization procedure. The later methods gave us different answers to those questions. In each case, we still need to understand what our labels or rewards measure and check the behavior produced after training."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will carry that distinction between training signals and resulting behavior into "
+        },
+        {
+          "text": "Tools and Safety Tuning",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ", where we look at tool use and safety behavior. After that, "
+        },
+        {
+          "text": "the Tulu 3 case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/case-study-on-tulu-3",
+          "lessonId": "llm-fundamentals/post-training/case-study-on-tulu-3"
+        },
+        {
+          "text": " brings data curation, SFT, preference training, and verifiable rewards together in one documented pipeline."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rafailov et al., Direct Preference Optimization: Your Language Model is Secretly a Reward Model",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.18290"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Training Language Models to Follow Instructions with Human Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, TRL 1.14.1 Dataset Formats and Types",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bai et al., Constitutional AI: Harmlessness from AI Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2212.08073"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et al., Tülu 3: Pushing Frontiers in Open Language Model Post-Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.15124"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, TRL 1.14.1 DPOTrainer Implementation",
+                "kind": "link",
+                "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, TRL 1.14.1 DPO Trainer",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/dpo_trainer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google, Gemma 3 Model Card",
+                "kind": "link",
+                "href": "https://huggingface.co/google/gemma-3-1b-it"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "TRL, UltraFeedback Binarized Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/trl-lib/ultrafeedback_binarized"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, GPU Memory Usage",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/model_memory_anatomy"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Meng et al., SimPO: Simple Preference Optimization with a Reference-Free Reward",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.14734"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ethayarajh et al., KTO: Model Alignment as Prospect Theoretic Optimization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2402.01306"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hong et al., ORPO: Monolithic Preference Optimization without Reference Model",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.07691"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Azar et al., A General Theoretical Paradigm to Understand Learning from Human Preferences",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2310.12036"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shao et al., DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2402.03300"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DeepSeek-AI, DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2501.12948v1"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lightman et al., Let's Verify Step by Step",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.20050"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Röttger et al., XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.01263"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et al., RewardBench: Evaluating Reward Models for Language Modeling",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.13787"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dubois et al., Length-Controlled AlpacaEval: A Simple Way to Debias Automatic Evaluators",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.04475"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

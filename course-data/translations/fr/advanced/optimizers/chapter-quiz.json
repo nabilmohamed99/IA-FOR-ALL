@@ -1,0 +1,20 @@
+{
+  "id": "advanced/optimizers/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Que fournit backpropagation avant qu'un optimisation mette à jour un réseau neuronal?",
+      "choices": [
+        "Une direction aléatoire qui ignore la perte",
+        "La valeur finale optimale de chaque poids en un seul point",
+        "Un nouvel ensemble de données de formation pour la prochaine étape",
+        "Le gradient de la perte par rapport à chaque paramètre"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "205dc027c3f33d8e03ee48cf36ea48c39342b8a31a407631d92327380220c731",
+  "translation": "machine"
+}

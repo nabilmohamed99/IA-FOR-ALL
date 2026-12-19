@@ -1,0 +1,1852 @@
+{
+  "id": "llm-fundamentals/architecture/positional-encoding",
+  "title": "Encodage positionnel",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "La couche d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ", nous avons transformé les ID en une séquence de vecteurs. Chaque vecteur provient d'une table apprise, mais la recherche donne un jeton le même vecteur où qu'il apparaisse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez \"chien mord l'homme\" et \"chien mord l'homme\". Les vecteurs sont conservés dans un ordre différent dans chaque séquence. Nous n'ajoutons pas les trois ensemble. Cependant, le vecteur pour "
+        },
+        {
+          "text": "dog",
+          "kind": "code"
+        },
+        {
+          "text": " ne dit pas lui-même si "
+        },
+        {
+          "text": "dog",
+          "kind": "code"
+        },
+        {
+          "text": " est arrivé premier ou dernier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors, comment donner au modèle un signal explicite sur la position?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "L'architecture GPT-1, avec jeton et emboîtement de position à l'entrée.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partie surlignée de ce diagramme GPT-1 montre une approche. Nous ajoutons un vecteur de position à chaque jeton encastrant avant qu'il entre dans les blocs du transformateur. "
+        },
+        {
+          "text": "Radford et al., Figure 1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un réseau neuronal récurrent transporte des informations d'une étape à l'autre, de sorte que l'ordre est intégré dans cette séquence de calculs. Mais chaque étape dépend de la précédente, qui limite le calcul parallèle dans un exemple de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les formateurs peuvent calculer des représentations pour de nombreuses positions de jetons en parallèle pendant l'entraînement. Le calcul de l'attention nous étudierons les prochains vecteurs de comparaison, donc nous devons considérer comment la position entre dans ces comparaisons. Et pendant la génération autorégressive ordinaire, de nouveaux jetons sont encore produits l'un après l'autre. "
+        },
+        {
+          "text": "Vaswani et al., sections 1 et 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce chapitre, nous allons construire une "
+        },
+        {
+          "text": "encodage positionnel",
+          "kind": "strong"
+        },
+        {
+          "text": " qui peuvent être ajoutés à chaque jeton encastré. C'est une façon de fournir des informations de position. "
+        },
+        {
+          "text": "Présentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " Il porte aussi un indice sur l'ordre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le masque permet à chaque jeton de s'occuper seulement de lui-même et les jetons avant lui. Ainsi, le premier jeton peut voir un jeton, et le dixième peut voir dix. Haviv et al. modèles de langue formés sans codage positionnel du tout et ont trouvé qu'ils ont encore appris où chaque jeton était assis. Leur meilleure idée est que le modèle compte combien de jetons il peut voir. "
+        },
+        {
+          "text": "Haviv et al., sections 5 et 6",
+          "kind": "link",
+          "href": "https://aclanthology.org/2022.findings-emnlp.99/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-makes-a-good-positional-encoding",
+      "level": 1,
+      "title": "Qu'est-ce qui rend un bon codage de position?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de sauter dans des solutions, pensons à ce que nous voulons de l'encodage additif que nous sommes sur le point de construire. Nous pouvons penser à cela comme une étiquette attachée à chaque jeton, en disant où ce jeton est assis."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Premièrement, les positions doivent être distinguées.",
+          "kind": "strong"
+        },
+        {
+          "text": " Nous aimerions que la position 3 et la position 7 reçoivent des vecteurs différents, même si le jeton aux deux positions est le même. Si deux positions partageaient un vecteur, l'encodage ne pouvait pas nous dire lequel d'entre eux est arrivé en premier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous revient à \"chien mord homme\" dès le début de ce chapitre. Un panneau donne à chaque position sa propre étiquette, et l'autre donne des positions 0 et 2 la même étiquette. Les mots se trient d'abord, tandis que chacun garde sa balise. Ensuite, sélectionnez une étape pour suivre la comparaison, ou appuyez sur trier les mots pour basculer entre les deux ordres."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "chien morsure homme et homme morsure chien étiqueté deux façons, l'un avec une étiquette différente à chaque position et l'autre où les positions 0 et 2 partagent une étiquette",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec une balise différente à chaque position, les phrases triées diffèrent encore, car chaque mot porte l'endroit où il est venu. Lorsque les positions 0 et 2 partagent une balise, les deux phrases deviennent identiques, de sorte que les balises ne peuvent plus les distinguer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deuxièmement, les compensations devraient avoir une relation régulière.",
+          "kind": "strong"
+        },
+        {
+          "text": " Le passage de la position 5 à la position 6 et de la position 99 à la position 100 signifient tous deux faire avancer une jeton. Nous aimerions que notre représentation rende cette relation partagée accessible. Le document original du transformateur explique pourquoi. "
+        },
+        {
+          "text": "Vaswani et al., section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le visuel ci-dessous, chaque étiquette est une main sur un cadran. À gauche, un pas tourne toujours la main par la même quantité. À droite, les tours se rétrécissent en nous déplaçant. Les positions grimpent d'abord par elles-mêmes. Ensuite, faites glisser à travers eux et comparez le virage entre les jetons voisins."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Deux cadrans, un tournant de 12 degrés par position et un dont les marches se rétrécissent à mesure que la position augmente",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A gauche, chaque pas tourne la main de 12°, donc \"on jeton dos\" regarde la même où que nous soyons. A droite, le pas de 0 à 1 tourne environ 62°, tandis que le pas de 23 à 24 tourne less de 4°."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Troisièmement, il serait utile de calculer les encodages pour les entrées plus longues.",
+          "kind": "strong"
+        },
+        {
+          "text": " Une formule pourrait nous permettre de produire un vecteur pour une position que nous n'avons pas utilisée auparavant. Si le modèle formé fonctionne bien, il y a une question distincte. Ce but est important parce que le texte au moment d'utilisation peut être plus long que tout ce qui est vu dans la formation. "
+        },
+        {
+          "text": "Vaswani et al., section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ci-dessous, une phrase passe au-delà des positions utilisées dans la formation, qui sont ici 0 à 7. Elle passe de six mots à dix par elle-même d'abord. Puis ajouter ou supprimer des mots et comparer une formule avec une table stockée."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une phrase marquée par une formule et par une table qui stocke huit positions, avec les mots position passée 7 marquée",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formule continue de faire des balises, tandis que la table n'a rien pour la position 8 en avant. Si un modèle gère bien ces nouvelles positions est une question séparée, comme le dit le but ci-dessus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quatrièmement, un modèle prévisible pourrait nous aider à exprimer ces relations.",
+          "kind": "strong"
+        },
+        {
+          "text": " Plutôt que de choisir chaque vecteur indépendamment, nous pouvons chercher une règle qui les relie. Une règle est aussi comment nous atteignons les deuxième et troisième buts. Elle nous permet de calculer les positions que nous n'avons pas vues, et une règle bien-être peut faire chaque étape ressemble."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont des objectifs de conception pour cette approche, et non des conditions que chaque mécanisme de position doit satisfaire. Les tables de position apprises sont un autre choix valable, auquel nous reviendrons à la fin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Examinons quelques approches simples et voyons ce que chacun nous donne.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "attempt-1-just-add-the-position-number",
+      "level": 2,
+      "title": "Tentative 1: Ajoute simplement le numéro de position"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'idée la plus simple est d'utiliser le numéro de position lui-même. Le premier jeton est à la position 0, le suivant à 1, et ainsi de suite. Nous ajoutons ce numéro à chaque coordonnée de l'encastrement du jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Réutiliser les vecteurs faits à la main depuis "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ". Avec "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " en position 127, son ancrage devient"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "[0.95,\\ 0.02] + [127,\\ 127] = [127.95,\\ 127.02]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque position obtient un vecteur différent, chaque pas en avant ajoute la même quantité, et la règle fonctionne pour toute longueur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais regardez la taille du résultat. Les valeurs d'encastrement sont inférieures à 1, tandis que la position ajoute 127 à chacun d'eux. Presque tout le nouveau vecteur vient maintenant de la position. Les valeurs du jeton sont toujours là, et soustraire 127 les récupérerait exactement. Ils sont devenus de petites différences en plus d'un très grand nombre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La direction montre l'effet le plus clairement. A la position 0, le point de chat et avion environ 88° distant. À la position 100, ils ne sont qu'à environ un demi-degré distant. Par cosinus, la comparaison de direction du chapitre précédent, ils semblent maintenant presque identiques."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous dessine le chat, le chien et l'avion après que la position est ajoutée à leurs coordonnées. Il passe par 0, 1, 10 et 127 en premier. Ensuite faites glisser la position, ou sautez à l'une des valeurs marquées, et comparez le dessin à l'échelle avec la vue agrandie des bouts."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "vectoriaux de chat, chien et avion après avoir ajouté le numéro de position, dessiné à l'échelle et zoomé sur leurs bouts, avec l'angle entre le chat et l'avion",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque étape déplace les trois bouts le long de la même diagonale, de sorte que leurs directions convergent au fur et à mesure que la position augmente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a aussi une raison pratique de garder les entrées petites. La formation est connue pour converger plus vite lorsque les entrées d'un réseau ont une moyenne zéro et une variance unitaire. "
+        },
+        {
+          "text": "Ioffe et Szegedy, 2015, section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/1502.03167"
+        },
+        {
+          "text": " Ajouter le numéro de position pousse les entrées plus loin que plus le texte devient long."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque coordonnée se déplace de la même quantité, de sorte que la position ne pousse que le vecteur dans une direction diagonale. Le reste du vecteur ne porte aucune information sur la position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un modèle comme GPT-2, cette poussée diagonale disparaîtrait complètement. "
+        },
+        {
+          "text": "Normalisation des couches",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", que nous rencontrerons dans un chapitre ultérieur, soustrait la moyenne des coordonnées d'un vecteur avant de le redessiner. L'ajout de 127 à chaque coordonnée augmente cette moyenne de exactement 127, donc la soustraction l'enlève à nouveau. "
+        },
+        {
+          "text": "Ba et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1607.06450"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le GPT-2 applique la normalisation des couches "
+        },
+        {
+          "text": "avant chaque attention et étape de l'alimentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-complete-transformer-block",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Donc aucune de ces étapes ne verrait ce signal de position, et seul le masque causal dès le début de ce chapitre serait encore en ordre. "
+        },
+        {
+          "text": "Mise en œuvre du GPT-2 ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "norm",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " et ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "block",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui ne va pas ici est quelque chose que notre liste a laissé de côté. Nous aimerions également que les valeurs de position restent dans une plage similaire à celle des valeurs d'encastrement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors essayons d'abord de contrôler la taille de ce décalage.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "attempt-2-scale-positions-to-fit-between-0-and-1",
+      "level": 2,
+      "title": "Tentative 2: Positions d'échelle pour s'adapter entre 0 et 1"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour garder les valeurs petites, nous pourrions diviser chaque position par la longueur du texte. "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " jetons et position zéro "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", la valeur est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{p}{n-1}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier jeton obtient 0, le dernier reçoit 1, et le reste sont répartis uniformément entre les deux. Un texte avec un seul jeton peut tout simplement obtenir 0."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque valeur reste maintenant entre 0 et 1, qui corrige le problème de taille de Tentative 1. Mais la valeur dépend de la durée du texte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " 1. Dans \"le chat assis\", avec trois jetons, il obtient "
+        },
+        {
+          "kind": "math",
+          "text": "1/2 = 0.5"
+        },
+        {
+          "text": ". Dans \"le chat assis sur le\", avec cinq jetons, il obtient "
+        },
+        {
+          "kind": "math",
+          "text": "1/4 = 0.25"
+        },
+        {
+          "text": ". Donc la même position reçoit des valeurs différentes. Et 0.5 signifie maintenant la position 1 dans le premier texte mais la position 2 dans le second."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'écart entre voisins change aussi. C'est 0.5 dans le texte à trois jetons et 0,25 dans le texte à cinq jetons. Une étape à un jeton n'a plus l'air la même partout, ce qui rompt notre deuxième but."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La génération empire. Comme nous l'avons vu dans le "
+        },
+        {
+          "text": "Présentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#how-text-generation-works",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", un modèle génère un jeton texte à la fois, de sorte que "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " grandit avec chaque jeton nouveau. Chaque jeton, sauf le premier, obtiendrait une nouvelle valeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le visuel ci-dessous, le premier texte a toujours trois jetons. Le second passe de trois jetons à huit par lui-même d'abord. Puis ajouter ou supprimer des jetons et regarder chat, et tous les autres jetons, se déplacer."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Valeurs de position p au-dessus de n moins 1 pour un texte à trois jetons et pour un texte de longueur réglable, avec chat à la position 1 marquée",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le second texte, le chat se trouve à 0,25 avec cinq jetons et tombe à environ 0,14 avec huit, tandis que dans le premier il reste à 0,5."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il n'y a rien de mal à encoder un emplacement fractionnaire. Il ne donne pas à chaque position une valeur stable qui lui est propre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourrions-nous garder les valeurs petites sans diviser par la longueur de la séquence?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "attempt-3-binary-encoding",
+      "level": 2,
+      "title": "Tentative 3: Encodage binaire"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si on écrivit chaque position en binaire et qu'on utilise le bit comme coordonnées? Chaque coordonnée est alors 0 ou 1, donc les valeurs restent petites sans diviser par la longueur. Une position obtient le même bit peu importe la durée du texte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, la position 5 est "
+        },
+        {
+          "text": "101",
+          "kind": "code"
+        },
+        {
+          "text": " Si nous mettons le bit de la valeur la plus basse en premier, son vecteur cinq bits est "
+        },
+        {
+          "kind": "math",
+          "text": "[1, 0, 1, 0, 0]"
+        },
+        {
+          "text": ". Avec "
+        },
+        {
+          "kind": "math",
+          "text": "b"
+        },
+        {
+          "text": " Nous pouvons représenter les positions 0 à "
+        },
+        {
+          "kind": "math",
+          "text": "2^b - 1"
+        },
+        {
+          "text": ", donc les cinq bits dans la position visuelle ci-dessous couvrent jusqu'à 31."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque bit change à son propre rythme."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "La première coordonnée suit "
+              },
+              {
+                "kind": "math",
+                "text": "0, 1, 0, 1, \\ldots"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le deuxième suit "
+              },
+              {
+                "kind": "math",
+                "text": "0, 0, 1, 1, \\ldots"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le troisième reste à 0 pour quatre postes, puis à 1 pour quatre postes."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais traverser une frontière binaire peut changer plusieurs coordonnées à la fois. Aller de 6 à 7 change un peu. Aller de 7 à 8 change quatre."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\n7 &\\longrightarrow [1, 1, 1, 0, 0] \\\\\n8 &\\longrightarrow [0, 0, 0, 1, 0].\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La distance euclidienne entre deux vecteurs de bit est la racine carrée du nombre de bit qui diffèrent. Ainsi, la marche de 6 à 7 a la longueur 1, et la marche de 7 à 8 a la longueur 2, même si les deux avancent par une position. Comparez cela avec le cadran dans le second but, où chaque pas a tourné la main par le même 12°."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous joue trois étapes d'exemple en premier. Ensuite faites glisser vous-même à travers les étapes. La grille montre les cinq bits de chaque position de 0 à 31, avec les bits qui changent sur l'étape choisie esquissés en rose. Les barres en bas montrent la longueur de chaque étape de position unique."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Codes cinq bits pour les positions 0 à 31, les bits qui changent sur une seule étape et la longueur de chaque étape d'une position",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La plus longue étape, de 15 à 16, change les cinq bits."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc binaire corrige les problèmes des deux premières tentatives, mais il échoue notre deuxième objectif. La taille d'une étape d'un jeton dépend de la limite que nous traversons. Cela ne prouve pas qu'un réseau neural ne peut pas utiliser de positions binaires, mais il donne une relation irrégulière entre les offsets."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles de bits suggèrent également une direction. Différentes coordonnées changent déjà à des vitesses différentes. Pourrions-nous garder cette idée tout en remplaçant les interrupteurs brusques par des ondes lisses?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sinusoidal-positional-encoding",
+      "level": 1,
+      "title": "Codage sinusoïdal positionnel"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela nous amène à la "
+        },
+        {
+          "text": "encodage de position sinusoïdale",
+          "kind": "strong"
+        },
+        {
+          "text": " utilisé dans le transformateur original. Il attribue des ondes sinus et cosinus de fréquences différentes à différentes coordonnées. "
+        },
+        {
+          "text": "Vaswani et al., section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons construire des vecteurs de position avec 512 coordonnées. C'est la largeur des vecteurs de jeton dans le modèle de base original, et les deux doivent correspondre parce que nous les ajoutons coordonnées par coordonnées. "
+        },
+        {
+          "text": "Vaswani et al., sections 3.1 et 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 1. Organisation de 512 dimensions en paires",
+          "kind": "strong"
+        },
+        {
+          "text": "\n Nous organisons les 512 coordonnées en "
+        },
+        {
+          "text": "256 paires",
+          "kind": "strong"
+        },
+        {
+          "text": ", et utilisation "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " pour la "
+        },
+        {
+          "text": "indice de paire",
+          "kind": "strong"
+        },
+        {
+          "text": " plutôt que la coordonnée. "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " tient un sinus à la coordonnée "
+        },
+        {
+          "kind": "math",
+          "text": "2i"
+        },
+        {
+          "text": " et un cosinus à "
+        },
+        {
+          "kind": "math",
+          "text": "2i+1"
+        },
+        {
+          "text": ", donc la paire 1 occupe les coordonnées 2 et 3.\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "512 coordonnées lisent 256 paires, le sinus à la coordonnée 2i et le cosinus à la coordonnée 2i + 1.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 2. Pourquoi des paires?",
+          "kind": "strong"
+        },
+        {
+          "text": " Pensez à un point qui se déplace autour d'un cercle. Sa valeur sinusoïdale donne une coordonnée, mais cette coordination seule ne nous dit pas quel côté du cercle il est. Ajouter cosine fournit l'autre coordonnées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, les radians des angles 0 et "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi"
+        },
+        {
+          "text": " ont la même valeur sinusoïdale mais des valeurs de cosinus différentes."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une paire comme un point sur un cercle. Angles 0 et π partagent une sinus de 0, et seul le cosinus les dit séparés.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont des angles, pas des positions. Ensemble, les deux valeurs pointent exactement là où le point est sur le cercle. Après un tour complet de "
+        },
+        {
+          "kind": "math",
+          "text": "2\\pi"
+        },
+        {
+          "text": " radians, il revient au même endroit, c'est pourquoi nous utiliserons plusieurs paires tournant à des vitesses différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 3. Différentes paires, différentes vitesses",
+          "kind": "strong"
+        },
+        {
+          "text": " Chaque paire oscille à une vitesse différente. La paire 0 change plus rapidement, la paire 1 change légèrement plus lentement et la paire 255 change plus lentement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous contrôlons cette vitesse en divisant la position par un nombre. Un plus grand dénominateur signifie un changement d'angle plus petit à chaque étape, de sorte que la vague change plus lentement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 4. La formule",
+          "kind": "strong"
+        },
+        {
+          "text": "\n Pour position zéro "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " et même la largeur du vecteur "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ", l'encodage est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\n\\operatorname{PE}(p, 2i) &= \\sin\\!\\left(\\frac{p}{10000^{2i/d}}\\right), \\\\\n\\operatorname{PE}(p, 2i+1) &= \\cos\\!\\left(\\frac{p}{10000^{2i/d}}\\right).\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " passe par "
+        },
+        {
+          "kind": "math",
+          "text": "0,1,2,\\ldots"
+        },
+        {
+          "text": ", pendant "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " passe par les paires de "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "d/2-1"
+        },
+        {
+          "text": ". Dans notre exemple, "
+        },
+        {
+          "kind": "math",
+          "text": "d=512"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " Les angles à l'intérieur du sinus et du cosinus sont mesurés en radians."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Rien dans la formule ne dépend de 512. Toute largeur égale fonctionne, puisque les coordonnées viennent en paires. Le modèle plus grand dans le même papier utilisé "
+        },
+        {
+          "kind": "math",
+          "text": "d=1024"
+        },
+        {
+          "text": ", qui donne 512 paires. "
+        },
+        {
+          "text": "Vaswani et al., tableau 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La base "
+        },
+        {
+          "kind": "math",
+          "text": "10000"
+        },
+        {
+          "text": " est le choix fait dans le papier original. Avec "
+        },
+        {
+          "kind": "math",
+          "text": "2i/d"
+        },
+        {
+          "text": ", elle répartit les paires sur différentes fréquences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 5. Calcul du Denminator",
+          "kind": "strong"
+        },
+        {
+          "text": "\n Appelons le dénominateur. "
+        },
+        {
+          "kind": "math",
+          "text": "a_i = 10000^{2i/d}"
+        },
+        {
+          "text": ". Pour "
+        },
+        {
+          "kind": "math",
+          "text": "d=512"
+        },
+        {
+          "text": ", ça commence à "
+        },
+        {
+          "kind": "math",
+          "text": "a_0 = 1"
+        },
+        {
+          "text": " et grandit par le même facteur, "
+        },
+        {
+          "kind": "math",
+          "text": "10000^{2/512} \\approx 1.036633"
+        },
+        {
+          "text": "D'une paire à l'autre. "
+        },
+        {
+          "kind": "math",
+          "text": "a_1 \\approx 1.036633"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "a_{50} \\approx 6.042964"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "a_{255} \\approx 9646.616199"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc la première paire utilise l'angle "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", tandis que la paire 50 utilise l'angle plus petit "
+        },
+        {
+          "kind": "math",
+          "text": "p/6.042964"
+        },
+        {
+          "text": ", environ."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 6. Mettre tout en place",
+          "kind": "strong"
+        },
+        {
+          "text": " Calculons la position 1 pour les quatre premières dimensions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la paire 0, "
+        },
+        {
+          "kind": "math",
+          "text": "a_0=1"
+        },
+        {
+          "text": ", donc"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{PE}(1,0)=\\sin(1)\\approx0.841,\\qquad\n\\operatorname{PE}(1,1)=\\cos(1)\\approx0.540."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la paire 1, "
+        },
+        {
+          "kind": "math",
+          "text": "a_1=10000^{2/512}\\approx1.036633"
+        },
+        {
+          "text": ". Cette paire occupe les dimensions 2 et 3, donnant"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{PE}(1,2)=\\sin(1/a_1)\\approx0.822,\\qquad\n\\operatorname{PE}(1,3)=\\cos(1/a_1)\\approx0.570."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le vecteur commence donc "
+        },
+        {
+          "kind": "math",
+          "text": "[0.841,\\ 0.540,\\ 0.822,\\ 0.570,\\ldots]"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 7. Visualisation des vagues",
+          "kind": "strong"
+        },
+        {
+          "text": " Maintenant, dessinons ces ondes avec position le long de l'axe horizontal. À une position particulière, lisez une valeur de chaque vague. Ces valeurs forment le vecteur de cette position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le fait de passer au jeton suivant signifie que chaque onde est prise en compte plus loin. Les premières paires changent relativement rapidement, tandis que les paires ultérieures changent lentement. Chaque coordonnée reste entre "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la partie visuelle ci-dessous, cinq des 256 paires sont dessinées comme des mains sur des cadrans, avec la coordonnée sinusoïdale de chaque paire sur les positions 0 à 100 en dessous. La position tourne de 0 à 100 par elle-même d'abord."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Cinq paires de sinus et de cosinus dessinées comme mains sur des cadrans, avec leurs longueurs d'onde et la coordonnée sinusoïdale de chaque paire à travers les positions",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La paire 0 tourne un cercle complet sur toutes les six positions, tandis que la paire 255 se déplace à peine sur toute la gamme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 8. Quelle est la rapidité de chaque paire change-t-elle?",
+          "kind": "strong"
+        },
+        {
+          "text": "\n Une onde sinusoïdale complète un cycle complet "
+        },
+        {
+          "kind": "math",
+          "text": "2\\pi"
+        },
+        {
+          "text": " Depuis que nous avons divisé la position par "
+        },
+        {
+          "kind": "math",
+          "text": "a_i"
+        },
+        {
+          "text": ", sa longueur d'onde en position unités est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\lambda_i = 2\\pi a_i."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La paire 0 complète donc un virage complet à environ toutes les 6,28 positions, et la paire 1 à environ tous les 6,51. La paire 50 prend environ 37,97 positions, et la paire 255 à environ 60,611. Les valeurs λ dans le visuel ci-dessus montrent la même propagation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les positions sont des nombres entiers, cependant, donc une longueur d'onde de 6.28 ne fait pas les valeurs répéter exactement tous les six jetons. La courbe est échantillonnée à des points légèrement différents sur chaque tour."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 9. Visualisation de toutes les dimensions en une seule fois",
+          "kind": "strong"
+        },
+        {
+          "text": " La colonne surlignée passe par plusieurs positions en premier. Ensuite faites glisser la position pour choisir une colonne, ou pointez à une cellule pour arrêter et lire sa valeur."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Encodages sinusoïdaux pour les positions 0 à 199 sur toutes les 512 dimensions, avec une colonne de position en surbrillance",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans cette carte thermique, les positions s'exécutent de gauche à droite et les dimensions s'exécutent de haut en bas. Chaque colonne est un vecteur de position, avec la couleur représentant la valeur de chaque coordonnée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les paires précoces près du sommet changent rapidement en fonction des positions. Les paires ultérieures près du bas changent lentement en fonction de la gamme affichée. Sine et cosine occupent des rangées alternées, de sorte que les rangées voisines peuvent avoir des couleurs différentes même lorsque les deux changent lentement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela donne des signaux de position du modèle à plusieurs échelles. Il n'accorde pas une signification distincte telle que « détail de mots » ou « compréhension à longue portée » à chaque paire. La façon dont le modèle utilise ces signaux dépend de la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 10. Le même arrêt, le même tour",
+          "kind": "strong"
+        },
+        {
+          "text": " Le déplacement par le même décalage change toujours l'angle d'une paire de la même quantité, où que nous commencions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour paire "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", se déplaçant de la position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "p+k"
+        },
+        {
+          "text": " ajoute "
+        },
+        {
+          "kind": "math",
+          "text": "k/a_i"
+        },
+        {
+          "text": " Les formules d'addition de sinus et de cosinus donnent donc"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{bmatrix}\n\\sin((p+k)/a_i) \\\\\n\\cos((p+k)/a_i)\n\\end{bmatrix}\n=\n\\begin{bmatrix}\n\\cos(k/a_i) & \\sin(k/a_i) \\\\\n-\\sin(k/a_i) & \\cos(k/a_i)\n\\end{bmatrix}\n\\begin{bmatrix}\n\\sin(p/a_i) \\\\\n\\cos(p/a_i)\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La matrice dépend de l'offset "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " et de la fréquence de la paire, mais pas de la position de départ "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ". L'application de ces petits matrices à toutes les paires donne une transformation linéaire "
+        },
+        {
+          "kind": "math",
+          "text": "M_k"
+        },
+        {
+          "text": " pour le vecteur complet."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{PE}(p+k)=M_k\\operatorname{PE}(p)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous pouvez vérifier cela dans les cadrans visuels ci-dessus. Choisissez un décalage et faites glisser la position. Chaque coin, le virage entre "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "p+k"
+        },
+        {
+          "text": ", garde sa taille."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ainsi, \"trois positions plus tard\" a la même relation mathématique où qu'elle se produise. C'était une motivation pour le design original. Il donne au modèle une structure régulière pour travailler avec, sans garantir que la formation fera usage de lui d'une manière particulière. "
+        },
+        {
+          "text": "Vaswani et al., section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons également évaluer la formule au-delà des positions vues lors de l'entraînement. Mais le calcul d'un vecteur pour une entrée plus longue ne garantit pas de bonnes prédictions sur cette entrée. "
+        },
+        {
+          "text": "Presse et autres, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/2108.12409"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant ajoutons les encodages à une courte séquence. Pour cet exemple, supposons que \"Le chat est assis\" a trois jetons. Les valeurs de jeton-vecteur ci-dessous sont illustratives, et nous n'avons montré que leurs trois premières coordonnées."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les trois premières coordonnées de \"Le chat est assis\", avec chaque vecteur de jeton plus son encodage de position.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'addition se produit séparément à chaque position, comme le montre la figure. Chaque vecteur de sortie combine désormais une représentation symbolique avec un signal de position explicite."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le convertisseur original, l'intégration du jeton est multipliée par "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{d}"
+        },
+        {
+          "text": " avant cet ajout. Les vecteurs de jeton illustratifs ci-dessus peuvent être lus comme les valeurs après cette échelle. "
+        },
+        {
+          "kind": "math",
+          "text": "E[t_p]"
+        },
+        {
+          "text": " est la ligne de tableau d'intégration pour l'ID de jeton "
+        },
+        {
+          "kind": "math",
+          "text": "t_p"
+        },
+        {
+          "text": ", la construction initiale en entrée est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "x_p=\\sqrt{d}\\,E[t_p]+\\operatorname{PE}(p)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette échelle est un choix de modèle, plutôt qu'une règle pour chaque transformateur. "
+        },
+        {
+          "text": "Vaswani et al., sections 3.4 et 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS4"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "a-note-on-modern-llms",
+      "level": 1,
+      "title": "Note sur les LLM modernes"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons construit des vecteurs de position à partir d'une formule fixe. Mais nous pourrions aussi les apprendre, en utilisant une table comme la table d'intégration de jeton du chapitre précédent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-2 utilise cette approche. Sa table de position a une ligne par position supportée et la même largeur que ses embarquations de jetons. La formation met à jour les vecteurs de position avec les autres paramètres. Ils n'ont pas à suivre les ondes sinus et cosinus. "
+        },
+        {
+          "text": "Mise en œuvre du modèle GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles originaux GPT-3 utilisaient également des embases de position apprises. Pour le "
+        },
+        {
+          "text": "Configuration de 175 milliards de paramètres",
+          "kind": "strong"
+        },
+        {
+          "text": ", la longueur du contexte était de 2,048 jetons et la largeur du modèle était de 12 288. Sa table de position a donc la forme "
+        },
+        {
+          "kind": "math",
+          "text": "2048\\times12288"
+        },
+        {
+          "text": ". Les configurations plus petites ont des largeurs différentes. "
+        },
+        {
+          "text": "Brown et al., section 2.1 et tableau 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une table avec les lignes de 2.048 a des indices 0 à 2.047. La table non modifiée n'a pas de ligne pour la position 2.048, le jeton de 2.049e. L'extension de cette plage nécessite de changer la façon dont les positions sont représentées ou manipulées. Une formule sinusoïdale fixe évite le problème de rang manquant, mais, comme nous l'avons vu, cela ne résout pas la généralisation de la longueur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une autre approche est "
+        },
+        {
+          "text": "Autres",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui applique des rotations dépendantes de la position aux requêtes et aux clés à l'intérieur de l'attention. Il utilise aussi sinus et cosinus, mais ne fonctionne pas en ajoutant les vecteurs de position que nous venons de construire aux embarquations d'entrée. "
+        },
+        {
+          "text": "Su et al., RoFormer",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre cette distinction, nous devons d'abord comprendre ce que font les requêtes et les clés. Ainsi, dans "
+        },
+        {
+          "text": "Attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ", nous allons suivre comment les jetons utilisent leurs représentations pour recueillir des informations les uns des autres."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et coll., L'attention est tout ce dont vous avez besoin",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Améliorer la compréhension linguistique par une préformation génératrice",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, mise en œuvre du modèle GPT-2",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Haviv et al., Transformer Modèles de langage sans codage positionnel Apprends encore l'information de position",
+                "kind": "link",
+                "href": "https://aclanthology.org/2022.findings-emnlp.99/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Press et coll., Train Short, Test Long",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2108.12409"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ioffe et Szegedy, normalisation des lots",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1502.03167"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ba et coll., Normalisation des couches",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1607.06450"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ressources suivantes fournissent des explications complémentaires."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Amirhossein Kazemnejad, Architecture de la conversion. Le codage positionnel",
+                "kind": "link",
+                "href": "https://kazemnejad.com/blog/transformer_architecture_positional_encoding/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "C. Fleetwood, vous auriez pu concevoir l'état de l'art encodage positionnel",
+                "kind": "link",
+                "href": "https://fleetwood.dev/posts/you-could-have-designed-SOTA-positional-encoding"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Maîtrise de l'apprentissage automatique, une introduction douce au codage positionnel",
+                "kind": "link",
+                "href": "https://machinelearningmastery.com/a-gentle-introduction-to-positional-encoding-in-transformer-models-part-1/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Drain de cerveau, encodage positionnel",
+                "kind": "link",
+                "href": "https://www.youtube.com/watch?v=T3OT8kqoqjc"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "4b86c79ddd4641b4c4478c1759f56c499e4d94a80d332a77566434339d2473d3",
+  "translation": "machine"
+}

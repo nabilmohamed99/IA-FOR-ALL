@@ -14,6 +14,7 @@ import { lessonHref } from "@/lib/catalog";
 import { privateAttentionExample, privateFigures, type ArchiveFigureState } from "@/lib/private";
 import type { ArchiveBlock, ArchiveInline, ArchivePage, Locale } from "@/lib/types";
 import { tr } from "@/lib/locale";
+import { courseMediaUrl } from "@/lib/course-media";
 
 const attentionArchiveId="llm-fundamentals/architecture/attention";
 const labAnchors:Record<string,string> = {
@@ -66,7 +67,7 @@ function Blocks({blocks,locale,figures}:{blocks:ArchiveBlock[];locale:Locale;fig
         const asset=block.localizedAsset??block.asset;
         if(!asset) return <p className="archive-notice" key={i}>{tr(locale,"Image indisponible","Image unavailable")} · {block.alt}</p>;
         if(block.animated) return <AnimatedCourseImage key={i} asset={asset} alt={block.alt} locale={locale}/>;
-        return <figure key={i}><img src={`/api/private-media/${asset}`} alt={block.alt} loading="lazy"/></figure>;
+        return <figure key={i}><img src={courseMediaUrl(asset)} alt={block.alt} loading="lazy"/></figure>;
       }
       case "embed":{
         const state=block.index===undefined?undefined:figures.states[block.index];

@@ -1,0 +1,18 @@
+{
+  "id": "advanced/mixture-of-experts/chapter-quiz",
+  "title": "Chapter quiz",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "How does a sparse Mixture-of-Experts layer increase model capacity without activating all of that capacity for every token?",
+      "choices": [
+        "A router selects only a small subset of expert feed-forward networks per token",
+        "The model removes attention layers entirely",
+        "Every token runs through every expert and averages the outputs",
+        "The tokenizer truncates each input to one token"
+      ],
+      "expected": 6
+    }
+  ]
+}

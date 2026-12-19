@@ -1,0 +1,20 @@
+{
+  "id": "advanced/reinforcement-learning/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Que doit-il être vrai d'un État dans un processus de décision Markov?",
+      "choices": [
+        "Il détermine une action obligatoire pour l'agent",
+        "Il garantit que l'agent connaît déjà toutes les récompenses futures",
+        "Il contient les informations nécessaires pour modéliser le prochain résultat sans avoir le passé complet",
+        "Il doit stocker toutes les actions et observations depuis le début de l'épisode"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "d750a863e0391edb0bc870fcb7a22fc3b9086856fe1b738014ecdd1f9fc089ee",
+  "translation": "machine"
+}

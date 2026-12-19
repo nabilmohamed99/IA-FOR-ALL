@@ -1,0 +1,294 @@
+[
+  {
+    "id": "layer_paths",
+    "captured": true,
+    "graphics": [
+      "82ba13b1d685bc9984953b49ed3061e40f93da11a5bff2e346ab507c4f790fcd.svg"
+    ],
+    "lines": [
+      "How information moves through layers",
+      "one route",
+      "what can reach a box",
+      "route up to",
+      "1",
+      "2",
+      "3",
+      "direct connection",
+      "mat",
+      "in",
+      "layer 3",
+      "holds information that started at",
+      "cat",
+      "the route",
+      "other allowed sources",
+      "mat in layer 3 holds information that started at cat"
+    ],
+    "controls": [
+      "one route",
+      "what can reach a box",
+      "1",
+      "2",
+      "3",
+      "direct connection",
+      "play"
+    ]
+  },
+  {
+    "id": "residual_add",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "The residual update for sat",
+      "input for sat",
+      "0.3",
+      "-0.3",
+      "0.7",
+      "0.15",
+      "+",
+      "its update",
+      "returned by attention",
+      "0.094",
+      "0.132",
+      "0.068",
+      "-0.030",
+      "=",
+      "after the addition",
+      "0.394",
+      "-0.168",
+      "0.768",
+      "0.120",
+      "The update for sat from the attention chapter. Attention reads the input and returns an update, and the residual connection adds it back. Rounded to 3 places."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "layernorm_steps",
+    "captured": true,
+    "graphics": [
+      "ddb91f76a9a3110d68b0ec7ba768ca6faa0c9f99fe5b64642d192587acf18dad.svg"
+    ],
+    "lines": [
+      "What normalization does to one vector",
+      "feature 1",
+      "2.00",
+      "feature 2",
+      "0.50",
+      "feature 3",
+      "−1.00",
+      "feature 4",
+      "1.50",
+      "all features",
+      "add 1",
+      "subtract 1",
+      "double",
+      "halve",
+      "reset",
+      "LayerNorm, as in GPT-2",
+      "RMSNorm, as in Llama",
+      "input mean",
+      "0.750",
+      "standard deviation",
+      "1.146",
+      "output mean, variance",
+      "0.00, 1.00",
+      "Output 1.09, −0.22, −1.53, 0.65."
+    ],
+    "controls": [
+      "add 1",
+      "subtract 1",
+      "double",
+      "halve",
+      "reset",
+      "LayerNorm, as in GPT-2",
+      "RMSNorm, as in Llama"
+    ]
+  },
+  {
+    "id": "boundary_line",
+    "captured": true,
+    "graphics": [
+      "bd24ccc4e714836aef96adda526d58df23bf5b9acbca5a35bd9c9e3f3c1eb589.svg"
+    ],
+    "lines": [
+      "A straight boundary",
+      "Two groups that one straight line separates. The line is where a weighted sum of the two coordinates, plus a bias, crosses the threshold."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "boundary_ring",
+    "captured": true,
+    "graphics": [
+      "5c8ebbb183cb7379ea23369cb98140c2e1a1a7b97b613cbe6eb107e79770bbab.svg"
+    ],
+    "lines": [
+      "A boundary made of straight pieces",
+      "No straight line separates these groups. This boundary was learned by one hidden layer of four ReLU neurons, and it is made of straight segments."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "relu_hinges",
+    "captured": true,
+    "graphics": [
+      "3afd6119af5b970f53b2760f961f593221ead6b879d6af27aea19c2683549e81.svg"
+    ],
+    "lines": [
+      "Building a shape from hinges",
+      "one hinge",
+      "a ramp that levels off",
+      "a bump",
+      "neuron 1",
+      "hinge",
+      "0.0",
+      "weight",
+      "1.0",
+      "neuron 2",
+      "hinge",
+      "−1.5",
+      "weight",
+      "0.0",
+      "neuron 3",
+      "hinge",
+      "1.5",
+      "weight",
+      "0.0",
+      "1",
+      "bend, so",
+      "2",
+      "straight pieces",
+      "neuron 1",
+      "neuron 2",
+      "neuron 3",
+      "sum",
+      "2 straight pieces."
+    ],
+    "controls": [
+      "one hinge",
+      "a ramp that levels off",
+      "a bump"
+    ]
+  },
+  {
+    "id": "gelu_curve",
+    "captured": true,
+    "graphics": [
+      "7fb6cd7895c8bc91d68f84c156444feab77befabe054d1c9b92d89f8479b6122.svg"
+    ],
+    "lines": [
+      "ReLU and GELU side by side",
+      "input x",
+      "−2.00",
+      "whole curve",
+      "near zero",
+      "show Φ(x)",
+      "GELU",
+      "ReLU",
+      "Φ(x)",
+      "0.023",
+      "GELU, xΦ(x)",
+      "−0.0455",
+      "ReLU",
+      "0.000",
+      "GPT-2's tanh form",
+      "−0.0454",
+      "x −2.00, GELU −0.046, ReLU 0.000."
+    ],
+    "controls": [
+      "whole curve",
+      "near zero",
+      "show Φ(x)"
+    ]
+  },
+  {
+    "id": "ffn_width",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "Widening and narrowing in the feed-forward network",
+      "1. input",
+      "…",
+      "768 numbers",
+      "multiply by W",
+      "1",
+      ", a 768 × 3,072 matrix",
+      "2. widen",
+      "…",
+      "3,072 numbers",
+      "apply GELU to each of the 3,072 numbers",
+      "3. activate",
+      "…",
+      "3,072 numbers",
+      "multiply by W",
+      "2",
+      ", a 3,072 × 768 matrix",
+      "4. narrow",
+      "…",
+      "768 numbers",
+      "One token in the feed-forward network of the smallest GPT-2. Its vector is widened fourfold, passed through GELU, and narrowed back to 768."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "block_order",
+    "captured": true,
+    "graphics": [
+      "dcbb3a68f7b8fa4fed60ab11f2206fb68d0243c292b3969e0beea20604df4f70.svg"
+    ],
+    "lines": [
+      "Where the normalization goes",
+      "Post-Norm",
+      "Pre-Norm",
+      "parallel",
+      "U = X + Attention(LN₁(X)), Y = U + FFN(LN₂(U))",
+      "on the direct path,",
+      "add, add",
+      "direct path",
+      "normalization",
+      "normalization on the direct path",
+      "Pre-Norm. On the direct path, add, add."
+    ],
+    "controls": [
+      "Post-Norm",
+      "Pre-Norm",
+      "parallel",
+      "play"
+    ]
+  },
+  {
+    "id": "next_token_loss",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "Next-token probabilities",
+      "The artist painted a beautiful ...",
+      "painting",
+      "0.35",
+      "portrait",
+      "0.20",
+      "landscape",
+      "0.15",
+      "picture",
+      "0.10",
+      "sunset",
+      "0.08",
+      "the token the text actually continues with",
+      "flower",
+      "0.05",
+      "rest of the vocabulary",
+      "0.07",
+      "Next-token probabilities in a simplified vocabulary. The text continues with sunset, so training looks at its probability, 0.08, not the top choice."
+    ],
+    "controls": [
+      "play"
+    ]
+  }
+]

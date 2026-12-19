@@ -1,0 +1,2658 @@
+{
+  "id": "llm-fundamentals/pre-training/scaling-laws-and-optimization",
+  "title": "Scaling Laws and Optimization",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose we have a fixed compute budget for one training run. We can spend it on a bigger model that sees fewer tokens, or on a smaller model that sees more."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So which one should we choose?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We met this question in "
+        },
+        {
+          "text": "the overview",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/overview#the-scaling-law",
+          "lessonId": "llm-fundamentals/pre-training/overview"
+        },
+        {
+          "text": ". There, a rough estimate gave us the total training compute as "
+        },
+        {
+          "kind": "math",
+          "text": "C \\approx 6ND"
+        },
+        {
+          "text": ", where "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " is the number of parameters and "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " is the number of training tokens. And every split along that line costs the same."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But equal compute does not mean equal results. Training 1B parameters on 20B tokens and 2B parameters on 10B tokens both cost about "
+        },
+        {
+          "kind": "math",
+          "text": "1.2 \\times 10^{20}"
+        },
+        {
+          "text": " operations, and nothing in the arithmetic tells us which ends with the lower loss."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For that, we need experiments. That is what "
+        },
+        {
+          "text": "scaling laws",
+          "kind": "strong"
+        },
+        {
+          "text": " are, empirical fits that predict how the loss changes as we change the model size, the data and the compute. So in this chapter we will look at what those fits found, where they stop applying, and then at the practical side of actually spending the budget, the optimizer, the learning-rate schedule, clipping, numerical precision and the batch size."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-original-scaling-laws-2020",
+      "level": 1,
+      "title": "The Original Scaling Laws (2020)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In 2020, Kaplan and colleagues at OpenAI trained a large family of Transformer language models and measured how their test loss changed. The models ranged from 768 to 1.5 billion non-embedding parameters, and the datasets from 22 million to 23 billion tokens. "
+        },
+        {
+          "text": "Kaplan et al., 2020, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The loss here is the same next-token cross-entropy we computed in "
+        },
+        {
+          "text": "Training the Stack",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". And when they plotted it against compute, dataset size and model size on log-log axes, each relationship came out as a nearly straight line."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Use the multiplier below to compare each resource with its own starting point. Each panel applies that increase separately, under the conditions of its fitted equation."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The three power laws Kaplan and colleagues fitted for test loss against compute, dataset size and model size. Each is a straight line on log-log axes, and each holds only while the other two factors are not the bottleneck.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Drawn from the fitted equations in ",
+          "kind": "em"
+        },
+        {
+          "text": "Kaplan et al., 2020, Section 1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A straight line on log-log axes is the signature of a "
+        },
+        {
+          "text": "power law",
+          "kind": "strong"
+        },
+        {
+          "text": ". In words, each tenfold increase in the resource cuts the loss by roughly the same fraction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The fitted exponents were small. When neither data nor compute was the bottleneck, the loss fell as "
+        },
+        {
+          "kind": "math",
+          "text": "N^{-0.076}"
+        },
+        {
+          "text": " with model size. When the model was large enough, it fell as "
+        },
+        {
+          "kind": "math",
+          "text": "D^{-0.095}"
+        },
+        {
+          "text": " with data. And with compute allocated efficiently, it fell as "
+        },
+        {
+          "kind": "math",
+          "text": "C^{-0.050}"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Kaplan et al., 2020, Section 1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those exponents look tiny, but they compound. And the regime matters too. Each one only holds when the other factors are not holding the model back."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The paper also gave an answer to our budget question. For each tenfold increase in compute, its fit put the best model about 5 times larger, with the data processed growing only about 2 times. So under this fit, most extra compute should go into a bigger model. "
+        },
+        {
+          "text": "Kaplan et al., 2020, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That advice was influential. GPT-3, trained the same year, had 175 billion parameters and was trained on 300 billion tokens, about 1.7 tokens per parameter. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Porian et al., 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.19146"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-chinchilla-paper-2022",
+      "level": 2,
+      "title": "The Chinchilla Paper (2022)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Two years later, Hoffmann and colleagues at DeepMind revisited the same question and reached a different answer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They trained over 400 language models, from 70 million to over 16 billion parameters, on 5 to 500 billion tokens. And they estimated the best allocation in three separate ways, so that no single fitting choice decided the result. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Sections 1 and 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "All three said the same thing. The compute-optimal model size and the number of training tokens should grow at about the same rate. So for each tenfold increase in compute, both should grow by roughly "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{10} \\approx 3.2"
+        },
+        {
+          "text": " times. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Table 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choose a projected model size below to inspect its training tokens and compute budget. Then select a reported run and compare its position with the line."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Model parameters against training tokens. The line joins Chinchilla's Approach 1 projections of the compute-optimal allocation, one dot per compute budget. GPT-3, Gopher and Megatron-Turing NLG sit far above it, with many parameters for their tokens, while Chinchilla sits on it.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Drawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Hoffmann et al., 2022, Tables 1 and 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how could they test this?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They took the compute budget of Gopher, a 280-billion-parameter model trained on 300 billion tokens, about "
+        },
+        {
+          "kind": "math",
+          "text": "5.76 \\times 10^{23}"
+        },
+        {
+          "text": " operations. Then they spent the same budget on Chinchilla, with 70 billion parameters and 1.4 trillion tokens. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So Chinchilla was 4 times smaller and saw about 4.7 times more tokens. And it outperformed Gopher, GPT-3 and Megatron-Turing NLG across a large range of downstream evaluations. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That comparison is strong evidence, but it is not a perfectly isolated experiment. Chinchilla also used AdamW instead of Adam, and a slightly modified tokenizer. So the result supports the allocation, rather than proving that the allocation alone made the difference. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The results are often summed up as roughly "
+        },
+        {
+          "text": "20 training tokens per parameter",
+          "kind": "strong"
+        },
+        {
+          "text": ". The paper's own table, for example, puts a 1-billion-parameter model at about 20 billion tokens and a 10-billion-parameter model at about 205 billion. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Table 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But that is a reference point for this fit, this data and this recipe. It is not a requirement, and it is not a point where a model stops improving."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-three-fitting-approaches",
+      "level": 3,
+      "title": "The Three Fitting Approaches"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The three estimates are worth knowing, because they show how a scaling law is actually measured."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Approach 1",
+          "kind": "strong"
+        },
+        {
+          "text": " trains models of several fixed sizes for different numbers of tokens, and takes the lowest loss reached at each compute budget along those training curves. "
+        },
+        {
+          "text": "Approach 2",
+          "kind": "strong"
+        },
+        {
+          "text": " fixes a set of compute budgets and, for each one, trains models of different sizes to find the size with the lowest final loss. These are called IsoFLOP profiles. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Sections 3.1 and 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Approach 3",
+          "kind": "strong"
+        },
+        {
+          "text": " fits one formula to all the final losses at once,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L(N,D) = E + \\frac{A}{N^{\\alpha}} + \\frac{B}{D^{\\beta}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here "
+        },
+        {
+          "kind": "math",
+          "text": "E"
+        },
+        {
+          "text": " is the loss no model can get below on this data, and the other two terms shrink as the model and the data grow. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plotted against compute, all three predicted that the large models of the time should have been substantially smaller and trained much longer. Approach 3 put the optimum smallest of all at large budgets. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Figure 1 and Section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The three gave model-size exponents of 0.50, 0.49 and 0.46. They are close, but not identical, so “scale both about equally” is a fair summary rather than an exact law. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Table 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So why did Kaplan and Chinchilla disagree?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A later study by Porian and colleagues reproduced the Kaplan law and traced the gap to three factors. These were how the cost of the final output layer was counted, how long the warmup lasted, and optimizer settings that should have been tuned differently at different scales. Once those were corrected, their results agreed closely with Chinchilla. "
+        },
+        {
+          "text": "Porian et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.19146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And that is a useful lesson in itself. A scaling law depends on how we count parameters and compute, and on how well each model in the study was trained."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chinchilla has limits of its own, too. It minimizes the training compute needed for a given loss, and says nothing about the cost of using the model afterwards. It predicts loss, which does not map neatly onto every downstream task. And its analysis runs used less than one epoch of data, so it does not tell us what happens when data has to be repeated. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-for-deployment",
+      "level": 2,
+      "title": "Training for Deployment"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training happens once, but a deployed model answers queries for months. So the cheapest model to train is not always the cheapest model to own."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original LLaMA paper made this argument explicitly. Its authors pointed out that the Chinchilla objective ignores the inference budget, and that the preferred model is the one that is fastest at inference for a target level of performance. "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So they trained smaller models on far more data. LLaMA 7B, with 6.7 billion parameters, was trained on 1 trillion tokens, about 150 tokens per parameter. And its performance was still improving after 1 trillion tokens. "
+        },
+        {
+          "text": "Touvron et al., 2023, Table 2 and Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 2 went further and trained all its sizes, including 7B, on 2 trillion tokens. "
+        },
+        {
+          "text": "Touvron et al., 2023b, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.09288"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So when is that extra training worth it?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can work it out with a little algebra. Say model A costs "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " to train and "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": " for each query it serves, while model B, at comparable quality, costs "
+        },
+        {
+          "kind": "math",
+          "text": "10T"
+        },
+        {
+          "text": " to train but only "
+        },
+        {
+          "kind": "math",
+          "text": "0.9c"
+        },
+        {
+          "text": " per query. If we serve "
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": " queries, B is cheaper overall when"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "Q \\times (c - 0.9c) > 10T - T,\n\\qquad\\text{so}\\qquad\nQ > \\frac{90T}{c}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The example below uses these assumed costs. Play through the serving volumes, or move the slider yourself, and watch when B recovers its extra training cost."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Total compute for training plus serving. Model B costs more to train but less per query, and it becomes cheaper overall once it serves more than 90T/c queries.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a tenfold training cost can pay off, but only past a certain serving volume. Below it, the cheaper-to-train model wins. And in practice, the cost of a query depends on its prompt and output lengths, on batching and on latency requirements, so "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": " is an average rather than a constant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sardana and colleagues extended the Chinchilla analysis in this direction. They found that if we expect reasonably large inference demand, around a billion requests, we should train smaller models for longer than Chinchilla-optimal. "
+        },
+        {
+          "text": "Sardana et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.00448"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We saw the same choice in "
+        },
+        {
+          "text": "the overview",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/overview#the-scaling-law",
+          "lessonId": "llm-fundamentals/pre-training/overview"
+        },
+        {
+          "text": ", where Llama 3 trained its smaller models well beyond the compute optimum. We will return to those reported choices in "
+        },
+        {
+          "text": "the Llama case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-the-fit-stops-applying",
+      "level": 2,
+      "title": "Where the Fit Stops Applying"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A scaling law is fitted to one data distribution, one architecture and one training recipe. So every change to those conditions is a reason to check whether it still holds."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Hyperparameters.",
+          "kind": "strong"
+        },
+        {
+          "text": " Normally, the best learning rate changes as a model gets wider, so it has to be found again at each size. Yang and colleagues showed that with a specific way of scaling the initialization and learning rates, called "
+        },
+        {
+          "text": "μP",
+          "kind": "strong"
+        },
+        {
+          "text": ", the best values stay roughly stable as the model widens. "
+        },
+        {
+          "text": "Yang et al., 2022, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.03466"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In their Transformer experiments, with widths from 128 to 8,192 trained with Adam, the best learning rate shifted as the width grew under the standard parameterization, and wider models did not always do better. Under μP, it stayed in about the same place. "
+        },
+        {
+          "text": "Yang et al., 2022, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.03466"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That let them tune a 40-million-parameter model and transfer the settings to a 6.7-billion-parameter GPT-3, at a tuning cost of about 7% of the full pre-training. The transfer is best established across width, and it only works if both models use μP. "
+        },
+        {
+          "text": "Yang et al., 2022, Abstract and Section 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.03466"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Repeated data.",
+          "kind": "strong"
+        },
+        {
+          "text": " Chinchilla's runs saw each token at most once. When unique data is limited, Muennighoff and colleagues found that up to about four passes over the same data gave almost the same loss as fresh data at a fixed compute budget. But with more repetition, the value of extra compute eventually fell to zero. "
+        },
+        {
+          "text": "Muennighoff et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Data quality and mixture.",
+          "kind": "strong"
+        },
+        {
+          "text": " A fit made on one corpus need not predict a different mixture or filtering policy. "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " looks at those choices directly."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Context length.",
+          "kind": "strong"
+        },
+        {
+          "text": " Xiong and colleagues found that the loss of their long-context Llama 2 variants kept falling as a power law in context length, and that larger models made better use of the extra context. But that is a measured benefit, not a rule for how many tokens a long-context model needs. "
+        },
+        {
+          "text": "Xiong et al., 2023, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2309.16039"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And attention's cost per sequence grows quadratically with its length. That is one reason labs usually pre-train on shorter sequences and extend the context in a later stage, which we will meet in "
+        },
+        {
+          "text": "the chapter on later training stages",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mixture of experts.",
+          "kind": "strong"
+        },
+        {
+          "text": " In an MoE model, only some of the parameters are used for each token. So the active parameters set the compute per token, while the total parameters set the memory. Clark and colleagues fitted scaling laws for such models, and defined an "
+        },
+        {
+          "text": "effective parameter count",
+          "kind": "strong"
+        },
+        {
+          "text": ", the size of a dense model that would reach the same loss. "
+        },
+        {
+          "text": "Clark et al., 2022, Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2202.01169"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That effective count is neither the active nor the total number. The details belong in "
+        },
+        {
+          "text": "Mixture of Experts",
+          "kind": "link",
+          "href": "/en/advanced/mixture-of-experts/mixture-of-experts-moe",
+          "lessonId": "advanced/mixture-of-experts/mixture-of-experts-moe"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the picture today is fairly consistent. Scaling model size and data together still minimizes training compute for a target loss under the conditions the fits were made in. But serving costs, limited data, longer contexts and different architectures can all move the best choice, and each of them needs its own measurements."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "optimization",
+      "level": 1,
+      "title": "Optimization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Scaling laws tell us roughly what to train. Optimization is how we actually train it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We already did this in "
+        },
+        {
+          "text": "the GPT-2 chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch#training-and-measuring-progress",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ". Each step took a batch, computed the loss, backpropagated the gradients and let the optimizer update the parameters. That loop does not change at scale, and neither does the optimizer we used, "
+        },
+        {
+          "text": "AdamW",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What changes is how much care each of its settings needs. A run that costs millions of dollars cannot afford to diverge halfway through, or to waste half its compute on a badly chosen learning rate."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The full history behind AdamW, from plain gradient descent through momentum, AdaGrad and RMSProp, is in "
+        },
+        {
+          "text": "the Optimizers chapter",
+          "kind": "link",
+          "href": "/en/advanced/optimizers/optimizers"
+        },
+        {
+          "text": ". Here, we only need the parts of it that a training recipe actually sets."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-gradient-descent-to-adam",
+      "level": 2,
+      "title": "From Gradient Descent to Adam"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gradient descent moves each parameter a small step against its gradient. In practice, we estimate the gradient from a "
+        },
+        {
+          "text": "minibatch",
+          "kind": "strong"
+        },
+        {
+          "text": " of the data rather than the whole dataset, so each estimate is noisy but cheap to compute."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Two ideas then made that basic step much more effective. "
+        },
+        {
+          "text": "Momentum",
+          "kind": "strong"
+        },
+        {
+          "text": " keeps a running average of recent gradients, so directions that agree from step to step build up, while noise that flips back and forth tends to cancel. And "
+        },
+        {
+          "text": "adaptive step sizes",
+          "kind": "strong"
+        },
+        {
+          "text": " keep a running average of each parameter's squared gradient, then divide by its square root. So parameters whose gradients are consistently large take smaller steps, and those with small gradients take larger ones."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Adam",
+          "kind": "strong"
+        },
+        {
+          "text": " combines the two. Its name stands for "
+        },
+        {
+          "text": "adaptive moment estimation",
+          "kind": "strong"
+        },
+        {
+          "text": ", because those two running averages are estimates of the gradient's first and second moments. "
+        },
+        {
+          "text": "Kingma and Ba, 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1412.6980"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "adamw",
+      "level": 2,
+      "title": "AdamW"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For each parameter, Adam keeps two values. With gradient "
+        },
+        {
+          "kind": "math",
+          "text": "g_t"
+        },
+        {
+          "text": " at step "
+        },
+        {
+          "kind": "math",
+          "text": "t"
+        },
+        {
+          "text": ", it updates"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "m_t = \\beta_1 m_{t-1} + (1-\\beta_1)\\, g_t,\n\\qquad\nv_t = \\beta_2 v_{t-1} + (1-\\beta_2)\\, g_t^2."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here "
+        },
+        {
+          "kind": "math",
+          "text": "m_t"
+        },
+        {
+          "text": " is the running average of the gradient, the momentum part, and "
+        },
+        {
+          "kind": "math",
+          "text": "v_t"
+        },
+        {
+          "text": " is the running average of its square, the adaptive part."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is a catch at the start, though. Both averages begin at zero, so for the first few steps they are pulled toward zero. Adam corrects for that by dividing by how much weight the average has actually collected so far,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\hat m_t = \\frac{m_t}{1-\\beta_1^{\\,t}},\n\\qquad\n\\hat v_t = \\frac{v_t}{1-\\beta_2^{\\,t}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So early on, the correction is large, and after many steps it fades to almost nothing. This removes the bias toward zero in both averages, rather than simply making the early steps bigger. "
+        },
+        {
+          "text": "Kingma and Ba, 2015, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1412.6980"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then the update divides the corrected momentum by the square root of the corrected second moment, with a small "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " added outside the square root for safety."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The W in AdamW is about "
+        },
+        {
+          "text": "weight decay",
+          "kind": "strong"
+        },
+        {
+          "text": ", which shrinks every parameter slightly toward zero at each step to discourage very large weights. In plain gradient descent, adding an L2 penalty to the loss does the same job. But in Adam, that penalty's gradient would pass through the adaptive scaling too, so parameters with large gradient histories would get less decay than the others."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "AdamW "
+        },
+        {
+          "text": "decouples",
+          "kind": "strong"
+        },
+        {
+          "text": " the two. It shrinks the parameters directly, outside the adaptive step. "
+        },
+        {
+          "text": "Loshchilov and Hutter, 2019, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1711.05101"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Putting it together, with learning rate "
+        },
+        {
+          "kind": "math",
+          "text": "\\eta"
+        },
+        {
+          "text": " and decay "
+        },
+        {
+          "kind": "math",
+          "text": "\\lambda"
+        },
+        {
+          "text": ", one AdamW step is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\theta_t = (1-\\eta\\lambda)\\,\\theta_{t-1} - \\eta\\,\\frac{\\hat m_t}{\\sqrt{\\hat v_t}+\\epsilon}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is the same step in NumPy, for one array of parameters. It is a teaching sketch, and a real run would use a tested implementation such as PyTorch's."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef adamw_step(params, grad, m, v, step, lr=3e-4, beta1=0.9, beta2=0.95,\n               eps=1e-8, weight_decay=0.1):\n    # step counts updates, starting from 1\n    m = beta1 * m + (1 - beta1) * grad\n    v = beta2 * v + (1 - beta2) * grad**2\n    m_hat = m / (1 - beta1**step)\n    v_hat = v / (1 - beta2**step)\n    params = (1 - lr * weight_decay) * params - lr * m_hat / (np.sqrt(v_hat) + eps)\n    return params, m, v",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The decay uses the parameters from before this step, so it does not also shrink the adaptive update. And in practice, many recipes put biases and normalization weights in a separate group with no weight decay at all. "
+        },
+        {
+          "text": "PyTorch, AdamW",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.optim.AdamW.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what do real runs use? GPT-3 used Adam with "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_1=0.9"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_2=0.95"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon=10^{-8}"
+        },
+        {
+          "text": ", with a weight decay of 0.1. LLaMA used AdamW with the same betas and the same decay. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those values are worth knowing, but they are published settings for particular runs, not universal defaults. Our GPT-2 run, for comparison, used PyTorch's default betas with a decay of 0.01."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "learning-rate-schedules",
+      "level": 1,
+      "title": "Learning Rate Schedules"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "AdamW gives each parameter its own step size. But all of those steps are still multiplied by one global learning rate, and that number has a big effect on the run. Too high, and the loss can spike or diverge. Too low, and the compute is spent making slow progress."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the best value is not constant over a run. So large training runs change it on a "
+        },
+        {
+          "text": "schedule",
+          "kind": "strong"
+        },
+        {
+          "text": ", usually a short warmup followed by a long decay."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "warmup-and-cosine-decay",
+      "level": 2,
+      "title": "Warmup and Cosine Decay"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The most common choice in published LLM recipes is a linear "
+        },
+        {
+          "text": "warmup",
+          "kind": "strong"
+        },
+        {
+          "text": " followed by "
+        },
+        {
+          "text": "cosine decay",
+          "kind": "strong"
+        },
+        {
+          "text": ". The chart below plots the learning rate across one run, with the warmup shaded and the floor dashed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choose the illustrative schedule to adjust the warmup and floor, or select a published run. Then press play, select a stage or move the point in the run to read the rate and how quickly it is changing."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A linear warmup and cosine decay schedule, with the learning rate and its change at one point in the run, and the published schedules of GPT-3, LLaMA and Llama 3",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During warmup, the learning rate climbs in a straight line from almost zero up to its peak. Goyal and colleagues used this kind of gradual warmup when they scaled up the batch size for image classification. Starting straight at the full learning rate hurt early training, and even a short low-rate phase made the error spike when it switched up. So they ramped the rate up gradually over the first 5 epochs. "
+        },
+        {
+          "text": "Goyal et al., 2017, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.02677"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So warmup is a practical way to make the early, most fragile part of training more stable. It is not a guarantee that a run will not diverge."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After warmup, the rate follows half a cosine wave down to a floor. Loshchilov and Hutter introduced this cosine shape in 2016. "
+        },
+        {
+          "text": "Loshchilov and Hutter, 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1608.03983"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\eta = \\eta_{\\min} + \\tfrac{1}{2}(\\eta_{\\max}-\\eta_{\\min})\\bigl(1+\\cos(\\pi\\,p)\\bigr),"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "where "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " is the progress through the decay, from 0 to 1."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice the shape this gives. The cosine is flat near its start, steep in the middle and flat again at the end. So the rate falls slowly right after warmup, fastest halfway through the decay, and slowly again as it reaches the floor. The interactive shows the change per 1% of training at each point."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is a complete schedule function."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import math\n\ndef learning_rate(step, max_lr, min_lr, warmup_steps, total_steps):\n    # step counts updates from 0, and needs total_steps > warmup_steps\n    if step < warmup_steps:\n        return max_lr * (step + 1) / warmup_steps\n    progress = min(1.0, (step - warmup_steps) / (total_steps - warmup_steps))\n    return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * progress))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "min(1.0, ...)",
+          "kind": "code"
+        },
+        {
+          "text": " matters. Without it, a run that continues past "
+        },
+        {
+          "text": "total_steps",
+          "kind": "code"
+        },
+        {
+          "text": " would see the cosine turn back up and the learning rate rise again."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "published-schedules",
+      "level": 2,
+      "title": "Published Schedules"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The peak, the warmup and the floor are all recipe choices. Three published runs set them like this."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Run"
+            }
+          ],
+          [
+            {
+              "text": "Peak learning rate"
+            }
+          ],
+          [
+            {
+              "text": "Warmup"
+            }
+          ],
+          [
+            {
+              "text": "Decay"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GPT-3 175B, 2020"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "6 \\times 10^{-5}"
+            }
+          ],
+          [
+            {
+              "text": "375M tokens"
+            }
+          ],
+          [
+            {
+              "text": "cosine to 10% over 260B tokens, then constant"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "LLaMA 7B, 2023"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "3 \\times 10^{-4}"
+            }
+          ],
+          [
+            {
+              "text": "2,000 steps"
+            }
+          ],
+          [
+            {
+              "text": "cosine to 10%"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Llama 3 405B, 2024"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "8 \\times 10^{-5}"
+            }
+          ],
+          [
+            {
+              "text": "8,000 steps"
+            }
+          ],
+          [
+            {
+              "text": "cosine to "
+            },
+            {
+              "kind": "math",
+              "text": "8 \\times 10^{-7}"
+            },
+            {
+              "text": ", 1%, over 1.2M steps"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sources are "
+        },
+        {
+          "text": "Brown et al., 2020, Table 2.1 and Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.3 and Table 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that the two largest models used lower peak rates than LLaMA 7B. And the floors differ, at 10% for GPT-3 and LLaMA and 1% for Llama 3."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 also ended with a separate annealing stage, where the learning rate went all the way to zero over the final 40M tokens. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": " So there is no single correct floor. It depends on whether the run is about to end, and on what comes after it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Older schedules exist too, such as dropping the rate by a fixed factor at set points, or decaying it exponentially. They still work in many settings. But warmup with cosine decay is the shape most published LLM recipes describe."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gradient-clipping",
+      "level": 1,
+      "title": "Gradient Clipping"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even with a good schedule, some batches produce unusually large gradients. And one very large update can push the parameters somewhere the loss is much worse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gradient clipping",
+          "kind": "strong"
+        },
+        {
+          "text": " limits that. Pascanu and colleagues proposed it for recurrent networks, where gradients could explode as they flowed back through many time steps. "
+        },
+        {
+          "text": "Pascanu et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1211.5063"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The usual version clips by the "
+        },
+        {
+          "text": "global norm",
+          "kind": "strong"
+        },
+        {
+          "text": ". We treat the gradients of all parameters as one long vector "
+        },
+        {
+          "kind": "math",
+          "text": "g"
+        },
+        {
+          "text": " and measure its length. If that length is above a threshold "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": ", we scale the whole vector down,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "g \\leftarrow g \\cdot \\min\\left(1, \\frac{c}{\\lVert g \\rVert}\\right)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the direction stays exactly the same, and only the length changes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the example below, or select a stage, to follow the gradient through its norm, its scale factor and the clipped result."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Clipping the gradient (3, 4), with norm 5, to a threshold of 1. It becomes (0.6, 0.8), same direction, norm 1.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, the gradient "
+        },
+        {
+          "kind": "math",
+          "text": "(3,4)"
+        },
+        {
+          "text": " has norm 5. With a threshold of 1, it is scaled by "
+        },
+        {
+          "kind": "math",
+          "text": "1/5"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "(0.6,0.8)"
+        },
+        {
+          "text": ". A gradient with norm below the threshold is left untouched."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the "
+        },
+        {
+          "text": "clip_grad_norm_",
+          "kind": "code"
+        },
+        {
+          "text": " line in our GPT-2 training loop. GPT-3 and LLaMA both clipped at a global norm of 1.0. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But 1.0 is a published choice, not a universal constant. A gradient's typical norm depends on the model size, the loss reduction and the batch, so the right threshold does too."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And clipping limits the gradient that goes into the optimizer, not the step that comes out. AdamW's update also depends on its running averages, so a clipped gradient does not cap the size of the parameter change directly."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "precision-and-numerical-stability",
+      "level": 1,
+      "title": "Precision and Numerical Stability"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Every number in training is stored in some floating-point format, and the format sets both how much memory it takes and how accurately it can be represented."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A floating-point number has a sign, an exponent that sets its scale, and a fraction that sets its precision. So the exponent bits decide the range of values we can represent, and the fraction bits decide how finely we can tell neighboring values apart."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Bit layouts of FP32, BF16 and FP16. BF16 keeps FP32's 8 exponent bits, so it covers a similar range with much less precision. FP16 has more fraction bits but tops out at 65,504.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FP32",
+          "kind": "strong"
+        },
+        {
+          "text": " uses 1 sign bit, 8 exponent bits and 23 fraction bits, for 4 bytes per number. "
+        },
+        {
+          "text": "FP16",
+          "kind": "strong"
+        },
+        {
+          "text": " uses 1, 5 and 10, for 2 bytes. Its largest value is 65,504, and its smallest positive values are around "
+        },
+        {
+          "kind": "math",
+          "text": "6 \\times 10^{-8}"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "BF16",
+          "kind": "strong"
+        },
+        {
+          "text": " uses 1, 8 and 7, also 2 bytes. It keeps FP32's exponent width, so it covers a similar range, but with far fewer digits of precision."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So why not just train in FP32?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Memory is one reason. In FP32, a model's parameters take 4 bytes each, and AdamW adds a gradient and its two running averages, another 12 bytes. So 1 billion parameters already need about 16GB before we store any activations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And 16-bit arithmetic runs much faster on modern GPUs. So most large runs keep the heavy computation in 16 bits, and keep the sensitive parts in 32."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mixed-precision",
+      "level": 2,
+      "title": "Mixed Precision"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Micikevicius and colleagues described how to do this with FP16. The forward and backward passes run in FP16, which roughly halves the memory and bandwidth those tensors need. But the optimizer updates an "
+        },
+        {
+          "text": "FP32 master copy",
+          "kind": "strong"
+        },
+        {
+          "text": " of the weights, and the FP16 weights are copied from it. "
+        },
+        {
+          "text": "Micikevicius et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1710.03740"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow one training step below, either by playing the loop or selecting a stage. Watch where the loss is multiplied by its scale, and where the gradients are divided by it again."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One step of FP16 mixed-precision training. The FP32 master weights are updated, and the loss is scaled up before the backward pass so that small gradients survive in FP16.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The master copy matters because many updates are tiny compared with the weights they change. In FP16, adding such an update to a much larger weight can round it away completely."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The other problem is gradients that are too small. Many gradient values sit below FP16's smallest representable numbers and would become exactly zero. So the loss is multiplied by a "
+        },
+        {
+          "text": "scale factor",
+          "kind": "strong"
+        },
+        {
+          "text": " before the backward pass, which shifts every gradient up into FP16's range. The gradients are divided by the same factor before the update. "
+        },
+        {
+          "text": "Micikevicius et al., 2018, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1710.03740"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That factor has to be chosen with care, because too large a scale overflows past 65,504. Most implementations adjust it automatically, lowering it when they see an overflow."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BF16 sidesteps most of that, because its range is close to FP32's, so its gradients rarely underflow. That is why many recent runs use BF16 instead. Llama 3 405B, for example, reports its throughput in BF16. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But BF16 is not immune to numerical problems. With only 7 fraction bits, it rounds coarsely. So recipes still keep master weights, optimizer state and some sums in FP32. With mixed-precision AdamW, that comes to about 16 bytes per parameter in total, before activations. "
+        },
+        {
+          "text": "Rajbhandari et al., 2020, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " picks up that memory accounting and shows how it is split across devices."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lower precision is also used after training, to make a model cheaper to run. That is "
+        },
+        {
+          "text": "quantization",
+          "kind": "strong"
+        },
+        {
+          "text": ", which stores weights in formats such as 8-bit or 4-bit integers."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "batch-size-and-gradient-accumulation",
+      "level": 1,
+      "title": "Batch Size and Gradient Accumulation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For language models, we usually measure the batch in tokens, the total number of tokens that contribute to one optimizer update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A larger batch gives a less noisy gradient estimate, and it keeps more hardware busy at once. But for a fixed number of tokens, it also means fewer updates. So beyond some point, making the batch bigger mostly spends compute without speeding up learning."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "McCandlish and colleagues found that a simple statistic, the "
+        },
+        {
+          "text": "gradient noise scale",
+          "kind": "strong"
+        },
+        {
+          "text": ", predicts roughly where that point lies. Roughly, it measures how noisy the gradients are compared with their average direction. "
+        },
+        {
+          "text": "McCandlish et al., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1812.06162"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They tested it on tasks ranging from MNIST and ImageNet classifiers to a Billion Word language model, Atari games and Dota. Across them, the noise scale roughly tracked the largest efficient batch size, while both varied over about six orders of magnitude. "
+        },
+        {
+          "text": "McCandlish et al., 2018, Figure 4 and Section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1812.06162"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Their "
+        },
+        {
+          "text": "critical batch size",
+          "kind": "strong"
+        },
+        {
+          "text": " grew over the course of training in their experiments, as the loss fell and the gradients became noisier relative to their signal. That is one reason some runs increase their batch size as training goes on. "
+        },
+        {
+          "text": "McCandlish et al., 2018, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1812.06162"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Published runs show both patterns. GPT-3 ramped its batch up to 3.2M tokens over the first 4 to 12 billion tokens. LLaMA used 4M tokens throughout. And Llama 3 405B started at 4M and doubled to 8M, then to 16M. "
+        },
+        {
+          "text": "Brown et al., 2020, Table 2.1 and Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Table 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "building-a-large-batch",
+      "level": 2,
+      "title": "Building a Large Batch"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how do we reach millions of tokens per update when one GPU holds a few thousand?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We combine two things. "
+        },
+        {
+          "text": "Data parallelism",
+          "kind": "strong"
+        },
+        {
+          "text": " runs copies of the model on different devices, each on its own share of the batch. And "
+        },
+        {
+          "text": "gradient accumulation",
+          "kind": "strong"
+        },
+        {
+          "text": " runs several smaller micro-steps one after another, adding up their gradients before a single update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the effective batch is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{tokens per update} = \\text{tokens per replica} \\times \\text{replicas} \\times \\text{accumulation steps}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow the example below from one replica to the accumulated batch, either by playing it or selecting a stage. Watch the token count grow while the weights wait for the final update."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Eight data-parallel replicas, each processing 2 sequences of 2,048 tokens, accumulated over 16 micro-steps, give 524,288 tokens per optimizer update.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, with 8 replicas, each processing 2 sequences of 2,048 tokens per micro-step, one micro-step covers "
+        },
+        {
+          "kind": "math",
+          "text": "8 \\times 2 \\times 2{,}048 = 32{,}768"
+        },
+        {
+          "text": " tokens. Accumulating 16 micro-steps gives 524,288 tokens per update, and 128 micro-steps give 4,194,304, about 4M."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Note that we count data-parallel "
+        },
+        {
+          "text": "replicas",
+          "kind": "strong"
+        },
+        {
+          "text": ", not GPUs. When one model copy is itself split across several GPUs, those GPUs share a single batch."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The weights must not change until the whole batch is done. And the gradients should be weighted by the number of tokens that actually count toward the loss, so that micro-batches with more real tokens count for more. Here is a sketch in PyTorch, assuming the model returns logits."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "optimizer.zero_grad(set_to_none=True)\ntotal_tokens = sum(int(mask.sum()) for _, _, mask in micro_batches)\nfor x, y, mask in micro_batches:\n    logits = model(x)\n    token_losses = F.cross_entropy(logits.flatten(0, 1), y.flatten(), reduction=\"none\")\n    loss = (token_losses * mask.flatten()).sum() / total_tokens\n    loss.backward()                      # adds to the gradients from earlier micro-batches\ntorch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\noptimizer.step()                         # one update for the whole batch",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dividing by the total token count across all micro-batches gives the same gradient as one large batch of the same tokens. Clipping then happens once, on the completed gradient, not on each micro-batch."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The two are equivalent only up to floating-point rounding, and only for operations that treat each example independently. "
+        },
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " covers how the replicas share their gradients."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A last word on the batch and the learning rate. Goyal and colleagues scaled the learning rate in proportion to the batch size for SGD on ImageNet, and it worked up to about 8,000 images per batch. "
+        },
+        {
+          "text": "Goyal et al., 2017, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.02677"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But that rule was tested for SGD on image classification, not for AdamW on language models. So when the batch changes, the learning rate usually needs to be checked again rather than scaled by a formula."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-training-runs-look-like",
+      "level": 1,
+      "title": "What Training Runs Look Like"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "All of these settings make a run more stable. But they do not make it effortless, and published logs show what large runs are actually like."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta's OPT-175B is one of the best documented. Over about two months of training, hardware failures caused at least 35 manual restarts, and the team estimated more than 70 automatic restarts on top of that. "
+        },
+        {
+          "text": "Zhang et al., 2022, Section 2.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.01068"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The loss also diverged several times. Each time, the team lowered the learning rate and restarted from an earlier checkpoint. They even tried switching to plain SGD for a while, but progress quickly stalled and they went back to AdamW. "
+        },
+        {
+          "text": "Zhang et al., 2022, Section 2.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.01068"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So frequent checkpoints, monitoring for loss spikes and a fast way to roll back are part of the recipe too. "
+        },
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " covers how runs are kept alive across failures."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "Putting It Together"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we can now read the budget side of a recipe. A scaling law estimates how to split compute between the model and the data, under the conditions it was fitted in. Serving costs can move that split toward smaller models trained for longer. And repeated data, longer contexts and different architectures each need their own measurements."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The optimizer settings then decide how well that budget is spent. AdamW sets per-parameter step sizes with decoupled weight decay. The schedule warms up and then decays the global learning rate. Clipping limits unusually large gradients. Mixed precision saves memory and time while keeping the sensitive values in FP32. And the effective batch is set by the tokens per replica, the number of replicas and the accumulation steps."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "None of these values transfers automatically from one run to another. Published recipes are a good starting point, but the real check is the held-out loss and the evaluations we care about, which "
+        },
+        {
+          "text": "Evaluation During Pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " covers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But all of this assumes we already have good training data. In "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ", we look at where that data comes from and how it is prepared."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kaplan et al., Scaling Laws for Neural Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2001.08361"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Porian et al., Resolving Discrepancies in Compute-Optimal Scaling of Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.19146"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hoffmann et al., Training Compute-Optimal Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.15556"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Open and Efficient Foundation Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., Llama 2: Open Foundation and Fine-Tuned Chat Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.09288"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sardana et al., Beyond Chinchilla-Optimal",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2401.00448"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yang et al., Tensor Programs V: Tuning Large Neural Networks via Zero-Shot Hyperparameter Transfer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.03466"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Muennighoff et al., Scaling Data-Constrained Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.16264"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., Effective Long-Context Scaling of Foundation Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2309.16039"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Llama Team, The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Clark et al., Unified Scaling Laws for Routed Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2202.01169"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kingma and Ba, Adam: A Method for Stochastic Optimization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1412.6980"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Loshchilov and Hutter, Decoupled Weight Decay Regularization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1711.05101"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, AdamW",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/generated/torch.optim.AdamW.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Goyal et al., Accurate, Large Minibatch SGD",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.02677"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Loshchilov and Hutter, SGDR: Stochastic Gradient Descent with Warm Restarts",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1608.03983"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Pascanu et al., On the Difficulty of Training Recurrent Neural Networks",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1211.5063"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Micikevicius et al., Mixed Precision Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1710.03740"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rajbhandari et al., ZeRO: Memory Optimizations Toward Training Trillion Parameter Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.02054"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "McCandlish et al., An Empirical Model of Large-Batch Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1812.06162"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et al., OPT: Open Pre-trained Transformer Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.01068"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

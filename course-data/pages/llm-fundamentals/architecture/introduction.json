@@ -1,0 +1,3607 @@
+{
+  "id": "llm-fundamentals/architecture/introduction",
+  "title": "Introduction",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Try asking "
+        },
+        {
+          "text": "ChatGPT",
+          "kind": "link",
+          "href": "https://chatgpt.com/"
+        },
+        {
+          "text": " to write a poem about pizza. As the response appears, notice that it follows both parts of your request by focusing on pizza and using a poetic form."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "095f2da202e5e851bc9835c4c2e718a70babf45dd177a00de793b08675cb3197.gif",
+      "alt": "pizza.gif"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But how did the model get from your request to a poem about pizza?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It first turned your text into numbers, then ran a series of calculations to build a response one small piece at a time."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those calculations depend on numbers stored inside the model, and training is what set them. Working through many examples, the model picked up patterns in language, including how words relate to each other and how different kinds of writing are put together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nobody needed to program a separate rule for writing this particular poem. But that leaves us with an important question."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "How does adjusting numbers help a model learn those patterns in the first place?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand that, we’ll gradually work toward a model architecture called a "
+        },
+        {
+          "text": "Transformer",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "brief-history",
+      "level": 1,
+      "title": "Brief history"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before we try to explain how a model writes a poem, let's take a step back and start with a smaller problem. How could we decide whether an email is spam?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is one example of an "
+        },
+        {
+          "text": "artificial intelligence (AI)",
+          "kind": "strong"
+        },
+        {
+          "text": " task. AI includes approaches built around rules written by people, as well as approaches that learn from examples. Spam detection gives us a way to explore how these approaches differ."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's first try writing the rules ourselves. A simple rule might look for the exact word "
+        },
+        {
+          "text": "lottery",
+          "kind": "code"
+        },
+        {
+          "text": " and mark any email containing it as spam. But what happens when the sender writes "
+        },
+        {
+          "text": "l o t t e r y",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "łöttërÿ",
+          "kind": "code"
+        },
+        {
+          "text": ", or "
+        },
+        {
+          "text": "luttery",
+          "kind": "code"
+        },
+        {
+          "text": " instead?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Throughout this course, you'll find many interactive visuals like the one below. To make them easy to tell apart from the static figures, every interactive is marked with an orange outline. Some of them play once by themselves when they come into view, and clicking anywhere on one stops it so you can explore from there. Just before each one, we'll explain what to try, so you can see for yourself how things work."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below applies a rule like this to two spam emails and two legitimate ones. Each word you select becomes part of the rule, and an email goes to the spam folder if it contains any of them. Start with "
+        },
+        {
+          "text": "lottery",
+          "kind": "code"
+        },
+        {
+          "text": ", then add "
+        },
+        {
+          "text": "l o t t e r y",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A hand-written spam rule applied to two spam emails and two legitimate ones",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "text": "lottery",
+          "kind": "code"
+        },
+        {
+          "text": " alone, the disguised spelling goes straight to the inbox. Adding "
+        },
+        {
+          "text": "l o t t e r y",
+          "kind": "code"
+        },
+        {
+          "text": " catches it, and we could keep adding rules for "
+        },
+        {
+          "text": "łöttërÿ",
+          "kind": "code"
+        },
+        {
+          "text": " and other variations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "However, catching more spellings still leaves another problem. The email about a state lottery report is legitimate, and it lands in the spam folder either way. Recognizing the word alone is not enough to determine whether the message is spam."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So could we learn which patterns matter from examples?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "text": "machine learning",
+          "kind": "strong"
+        },
+        {
+          "text": ", we give a model emails labelled as spam or legitimate. During training, it learns patterns that help distinguish the two. We can then test whether those patterns help it classify emails it hasn't seen before."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But there is still a choice to make about what information we give the model. In many machine learning approaches, we represent each email using "
+        },
+        {
+          "text": "features",
+          "kind": "strong"
+        },
+        {
+          "text": ", such as which words appear or the sender’s domain. We choose what to record, while the model learns how to use that information to classify the email."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the visual below, the features are eight words, underlined wherever they appear. The model gets eight training emails with their labels, and training makes it count how often each word turns up in spam and in legitimate emails. Then it sorts the same four emails the rule saw, none of which were in its training set. Training plays once by itself, and pressing train runs it again."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A spam model trained on eight labelled emails, showing how each word leans and its verdicts on four new emails",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The bars show which way each word leans after training. In the training emails, "
+        },
+        {
+          "text": "prize",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "click",
+          "kind": "code"
+        },
+        {
+          "text": " only ever appear in spam, while "
+        },
+        {
+          "text": "meeting",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "review",
+          "kind": "code"
+        },
+        {
+          "text": " only appear in legitimate emails. So the model lets the state lottery report through, because "
+        },
+        {
+          "text": "report",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "meeting",
+          "kind": "code"
+        },
+        {
+          "text": " pull it the other way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But it still sends the disguised "
+        },
+        {
+          "text": "l o t t e r y",
+          "kind": "code"
+        },
+        {
+          "text": " email to the inbox. That spelling isn't one of the features we chose, so the model never sees it. All it has to go on is "
+        },
+        {
+          "text": "review",
+          "kind": "code"
+        },
+        {
+          "text": ", which leans legitimate, and the absence of every word that leans spam."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Try flipping a few labels and training again. The bars follow the labels, because everything the model knows comes from the examples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The emails here are made up, but the counting approach is a simplified version of a junk-mail filter that Sahami and colleagues described in 1998. Some of their features were phrases taken from an existing hand-written rule set, and their learned filter readily outperformed that rule set. "
+        },
+        {
+          "text": "Sahami et al., 1998",
+          "kind": "link",
+          "href": "https://aaai.org/papers/055-ws98-05-009/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now imagine we want to recognize a cat in a photograph. Which features should we provide? The cat might be sitting or lying down, facing the camera or looking away. Choosing measurements that work across these different images becomes harder."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So could the model learn useful features from the examples too?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One way to do this is with a "
+        },
+        {
+          "text": "neural network",
+          "kind": "strong"
+        },
+        {
+          "text": " (for now, think of it as a model that processes numerical inputs through layers of calculations). During training, the numbers controlling those calculations are adjusted, allowing the network to learn features that help with the task."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deep learning",
+          "kind": "strong"
+        },
+        {
+          "text": " uses multiple layers to learn these features. Each layer builds on the output of the previous one, so later layers can combine simpler features into more complex ones. We’ll look at how these calculations work in the next section."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This idea had already produced useful results by the late 1980s. LeCun and colleagues trained a neural network to recognize handwritten digits, reusing the same small set of weights across different positions in an image. So a detector could respond to a local feature wherever it appeared within the scanned area. "
+        },
+        {
+          "text": "LeCun et al., 1989, Section 4",
+          "kind": "link",
+          "href": "https://proceedings.neurips.cc/paper/1989/file/53c3bce66e43be4f209556518c2fcb54-Paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see how this reuse works, watch the scan below, which starts by itself and moves slowly over its first few positions. Then try another filter on the same digit, or another digit, and press Scan. Step and the position slider let you inspect individual patches. The digits and filters are hand-made for this example, and the weights stay fixed throughout each scan."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A fixed filter moves across a digit, with its weights and a map of signed responses shown alongside",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As the orange window moves, the filter stays the same. What changes is the patch of pixels underneath it. Here, a white pixel has a value of one and a dark pixel has a value of zero. We multiply each pixel value by the corresponding filter weight, then add the results to fill one position in the response map."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the green cells show positive responses and the pink cells show negative ones. Their intensity uses the same scale for every digit and filter. A dark cell has a response of zero, while a dashed cell has not yet been scanned."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here we supplied the filters ourselves. In the researchers' network, training adjusted the shared weights. This example makes their reuse visible, without reproducing that network or training a digit classifier. "
+        },
+        {
+          "text": "LeCun et al., 1989, Section 4",
+          "kind": "link",
+          "href": "https://proceedings.neurips.cc/paper/1989/file/53c3bce66e43be4f209556518c2fcb54-Paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In 2012, a deep learning system called "
+        },
+        {
+          "text": "AlexNet",
+          "kind": "strong"
+        },
+        {
+          "text": " won the ImageNet image-classification competition by a large margin. Its success brought together several things we have been discussing. A large collection of labelled images provided examples to learn from, powerful GPUs made the calculations practical, and improvements in the network’s design and training helped it learn from those examples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The researchers provided labels identifying what the images contained, but they did not manually specify all the visual features the network should use. For example, its first layer learned to respond to edges at different angles and patches of color. These features emerged during training as the network learned to classify images. "
+        },
+        {
+          "text": "Krizhevsky et al., 2012",
+          "kind": "link",
+          "href": "https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below is a simplified stand-in for that idea, not AlexNet itself. A drawing of a car, a cat or a bird passes through three layers of features. The first responds to simple patterns such as edges, the second to shapes and the third to object parts, and the bars at the bottom show the output scores. All three images run through once by themselves. Then choose an image and press run, and click any lit feature to see which earlier features it combines."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "An illustrative three-layer network in which edges combine into shapes and shapes into object parts, showing the features each image switches on",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each image lights up a different set of features, and a feature lights up only when its pattern appears in the drawing. Five of the six first-layer patterns are the kinds AlexNet's first layer learned, edges at different angles, stripes and patches of color. The curve, the shapes, the parts and the output scores are invented to keep the illustration readable. "
+        },
+        {
+          "text": "Krizhevsky et al., 2012, Figure 3",
+          "kind": "link",
+          "href": "https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Later work looked inside a network much like AlexNet. Its second layer responded to corners and combinations of edges and color, its third to textures, and its deeper layers to more class-specific parts and whole objects, such as dog faces. "
+        },
+        {
+          "text": "Zeiler and Fergus, 2014, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1311.2901"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But how does recognizing an object in an image connect to our original question about writing a poem?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The connection is that neural networks can also learn useful patterns from text. Neural language models learn relationships between words and use the surrounding context to make predictions about what comes next. Researchers were exploring this well before AlexNet. "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Modern "
+        },
+        {
+          "text": "large language models (LLMs)",
+          "kind": "strong"
+        },
+        {
+          "text": " develop this idea using large neural networks trained on extensive collections of text. For the GPT-style models we’ll study, a central training task is predicting the next "
+        },
+        {
+          "text": "token",
+          "kind": "strong"
+        },
+        {
+          "text": ", a piece of text that might be a word, part of a word, or punctuation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During generation, the model produces a token, adds it to the existing text, and uses that longer sequence to produce another. Repeating this process lets it build a response a piece at a time. This ability to generate text makes these models an example of "
+        },
+        {
+          "text": "generative AI",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Brown et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We’ve now met several related terms, so let’s put them together. "
+        },
+        {
+          "text": "Artificial intelligence",
+          "kind": "strong"
+        },
+        {
+          "text": " is the broad field. "
+        },
+        {
+          "text": "Machine learning",
+          "kind": "strong"
+        },
+        {
+          "text": " includes approaches that learn from data, and "
+        },
+        {
+          "text": "deep learning",
+          "kind": "strong"
+        },
+        {
+          "text": " is part of machine learning. "
+        },
+        {
+          "text": "Generative AI",
+          "kind": "strong"
+        },
+        {
+          "text": " describes systems that produce content. The GPT-style "
+        },
+        {
+          "text": "language models",
+          "kind": "strong"
+        },
+        {
+          "text": " we’re studying use deep learning to generate text, so they belong to both deep learning and generative AI."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "AI contains machine learning, which contains deep learning. Generative AI overlaps deep learning, and the GPT-style language models we study sit in the overlap.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That brings us back to the poem. We now have an outline of how a model can produce text, but we still need to understand how it learns to make useful predictions. In the next section, we’ll work through a small neural network and follow the calculations ourselves."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "neural-networks",
+      "level": 1,
+      "title": "Neural networks"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We’ve said that neural networks learn by adjusting numbers. "
+        },
+        {
+          "text": "But how do we decide which numbers to change, and by how much?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand that, we’ll work through a small prediction task and follow the calculations. The model will first make a prediction, then compare it with the answer in our training data. That comparison will help us decide how to adjust it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A useful way to think about a neural network is as a function that takes an input and produces an output. We can write this as "
+        },
+        {
+          "kind": "math",
+          "text": "f(x)=y"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " is the input, "
+        },
+        {
+          "kind": "math",
+          "text": "f"
+        },
+        {
+          "text": " is the function the network computes, and "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": " is its output. For the prediction tasks below, we interpret that output as the model’s prediction."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Task"
+            }
+          ],
+          [
+            {
+              "text": "Input "
+            },
+            {
+              "kind": "math",
+              "text": "x"
+            }
+          ],
+          [
+            {
+              "text": "Output "
+            },
+            {
+              "kind": "math",
+              "text": "y"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Spam detection"
+            }
+          ],
+          [
+            {
+              "text": "email text"
+            }
+          ],
+          [
+            {
+              "text": "spam or not"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Image classification"
+            }
+          ],
+          [
+            {
+              "text": "pixels"
+            }
+          ],
+          [
+            {
+              "text": "\"cat\" or \"dog\""
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Movie recommendation"
+            }
+          ],
+          [
+            {
+              "text": "action and comedy scores"
+            }
+          ],
+          [
+            {
+              "text": "like or dislike"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Next-token prediction"
+            }
+          ],
+          [
+            {
+              "text": "preceding tokens"
+            }
+          ],
+          [
+            {
+              "text": "probabilities for the next token"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But writing down the equation doesn’t tell us what "
+        },
+        {
+          "kind": "math",
+          "text": "f"
+        },
+        {
+          "text": " should be. That is what training helps us find. We adjust the numbers inside the network so that its predictions better match the examples we give it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let’s work through a movie preference predictor. Here, "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " contains the action and comedy scores, and "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": " represents the model’s prediction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine we describe each movie using just two features, how much "
+        },
+        {
+          "text": "action",
+          "kind": "strong"
+        },
+        {
+          "text": " and how much "
+        },
+        {
+          "text": "comedy",
+          "kind": "strong"
+        },
+        {
+          "text": " it contains. We’ll represent each feature with a score between 0 and 1, where a larger number means more of that feature."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We’ll use three made-up movies to keep the example small. Alongside each pair of scores, we record whether you liked the movie."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Movie"
+            }
+          ],
+          [
+            {
+              "text": "Action"
+            }
+          ],
+          [
+            {
+              "text": "Comedy"
+            }
+          ],
+          [
+            {
+              "text": "You liked it?"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Movie 1"
+            }
+          ],
+          [
+            {
+              "text": "0.1"
+            }
+          ],
+          [
+            {
+              "text": "0.9"
+            }
+          ],
+          [
+            {
+              "text": "Yes (comedy fan)"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Movie 2"
+            }
+          ],
+          [
+            {
+              "text": "0.8"
+            }
+          ],
+          [
+            {
+              "text": "0.2"
+            }
+          ],
+          [
+            {
+              "text": "No (too much action)"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Movie 3"
+            }
+          ],
+          [
+            {
+              "text": "0.3"
+            }
+          ],
+          [
+            {
+              "text": "0.7"
+            }
+          ],
+          [
+            {
+              "text": "Yes (comedy with some action)"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "embed",
+      "title": "A network with no hidden layers. Comedy and action feed into two raw output scores through four weights and two biases. The scores are converted to probabilities afterward.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We’ll start with a network that has no hidden layers. Its two inputs feed directly into two output neurons, one calculating a score for \"like\" and the other a score for \"dislike.\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each connection has a "
+        },
+        {
+          "text": "weight",
+          "kind": "strong"
+        },
+        {
+          "text": " that multiplies its input. Each output neuron adds these weighted inputs together and then adds a "
+        },
+        {
+          "text": "bias",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These four weights and two biases are the model’s "
+        },
+        {
+          "text": "parameters",
+          "kind": "strong"
+        },
+        {
+          "text": ", the numbers we will adjust during training. The action and comedy scores describe the movie. The parameters determine how the model uses those scores."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For now, the outputs are just scores. We’ll turn them into probabilities after calculating them."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "following-one-training-example",
+      "level": 2,
+      "title": "Following one training example"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let’s trace through Movie 1, which has "
+        },
+        {
+          "kind": "math",
+          "text": "\\text{action}=0.1"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "\\text{comedy}=0.9"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 1. Choose starting values",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Before training, we need starting values for the weights and biases. We’ll use the values below, matching the labels in the diagram. We choose these starting values once. Later predictions use the current parameters, including any changes made during training."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Parameter"
+            }
+          ],
+          [
+            {
+              "text": "Used for"
+            }
+          ],
+          [
+            {
+              "text": "Starting value"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "w_1"
+            }
+          ],
+          [
+            {
+              "text": "Comedy "
+            },
+            {
+              "kind": "math",
+              "text": "\\rightarrow"
+            },
+            {
+              "text": " like"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "-0.3"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "w_2"
+            }
+          ],
+          [
+            {
+              "text": "Action "
+            },
+            {
+              "kind": "math",
+              "text": "\\rightarrow"
+            },
+            {
+              "text": " like"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "0.5"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "w_3"
+            }
+          ],
+          [
+            {
+              "text": "Comedy "
+            },
+            {
+              "kind": "math",
+              "text": "\\rightarrow"
+            },
+            {
+              "text": " dislike"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "0.6"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "w_4"
+            }
+          ],
+          [
+            {
+              "text": "Action "
+            },
+            {
+              "kind": "math",
+              "text": "\\rightarrow"
+            },
+            {
+              "text": " dislike"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "-0.2"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "b_1"
+            }
+          ],
+          [
+            {
+              "text": "Bias for like"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "0.1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "b_2"
+            }
+          ],
+          [
+            {
+              "text": "Bias for dislike"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "0.2"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 2. Calculate the “like” score",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "like_score = (action * w2) + (comedy * w1) + b1\nlike_score = (0.1 * 0.5) + (0.9 * -0.3) + 0.1\nlike_score = 0.05 + (-0.27) + 0.1\nlike_score = -0.12",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 3. Calculate the “dislike” score",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "dislike_score = (action * w4) + (comedy * w3) + b2\ndislike_score = (0.1 * -0.2) + (0.9 * 0.6) + 0.2\ndislike_score = -0.02 + 0.54 + 0.2\ndislike_score = 0.72",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each score is a weighted sum of the inputs, plus a bias. The “dislike” score is larger, but these numbers are not probabilities yet. For one thing, the “like” score is negative."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The same network with Movie 1’s values filled in. Comedy 0.9 on top and action 0.1 below, giving a like score of -0.12 and a dislike score of 0.72.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 4. Convert the scores to probabilities",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " We use "
+        },
+        {
+          "text": "softmax",
+          "kind": "strong"
+        },
+        {
+          "text": " to turn the scores into probabilities between 0 and 1 that sum to 1. A larger score receives a larger probability. Softmax exponentiates each score and divides by the sum of the exponentiated scores. "
+        },
+        {
+          "text": "Softmax definition",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.Softmax.html"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "P(\\text{like})=\\frac{e^{-0.12}}{e^{-0.12}+e^{0.72}}\\approx 0.3015"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "e"
+        },
+        {
+          "text": " is a fixed mathematical constant, approximately "
+        },
+        {
+          "kind": "math",
+          "text": "2.718"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The two probabilities are approximately "
+        },
+        {
+          "kind": "math",
+          "text": "0.30"
+        },
+        {
+          "text": " for “like” and "
+        },
+        {
+          "kind": "math",
+          "text": "0.70"
+        },
+        {
+          "text": " for “dislike.” These are the model’s current estimates. It assigns the higher probability to “dislike,” even though Movie 1 is labelled “like.”"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We’ve now completed a "
+        },
+        {
+          "text": "forward pass",
+          "kind": "strong"
+        },
+        {
+          "text": ", moving from the inputs through the calculations to a prediction. So how do we use the known answer to improve that prediction?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 5. Measure the error",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " First, we need a number that measures how the prediction differs from the target. This is the "
+        },
+        {
+          "text": "loss",
+          "kind": "strong"
+        },
+        {
+          "text": ". Because Movie 1 was liked, we represent its label as "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": " for “like” and "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": " for “dislike.”"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For this example, we’ll square the difference for each output and add the results. Using the rounded probabilities gives us"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L\\approx(1-0.30)^2+(0-0.70)^2=0.49+0.49=0.98."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A smaller loss means the probabilities are closer to the target under this measure. We want training to reduce the loss across our examples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 6. Adjust the parameters",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " We now have a number to reduce. But which parameters should change, and in which direction?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "gradient",
+          "kind": "strong"
+        },
+        {
+          "text": " tells us how the loss changes with small changes to the parameters. We calculate it using "
+        },
+        {
+          "text": "backpropagation",
+          "kind": "strong"
+        },
+        {
+          "text": ", working backward through the calculations that produced the loss. "
+        },
+        {
+          "text": "Computing gradients",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html#computing-gradients"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "An "
+        },
+        {
+          "text": "optimizer",
+          "kind": "strong"
+        },
+        {
+          "text": " then uses these gradients to update the parameters. With gradient descent, the "
+        },
+        {
+          "text": "learning rate",
+          "kind": "strong"
+        },
+        {
+          "text": " controls the size of the step taken in the direction opposite to the gradient. Calculating the gradients and updating the parameters are separate steps. "
+        },
+        {
+          "text": "Updating parameters",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/basics/optimization_tutorial.html#optimizer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For Movie 1, increasing the comedy-to-like weight slightly lowers the loss. To see the effect, let’s change just "
+        },
+        {
+          "kind": "math",
+          "text": "w_1"
+        },
+        {
+          "text": " from "
+        },
+        {
+          "kind": "math",
+          "text": "-0.30"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "-0.29"
+        },
+        {
+          "text": ", keeping everything else fixed. The change of "
+        },
+        {
+          "kind": "math",
+          "text": "0.01"
+        },
+        {
+          "text": " is a small adjustment chosen for this illustration."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When we repeat the calculation using unrounded probabilities, the loss falls from about "
+        },
+        {
+          "kind": "math",
+          "text": "0.976"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "0.970"
+        },
+        {
+          "text": ". The model still predicts “dislike,” but its prediction has moved slightly closer to the target."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You can try this below. It first plays one forward pass for Movie 1, filling in a score at a time with its sum written out. After that, each slider changes one parameter, and the scores, the probabilities and the loss update together. Set "
+        },
+        {
+          "kind": "math",
+          "text": "w_1"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "-0.29"
+        },
+        {
+          "text": " for Movie 1 to repeat the calculation above, then try the other movies."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The movie network with its six parameters on sliders, showing the scores, the like and dislike probabilities and the loss for one movie",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The change readout compares the loss with its value when you picked the movie. For Movie 1, moving "
+        },
+        {
+          "kind": "math",
+          "text": "w_1"
+        },
+        {
+          "text": " from "
+        },
+        {
+          "kind": "math",
+          "text": "-0.30"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "-0.29"
+        },
+        {
+          "text": " lowers it by about "
+        },
+        {
+          "kind": "math",
+          "text": "0.005"
+        },
+        {
+          "text": ". Make the same change for Movie 2, and its loss rises by about "
+        },
+        {
+          "kind": "math",
+          "text": "0.001"
+        },
+        {
+          "text": " instead."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Training Loop",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Putting these steps together gives us the training loop. For this small example, we can work through one movie at a time."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Make a prediction.",
+                "kind": "strong"
+              },
+              {
+                "text": " Run a forward pass using the current parameters."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Calculate the loss.",
+                "kind": "strong"
+              },
+              {
+                "text": " Compare the prediction with the movie’s label."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Run backpropagation.",
+                "kind": "strong"
+              },
+              {
+                "text": " Calculate the gradients of the loss with respect to the parameters."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Update the parameters.",
+                "kind": "strong"
+              },
+              {
+                "text": " Use the optimizer to adjust them with the aim of reducing the loss."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Repeat.",
+                "kind": "strong"
+              },
+              {
+                "text": " Continue with the next example using the updated parameters."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One complete pass through the training data is called an "
+        },
+        {
+          "text": "epoch",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below runs this loop on our three movies, one movie per step, with a learning rate of "
+        },
+        {
+          "kind": "math",
+          "text": "0.5"
+        },
+        {
+          "text": ". It first plays six epochs by itself, slowly for the first three steps. After that, press reset to start over, then one step to train on the movie shown in yellow, or one epoch to go through all three. The chart tracks the average loss after each step, and below it each movie shows its current like and dislike probabilities, the answer it should get and a tick once the prediction is right."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Gradient descent on the three movies, with the average loss after each step and each movie's current like and dislike probabilities",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The average loss does not fall at every step. At the second step, training on Movie 2 makes it worse for a moment, because a change that helps one movie can hurt another. Measured at the end of each epoch, though, it keeps falling. The model first gets all three movies right at step 11, slips back, and keeps all three right from step 17 onward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By repeating these steps, the model can adjust how action and comedy contribute to its predictions. But fitting these three examples is only the beginning. As with our spam filter earlier, we would test it on examples that were not used during training to see whether the pattern is useful."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-movies-to-language",
+      "level": 1,
+      "title": "From Movies to Language"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What if instead of predicting movie preferences, we predict the next letter in a sequence?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's take the unfinished phrase "
+        },
+        {
+          "text": "the cat sat o",
+          "kind": "code"
+        },
+        {
+          "text": ". We can keep the same basic prediction task, but now there are more possible answers. For this example, we'll use lowercase English letters and spaces, giving us 27 possible next characters."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "First, we need to represent the input as numbers. Each character gets an ID, which identifies it, and a vector, which provides the numerical representation the network uses. A vector is simply a list of numbers. We’ll look more closely at this step in "
+        },
+        {
+          "text": "The Embedding Layer",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Our input contains 13 character positions. Unlike the movie's action and comedy scores, the character IDs are labels, not measurements. The network works with the vectors associated with those IDs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Forward Pass",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " represent this numerical input. The network computes a list of 27 scores, one for each possible next character. We can write this as"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "s=f(x)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As in our movie example, we use softmax to turn those scores into probabilities."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "p=\\operatorname{softmax}(s)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " is the list of scores and "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " is the list of probabilities. Using numerical representations to predict a distribution over the next symbol is the same basic idea we encountered in neural language models earlier. "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose the trained model assigns the highest probability to "
+        },
+        {
+          "text": "n",
+          "kind": "code"
+        },
+        {
+          "text": ". If we choose that character, the text becomes "
+        },
+        {
+          "text": "the cat sat on",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Generating Multiple Characters",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now we've chosen "
+        },
+        {
+          "text": "n",
+          "kind": "code"
+        },
+        {
+          "text": ", how do we continue? We use it as part of the next input. But our example has a fixed window of 13 characters, so we remove the first character each time we add another."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Step"
+            }
+          ],
+          [
+            {
+              "text": "Input window"
+            }
+          ],
+          [
+            {
+              "text": "Character chosen"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "the cat sat o",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "n",
+              "kind": "code"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "he cat sat on",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "a space"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "3"
+            }
+          ],
+          [
+            {
+              "text": "e cat sat on ",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "t",
+              "kind": "code"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are illustrative choices. The same operation can continue to build a longer sequence. During this generation example, the model's parameters stay fixed. What changes is the text used as input."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Context Length",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The number of characters available to this model at once is its "
+        },
+        {
+          "text": "context length",
+          "kind": "strong"
+        },
+        {
+          "text": ". Our toy model uses only the latest 13 characters, so earlier characters eventually fall outside its input."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Try it below. The numbered cells hold the 13 characters in the window, and each bar gives the probability of one possible next character. It first generates the three characters from the table by itself. Then click a bar to choose one, and press append to watch the window move. The probabilities are chosen for illustration, not produced by a trained network."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A 13-character input window with the dropped text struck through, and illustrative probabilities for the next character",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each append adds one character on the right and drops the oldest one on the left, so the window always holds 13 characters. Once a character has dropped out, nothing in the input can bring it back."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A larger context window lets a model use more of the preceding text when making its next prediction. But having access to more text does not guarantee that it will use every part equally well. "
+        },
+        {
+          "text": "Liu et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.03172"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The GPT-style models we'll study also work with "
+        },
+        {
+          "text": "tokens",
+          "kind": "strong"
+        },
+        {
+          "text": ", which can represent characters, words, or parts of words. We'll examine that choice in "
+        },
+        {
+          "text": "Tokenization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "building-large-language-models",
+      "level": 1,
+      "title": "Building Large Language Models"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have an outline of how a model can generate text. But where do its parameters come from? To connect our small example to an assistant, we'll look at two broad stages of training."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-1-pre-training",
+      "level": 2,
+      "title": "Phase 1. Pre-training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During pre-training, a language model learns from large collections of text. For next-token prediction, we don't need a person to write an answer for every input. The text itself supplies the targets. This is called "
+        },
+        {
+          "text": "self-supervised learning",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, the sentence “The cat sat on the mat” provides several prediction targets. We'll use whole words here to make the examples easy to read, though actual training uses the model's tokens."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Input"
+            }
+          ],
+          [
+            {
+              "text": "Next word in the text"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "The cat sat on the"
+            }
+          ],
+          [
+            {
+              "text": "mat"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "The cat sat on"
+            }
+          ],
+          [
+            {
+              "text": "the"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "The cat sat"
+            }
+          ],
+          [
+            {
+              "text": "on"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "embed",
+      "title": "A sentence supplies several next-word training examples, each pairing the text so far with the word that comes next.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A passage supplies multiple targets because each position gives us another token to predict. Before training, researchers also prepare the data. For GPT-3, this included filtering web text for quality and removing near-duplicate documents. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model learns by making predictions, calculating a loss, and updating its parameters, just as we did with the movies. The task is larger, but the training loop is the same basic idea. We'll follow it in more detail in "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-3 gives us one concrete example of the scale involved. Its largest model had 175 billion parameters and was trained on 300 billion tokens. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After pre-training, we have a "
+        },
+        {
+          "text": "base model",
+          "kind": "strong"
+        },
+        {
+          "text": ". GPT stands for "
+        },
+        {
+          "text": "Generative Pre-trained Transformer",
+          "kind": "strong"
+        },
+        {
+          "text": ". It generates text, it is pre-trained on text, and it uses a Transformer architecture, which we'll explore next. "
+        },
+        {
+          "text": "Radford et al., 2018",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A base model is trained to continue text. That does not necessarily mean it will respond in the way a user expects. For example, a question might be continued as part of a quiz rather than answered."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-2-post-training",
+      "level": 2,
+      "title": "Phase 2. Post-training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Further training can shape how the model responds to requests. "
+        },
+        {
+          "text": "Instruction fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": " uses examples of prompts and useful responses. These might include"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Instruction"
+            }
+          ],
+          [
+            {
+              "text": "Example response type"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Summarize this article about climate change."
+            }
+          ],
+          [
+            {
+              "text": "A summary of the article"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Write a formal email declining a meeting."
+            }
+          ],
+          [
+            {
+              "text": "A polite email"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Explain photosynthesis to a 5-year-old."
+            }
+          ],
+          [
+            {
+              "text": "A simple explanation"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Additional training can use feedback about which responses people prefer. For example, the InstructGPT researchers first trained on demonstrations, then used comparisons between responses to guide further training. "
+        },
+        {
+          "text": "Ouyang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We'll return to these stages in "
+        },
+        {
+          "text": "the post-training section",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ". For now, the distinction is that pre-training develops a model for predicting text, while post-training can shape how it handles requests."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-transformer-architecture",
+      "level": 1,
+      "title": "The Transformer Architecture"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a way to train a model to predict what comes next. But the useful information may be scattered across the input. How can the model combine information from different positions when making its prediction?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "Transformer",
+          "kind": "strong"
+        },
+        {
+          "text": " gives us one way to do this. We'll focus on the GPT-style models built from this architecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original Transformer, introduced in 2017, was designed for sequence-to-sequence tasks such as translation. It had two parts. The "
+        },
+        {
+          "text": "encoder",
+          "kind": "strong"
+        },
+        {
+          "text": " built representations of the input text. The "
+        },
+        {
+          "text": "decoder",
+          "kind": "strong"
+        },
+        {
+          "text": " used those representations, along with the output produced so far, to generate the next output token. "
+        },
+        {
+          "text": "Vaswani et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The original encoder-decoder Transformer for sequence-to-sequence tasks. The decoder uses both earlier output tokens and representations supplied by the encoder.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For translation, the input might be an English sentence and the output its French translation. The two sides work together, but later models also used encoder-only and decoder-only architectures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what changes when we train these models on text?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "masked-language-modeling-mlm",
+      "level": 2,
+      "title": "Masked Language Modeling (MLM)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One approach is to hide a token and ask the model to recover it using the surrounding text. For example, "
+        },
+        {
+          "text": "The [MASK] sat on the mat",
+          "kind": "code"
+        },
+        {
+          "text": " gives us "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " as the target."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BERT",
+          "kind": "strong"
+        },
+        {
+          "text": " uses a Transformer encoder and learns partly through this kind of "
+        },
+        {
+          "text": "masked language modeling",
+          "kind": "strong"
+        },
+        {
+          "text": ". Its bidirectional attention can use context on both sides of the hidden position. The pre-trained model can then be fine-tuned for tasks such as sentiment classification or extracting an answer from a passage. "
+        },
+        {
+          "text": "Devlin et al., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The comparison below uses words to illustrate the two prediction tasks. The targets come from the example sentence, rather than from a model's predictions. The target moves along the sentence once by itself. Then choose a target word and compare what each task can use."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The sentence The cat sat on the mat with one target word, showing which words next-token prediction and masked prediction can each use",
+      "index": 12
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For next-token prediction, only the words before the target are visible. Masked prediction replaces the target with a mask token and keeps the words on both sides, except at the last word, which has nothing to its right."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "causal-language-modeling-clm",
+      "level": 2,
+      "title": "Causal Language Modeling (CLM)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-style models use a "
+        },
+        {
+          "text": "decoder-only",
+          "kind": "strong"
+        },
+        {
+          "text": " Transformer trained through next-token prediction. For example, the input "
+        },
+        {
+          "text": "The cat sat",
+          "kind": "code"
+        },
+        {
+          "text": " has "
+        },
+        {
+          "text": "on",
+          "kind": "code"
+        },
+        {
+          "text": " as its next-word target in our sentence. "
+        },
+        {
+          "text": "Radford et al., 2018",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The prediction can use the preceding tokens, but not the token it is trying to predict or anything after it. This is the restriction behind "
+        },
+        {
+          "text": "causal language modeling",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "For each target word, the words before it are visible, while the target and everything after it are not. Words stand in for tokens in this illustration.",
+      "index": 13
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is a useful distinction here between the order of the text and the order of the computation. An RNN computes each state from the previous one, which limits parallel work within a sequence. A Transformer can calculate representations at multiple positions in parallel during training. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But parallel computation does not mean unrestricted access to the sentence. In a GPT-style model, a "
+        },
+        {
+          "text": "causal mask",
+          "kind": "strong"
+        },
+        {
+          "text": " keeps each input position from attending to later positions. The representation at "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " can use "
+        },
+        {
+          "text": "The cat",
+          "kind": "code"
+        },
+        {
+          "text": " to predict "
+        },
+        {
+          "text": "sat",
+          "kind": "code"
+        },
+        {
+          "text": ". The representation at "
+        },
+        {
+          "text": "sat",
+          "kind": "code"
+        },
+        {
+          "text": " can use "
+        },
+        {
+          "text": "The cat sat",
+          "kind": "code"
+        },
+        {
+          "text": " to predict "
+        },
+        {
+          "text": "on",
+          "kind": "code"
+        },
+        {
+          "text": ". These predictions can be calculated together during training without exposing either prediction to its answer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During generation, however, each new token still depends on the tokens produced before it. We'll look at the mask itself in "
+        },
+        {
+          "text": "Attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "beyond-text",
+      "level": 3,
+      "title": "Beyond Text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Transformers also appear in image-generation systems, sometimes alongside other architectures. For example, researchers have explored both convolutional latent-diffusion models with attention and diffusion Transformers. "
+        },
+        {
+          "text": "Rombach et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2112.10752"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Peebles and Xie, 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.09748"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, we'll keep our focus on text generation and the next-token prediction task."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-text-generation-works",
+      "level": 2,
+      "title": "How Text Generation Works"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We saw the generation loop with characters. A GPT-style model follows the same pattern with tokens."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 1. Provide an initial sequence.",
+          "kind": "strong"
+        },
+        {
+          "text": " We start with a prompt such as "
+        },
+        {
+          "text": "The cat sat on the",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 2. Calculate next-token probabilities and choose a token.",
+          "kind": "strong"
+        },
+        {
+          "text": " The model produces a probability distribution over its vocabulary. A decoding rule selects a token from that distribution."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 3. Add the token to the sequence and repeat.",
+          "kind": "strong"
+        },
+        {
+          "text": " Suppose the chosen token represents "
+        },
+        {
+          "text": " mat",
+          "kind": "code"
+        },
+        {
+          "text": ", including the leading space. The text is now "
+        },
+        {
+          "text": "The cat sat on the mat",
+          "kind": "code"
+        },
+        {
+          "text": ", and this longer input is used to predict what follows."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Generation can end when an end-of-sequence token is selected or when a configured stopping limit is reached. The parameters stay fixed during this loop. We are using what the model learned during training. "
+        },
+        {
+          "text": "GPT-2 paper",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "GPT-2 sampling implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "breaking-text-into-tokens",
+      "level": 2,
+      "title": "Breaking Text into Tokens"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now let's follow the input through that process. First, we split the text into "
+        },
+        {
+          "text": "tokens",
+          "kind": "strong"
+        },
+        {
+          "text": " and convert them into IDs. A token can represent a word, part of a word, punctuation, or whitespace."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, GPT-4o's "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " tokenizer splits "
+        },
+        {
+          "text": "The cat sat on the mat.",
+          "kind": "code"
+        },
+        {
+          "text": " into seven tokens."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Token text"
+            }
+          ],
+          [
+            {
+              "text": "The",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": " cat",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": " sat",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": " on",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": " the",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": " mat",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": ".",
+              "kind": "code"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ID"
+            }
+          ],
+          [
+            {
+              "text": "976"
+            }
+          ],
+          [
+            {
+              "text": "9059"
+            }
+          ],
+          [
+            {
+              "text": "10139"
+            }
+          ],
+          [
+            {
+              "text": "402"
+            }
+          ],
+          [
+            {
+              "text": "290"
+            }
+          ],
+          [
+            {
+              "text": "2450"
+            }
+          ],
+          [
+            {
+              "text": "13"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With this tokenizer, "
+        },
+        {
+          "text": "Understanding",
+          "kind": "code"
+        },
+        {
+          "text": " is one token, while "
+        },
+        {
+          "text": "ChatGPT",
+          "kind": "code"
+        },
+        {
+          "text": " is split into "
+        },
+        {
+          "text": "Chat",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "GPT",
+          "kind": "code"
+        },
+        {
+          "text": ". The split and the IDs depend on the tokenizer. These examples use the vocabulary defined in "
+        },
+        {
+          "text": "OpenAI's tiktoken implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that "
+        },
+        {
+          "text": "The",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": " the",
+          "kind": "code"
+        },
+        {
+          "text": " are different tokens. Spaces and capitalization are part of what the tokenizer represents. We'll explore these choices and the tokenizer demonstration in "
+        },
+        {
+          "text": "Tokenization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "vectorization",
+      "level": 2,
+      "title": "Vectorization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each token ID selects a learned vector from the model's embedding table. A vector is a list of numbers, so a model with 512-dimensional embeddings would represent each token with 512 numbers. That is an example size, not a requirement of the architecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training can give tokens used in similar contexts similar representations. But these vectors are learned for the prediction task, rather than assigned a fixed meaning by hand. We'll follow that process in "
+        },
+        {
+          "text": "The Embedding Layer",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model also needs information about token positions so that it can use the order of the sequence. We'll examine how this is provided in "
+        },
+        {
+          "text": "Positional Encoding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The vectors then pass through a series of Transformer blocks. Two of the main operations inside each block are attention and a feed-forward network."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "1-attention",
+      "level": 3,
+      "title": "1. Attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Compare "
+        },
+        {
+          "text": "baseball bat",
+          "kind": "code"
+        },
+        {
+          "text": " with "
+        },
+        {
+          "text": "flying bat",
+          "kind": "code"
+        },
+        {
+          "text": ". At the position containing "
+        },
+        {
+          "text": "bat",
+          "kind": "code"
+        },
+        {
+          "text": ", attention can use the preceding context to help distinguish the two uses. In our causal model, it combines information from the current and earlier positions, not from later ones."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "2-the-mlp",
+      "level": 3,
+      "title": "2. The MLP"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Attention mixes information between positions. The "
+        },
+        {
+          "text": "multi-layer perceptron (MLP)",
+          "kind": "strong"
+        },
+        {
+          "text": ", or feed-forward network, then applies a learned nonlinear transformation to each position's vector separately. Within a block, the same MLP parameters are used at each position. "
+        },
+        {
+          "text": "GPT-2 model implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These blocks also include residual connections and normalization, which we'll examine in "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-final-prediction",
+      "level": 2,
+      "title": "The Final Prediction"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After the final block, we use the representation at the last input position to calculate a score for each token in the vocabulary. Softmax converts these scores into next-token probabilities. This is the same scores-to-probabilities step we used in the movie example. "
+        },
+        {
+          "text": "GPT-2 model implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A decoding rule then selects the next token. For example, we can choose the highest-probability token or sample from the distribution. Temperature changes how concentrated the distribution is, while top-k sampling restricts selection to the "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " highest-scoring candidates. These choices affect the generated text, but do not guarantee that it will avoid repetition. "
+        },
+        {
+          "text": "GPT-2 sampling implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That selected token takes us back to the generation loop above."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-predictor-to-assistant",
+      "level": 2,
+      "title": "From Predictor to Assistant"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now connect this process to the pizza poem at the start. For an assistant, the conversation is formatted as model input. A simplified example might look like this."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "System:    You are a helpful assistant.\nUser:      Write a poem about pizza.\nAssistant: [generation begins here]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model generates the assistant's response using parameters learned during training. As we discussed in the post-training section, additional training helps shape how it responds to requests. The chat format supplies the conversation context. It does not train the model anew each time we send a message."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The diagram below shows a historical example from the original GPT setup. Its 12-layer configuration and task-classification output are specific to that setup, rather than requirements for every decoder-only Transformer. Our focus is the path leading to text prediction. "
+        },
+        {
+          "text": "Radford et al., 2018, figure 1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The decoder from the original GPT, read from the bottom up. The block inside the blue frame repeats 12 times.",
+      "index": 14
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Reading it from the bottom, the text and position embeddings enter the first block. Masked self-attention mixes information between positions, and the feed-forward network then works on each position on its own. The lines on the right carry each part's input around it and add it back at the +, and a layer norm follows each addition."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The block inside the blue frame repeats 12 times, and each copy has its own parameters. Placing the layer norm after each addition belongs to the original GPT. GPT-2 moved it to the input of each part instead. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have an outline of the path from text to a prediction. In the coming chapters, we'll work through each part, starting with "
+        },
+        {
+          "text": "how text becomes tokens",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., A Neural Probabilistic Language Model",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Improving Language Understanding by Generative Pre-Training",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1810.04805"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Language Models are Unsupervised Multitask Learners",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Training Language Models to Follow Instructions with Human Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., Lost in the Middle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.03172"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, tiktoken",
+                "kind": "link",
+                "href": "https://github.com/openai/tiktoken"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sahami et al., A Bayesian Approach to Filtering Junk E-Mail",
+                "kind": "link",
+                "href": "https://aaai.org/papers/055-ws98-05-009/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zeiler and Fergus, Visualizing and Understanding Convolutional Networks",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1311.2901"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The following resources provide further explanations and demonstrations."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Understanding LLMs from Scratch Using Middle School Math",
+                "kind": "link",
+                "href": "https://medium.com/data-science/understanding-llms-from-scratch-using-middle-school-math-e602d27ec876"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "3Blue1Brown, Transformers",
+                "kind": "link",
+                "href": "https://www.youtube.com/watch?v=wjZofJX0v4M"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "3Blue1Brown, Attention",
+                "kind": "link",
+                "href": "https://www.youtube.com/watch?v=LPZh9BOjkQs"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Tiktokenizer",
+                "kind": "link",
+                "href": "https://tiktokenizer.vercel.app/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Build a Large Language Model from Scratch",
+                "kind": "link",
+                "href": "https://www.manning.com/books/build-a-large-language-model-from-scratch"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1946 @@
+{
+  "id": "llm-fundamentals/architecture/positional-encoding",
+  "title": "Positional Encoding",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "The Embedding Layer",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ", we turned token IDs into a sequence of vectors. Each vector comes from a learned table, but the lookup gives a token the same vector wherever it appears."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider \"dog bites man\" and \"man bites dog\". The vectors are kept in a different order in each sequence. We do not add all three together. However, the vector for "
+        },
+        {
+          "text": "dog",
+          "kind": "code"
+        },
+        {
+          "text": " does not itself say whether "
+        },
+        {
+          "text": "dog",
+          "kind": "code"
+        },
+        {
+          "text": " came first or last."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how can we give the model an explicit signal about position?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The GPT-1 architecture, with token and position embeddings at the input.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The highlighted part of this GPT-1 diagram shows one approach. We add a position vector to each token embedding before it enters the Transformer blocks. "
+        },
+        {
+          "text": "Radford et al., Figure 1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A recurrent neural network carries information from one step to the next, so order is built into that sequence of computations. But each step depends on the previous one, which limits parallel computation within a training example."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Transformers can compute representations for many token positions in parallel during training. The attention calculation we will study next compares vectors, so we need to consider how position enters those comparisons. Parallel computation itself does not erase the order of the stored sequence. And during ordinary autoregressive generation, new tokens are still produced one after another. "
+        },
+        {
+          "text": "Vaswani et al., Sections 1 and 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In this chapter, we will build an explicit "
+        },
+        {
+          "text": "positional encoding",
+          "kind": "strong"
+        },
+        {
+          "text": " that can be added to each token embedding. This is one way to provide position information. But the causal mask we met in the "
+        },
+        {
+          "text": "introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " also carries a hint about order."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The mask lets each token attend only to itself and the tokens before it. So the first token can see one token, and the tenth can see ten. Haviv et al. trained language models with no positional encoding at all and found that they still learned where each token sat. Their best guess is that the model counts how many tokens it can see. "
+        },
+        {
+          "text": "Haviv et al., Sections 5 and 6",
+          "kind": "link",
+          "href": "https://aclanthology.org/2022.findings-emnlp.99/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-makes-a-good-positional-encoding",
+      "level": 1,
+      "title": "What makes a good positional encoding?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before jumping into solutions, let's think about what we want from the additive encoding we are about to build. We can think of it as a tag attached to each token, saying where that token sits. So what makes a tag useful?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "First, positions should be distinguishable.",
+          "kind": "strong"
+        },
+        {
+          "text": " We would like position 3 and position 7 to receive different vectors, even if the token at both positions is the same. If two positions shared a vector, the encoding could not tell us which of them came first."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below goes back to \"dog bites man\" from the start of this chapter. One panel gives every position its own tag, and the other gives positions 0 and 2 the same tag. The words sort themselves first, while each keeps its tag. Then select a step to follow the comparison, or press sort the words to switch between the two orders."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "dog bites man and man bites dog tagged two ways, one with a different tag at each position and one where positions 0 and 2 share a tag",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With a different tag at each position, the sorted sentences still differ, because each word carries the place it came from. When positions 0 and 2 share a tag, the two sentences become identical, so the tags can no longer tell them apart."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Second, offsets should have a regular relationship.",
+          "kind": "strong"
+        },
+        {
+          "text": " Moving from position 5 to 6 and from position 99 to 100 both mean moving one token forward. We would like our representation to make that shared relationship accessible. The original Transformer paper explains why. Its authors hoped this would let the model easily learn to use relative positions, such as \"the token just before this one.\" "
+        },
+        {
+          "text": "Vaswani et al., Section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the visual below, each tag is a hand on a dial. On the left, one step always turns the hand by the same amount. On the right, the turns shrink as we move along. The positions climb by themselves first. Then drag through them and compare the turn between neighboring tokens."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Two dials, one turning 12 degrees per position and one whose steps shrink as the position grows",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On the left, every step turns the hand by 12°, so \"one token back\" looks the same wherever we are. On the right, the step from 0 to 1 turns about 62°, while the step from 23 to 24 turns less than 4°."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Third, it would be useful to calculate encodings for longer inputs.",
+          "kind": "strong"
+        },
+        {
+          "text": " A formula could let us produce a vector for a position we have not used before. Whether the trained model works well there is a separate question. This goal matters because text at use time can be longer than anything seen in training. It was also one of the original authors' reasons for choosing a formula over a learned table. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Below, a sentence grows past the positions used in training, which here are 0 to 7. It grows from six words to ten by itself first. Then add or remove words and compare a formula with a stored table."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A sentence tagged by a formula and by a table that stores eight positions, with the words past position 7 marked",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The formula keeps making tags, while the table has nothing for position 8 onward. Whether a model handles those new positions well is a separate question, as the goal above says."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Fourth, a predictable pattern could help us express these relationships.",
+          "kind": "strong"
+        },
+        {
+          "text": " Rather than choosing every vector independently, we can look for a rule that connects them. A rule is also how we reach the second and third goals. It lets us compute positions we have not seen, and a well-chosen rule can make every step look alike."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are design goals for this approach, not conditions that every position mechanism must satisfy. Learned position tables are another valid choice, which we will return to at the end."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's explore a few simple approaches and see what each one gives us.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "attempt-1-just-add-the-position-number",
+      "level": 2,
+      "title": "Attempt 1: Just add the position number"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The simplest idea is to use the position number itself. The first token is at position 0, the next at 1, and so on. We add that number to every coordinate of the token's embedding."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's reuse the hand-built vectors from "
+        },
+        {
+          "text": "the previous chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ". With "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " at position 127, its embedding becomes"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "[0.95,\\ 0.02] + [127,\\ 127] = [127.95,\\ 127.02]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By the four goals above, this attempt actually does well. Every position gets a different vector, each step forward adds the same amount, and the rule works for any length."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But look at the size of the result. The embedding values are below 1, while the position adds 127 to each of them. Nearly all of the new vector now comes from the position. The token's values are still in there, and subtracting 127 would recover them exactly. They have just become small differences on top of a very large number."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Direction shows the effect most clearly. At position 0, cat and airplane point about 88° apart. At position 100, they are only about half a degree apart. By cosine similarity, the direction comparison from the previous chapter, they now look almost the same."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below draws cat, dog and airplane after the position is added to both of their coordinates. It steps through 0, 1, 10 and 127 by itself first. Then drag the position, or jump to one of the marked values, and compare the drawing to scale with the zoomed view of the tips."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "cat, dog and airplane vectors after adding the position number, drawn to scale and zoomed in on their tips, with the angle between cat and airplane",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Every step moves all three tips along the same diagonal, so their directions converge as the position grows."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is also a practical reason to keep inputs small. Training is known to converge faster when a network's inputs have zero mean and unit variance. "
+        },
+        {
+          "text": "Ioffe and Szegedy, 2015, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/1502.03167"
+        },
+        {
+          "text": " Adding the position number pushes the inputs further from that the longer the text gets."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is a second, quieter issue. Every coordinate moves by the same amount, so the position only ever pushes the vector along one diagonal direction. The rest of the vector carries no information about position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In a model like GPT-2, that diagonal push would vanish completely. "
+        },
+        {
+          "text": "Layer normalization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", which we will meet in a later chapter, subtracts the average of a vector's coordinates before rescaling it. Adding 127 to every coordinate raises that average by exactly 127, so the subtraction removes it again. "
+        },
+        {
+          "text": "Ba et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1607.06450"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-2 applies layer normalization "
+        },
+        {
+          "text": "before every attention and feed-forward step",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-complete-transformer-block",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". So none of those steps would see this position signal, and only the causal mask from the start of this chapter would still hint at order. "
+        },
+        {
+          "text": "GPT-2 implementation, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "norm",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " and ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "block",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What goes wrong here is something our list left out. We would also like the position values to stay in a similar range to the embedding values."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So let's first try controlling the size of that offset.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "attempt-2-scale-positions-to-fit-between-0-and-1",
+      "level": 2,
+      "title": "Attempt 2: Scale positions to fit between 0 and 1"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To keep the values small, we could divide each position by the length of the text. With "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " tokens and zero-based position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", the value is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{p}{n-1}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first token gets 0, the last gets 1, and the rest are spread evenly in between. A text with a single token can simply get 0."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Every value now stays between 0 and 1, which fixes the size problem from Attempt 1. But the value depends on how long the text is."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Take "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " at position 1. In \"the cat sat\", with three tokens, it gets "
+        },
+        {
+          "kind": "math",
+          "text": "1/2 = 0.5"
+        },
+        {
+          "text": ". In \"the cat sat on the\", with five tokens, it gets "
+        },
+        {
+          "kind": "math",
+          "text": "1/4 = 0.25"
+        },
+        {
+          "text": ". So the same position receives different values. And 0.5 now means position 1 in the first text but position 2 in the second."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The gap between neighbors changes too. It is 0.5 in the three-token text and 0.25 in the five-token text. A one-token step no longer looks the same everywhere, which breaks our second goal."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Generation makes this worse. As we saw in the "
+        },
+        {
+          "text": "introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#how-text-generation-works",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", a model generates text one token at a time, so "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " grows with every new token. Each time it does, every token except the first would get a new value."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the visual below, the first text always has three tokens. The second grows from three tokens to eight by itself first. Then add or remove tokens and watch cat, and every other token, move."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Position values p over n minus 1 for a three-token text and for a text of adjustable length, with cat at position 1 marked",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the second text, cat sits at 0.25 with five tokens and falls to about 0.14 with eight, while in the first it stays at 0.5."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is nothing inherently wrong with encoding a fractional location. It just does not give each position a stable value of its own."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Could we keep the values small without dividing by the sequence length?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "attempt-3-binary-encoding",
+      "level": 2,
+      "title": "Attempt 3: Binary Encoding"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What if we write each position in binary and use the bits as coordinates? Each coordinate is then 0 or 1, so the values stay small without dividing by the length. A position gets the same bits no matter how long the text is."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, position 5 is "
+        },
+        {
+          "text": "101",
+          "kind": "code"
+        },
+        {
+          "text": " in binary. If we put the lowest-value bit first, its five-bit vector is "
+        },
+        {
+          "kind": "math",
+          "text": "[1, 0, 1, 0, 0]"
+        },
+        {
+          "text": ". With "
+        },
+        {
+          "kind": "math",
+          "text": "b"
+        },
+        {
+          "text": " bits we can represent positions 0 through "
+        },
+        {
+          "kind": "math",
+          "text": "2^b - 1"
+        },
+        {
+          "text": ", so the five bits in the visual below cover positions up to 31."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each bit changes at its own rate."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The first coordinate follows "
+              },
+              {
+                "kind": "math",
+                "text": "0, 1, 0, 1, \\ldots"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The second follows "
+              },
+              {
+                "kind": "math",
+                "text": "0, 0, 1, 1, \\ldots"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The third stays at 0 for four positions, then at 1 for four positions."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But crossing a binary boundary can change several coordinates at once. Going from 6 to 7 changes one bit. Going from 7 to 8 changes four. Keeping the lowest bit first, we get"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\n7 &\\longrightarrow [1, 1, 1, 0, 0] \\\\\n8 &\\longrightarrow [0, 0, 0, 1, 0].\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Euclidean distance between two bit vectors is the square root of the number of bits that differ. So the step from 6 to 7 has length 1, and the step from 7 to 8 has length 2, even though both move forward by one position. Compare that with the dial in the second goal, where every step turned the hand by the same 12°."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below plays three example steps first. Then drag through the steps yourself. The grid shows the five bits of every position from 0 to 31, with the bits that change on the chosen step outlined in pink. The bars at the bottom show the length of every one-position step."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Five-bit codes for positions 0 to 31, the bits that change on one step, and the length of every one-position step",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The longest step, from 15 to 16, changes all five bits."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So binary fixes the problems of the first two attempts, but it fails our second goal. The size of a one-token step depends on which boundary we cross. That does not prove a neural network cannot use binary positions, but it gives an irregular relationship between offsets."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The bit patterns also suggest a direction. Different coordinates already change at different rates. Could we keep that idea while replacing the abrupt switches with smooth waves?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sinusoidal-positional-encoding",
+      "level": 1,
+      "title": "Sinusoidal Positional Encoding"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This brings us to the "
+        },
+        {
+          "text": "sinusoidal positional encoding",
+          "kind": "strong"
+        },
+        {
+          "text": " used in the original Transformer. It assigns sine and cosine waves of different frequencies to different coordinates. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will build position vectors with 512 coordinates. That is the width of the token vectors in the original base model, and the two have to match because we add them coordinate by coordinate. "
+        },
+        {
+          "text": "Vaswani et al., Sections 3.1 and 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 1. Organizing 512 Dimensions into Pairs",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " We organize the 512 coordinates into "
+        },
+        {
+          "text": "256 pairs",
+          "kind": "strong"
+        },
+        {
+          "text": ", and use "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " for the "
+        },
+        {
+          "text": "pair index",
+          "kind": "strong"
+        },
+        {
+          "text": " rather than the coordinate. Pair "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " holds a sine at coordinate "
+        },
+        {
+          "kind": "math",
+          "text": "2i"
+        },
+        {
+          "text": " and a cosine at "
+        },
+        {
+          "kind": "math",
+          "text": "2i+1"
+        },
+        {
+          "text": ", so pair 1 occupies coordinates 2 and 3."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "512 coordinates read as 256 pairs, with the sine at coordinate 2i and the cosine at 2i + 1.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 2. Why Pairs?",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Think about a point moving around a circle. Its sine value gives one coordinate, but that coordinate alone does not tell us which side of the circle it is on. Adding cosine supplies the other coordinate."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, the angles 0 and "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi"
+        },
+        {
+          "text": " radians have the same sine value but different cosine values."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A pair as a point on a circle. Angles 0 and π share a sine of 0, and only the cosine tells them apart.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are angles, not positions. Together, the two values pin down exactly where the point is on the circle. After a full turn of "
+        },
+        {
+          "kind": "math",
+          "text": "2\\pi"
+        },
+        {
+          "text": " radians, it comes back to the same place, which is why we will use several pairs turning at different speeds."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 3. Different Pairs, Different Speeds",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Each pair oscillates at a different speed. Pair 0 changes fastest, pair 1 changes slightly more slowly, and pair 255 changes slowest."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We control that speed by dividing the position by a number. A larger denominator means a smaller change in angle at each step, so the wave changes more slowly."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 4. The Formula",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " For zero-based position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " and even vector width "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ", the encoding is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\n\\operatorname{PE}(p, 2i) &= \\sin\\!\\left(\\frac{p}{10000^{2i/d}}\\right), \\\\\n\\operatorname{PE}(p, 2i+1) &= \\cos\\!\\left(\\frac{p}{10000^{2i/d}}\\right).\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " runs through "
+        },
+        {
+          "kind": "math",
+          "text": "0,1,2,\\ldots"
+        },
+        {
+          "text": ", while "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " runs through the pairs from "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "d/2-1"
+        },
+        {
+          "text": ". In our example, "
+        },
+        {
+          "kind": "math",
+          "text": "d=512"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " goes up to 255. The angles inside sine and cosine are measured in radians."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nothing in the formula depends on 512. Any even width works, since the coordinates come in pairs. The larger model in the same paper used "
+        },
+        {
+          "kind": "math",
+          "text": "d=1024"
+        },
+        {
+          "text": ", which gives 512 pairs. "
+        },
+        {
+          "text": "Vaswani et al., Table 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The base "
+        },
+        {
+          "kind": "math",
+          "text": "10000"
+        },
+        {
+          "text": " is the choice made in the original paper. Together with "
+        },
+        {
+          "kind": "math",
+          "text": "2i/d"
+        },
+        {
+          "text": ", it spreads the pairs across different frequencies."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 5. Calculating the Denominator",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Let's call the denominator "
+        },
+        {
+          "kind": "math",
+          "text": "a_i = 10000^{2i/d}"
+        },
+        {
+          "text": ". For "
+        },
+        {
+          "kind": "math",
+          "text": "d=512"
+        },
+        {
+          "text": ", it starts at "
+        },
+        {
+          "kind": "math",
+          "text": "a_0 = 1"
+        },
+        {
+          "text": " and grows by the same factor, "
+        },
+        {
+          "kind": "math",
+          "text": "10000^{2/512} \\approx 1.036633"
+        },
+        {
+          "text": ", from one pair to the next. So "
+        },
+        {
+          "kind": "math",
+          "text": "a_1 \\approx 1.036633"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "a_{50} \\approx 6.042964"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "a_{255} \\approx 9646.616199"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the first pair uses angle "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", while pair 50 uses the smaller angle "
+        },
+        {
+          "kind": "math",
+          "text": "p/6.042964"
+        },
+        {
+          "text": ", approximately."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 6. Putting It All Together",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Let's calculate position 1 for the first four dimensions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For pair 0, "
+        },
+        {
+          "kind": "math",
+          "text": "a_0=1"
+        },
+        {
+          "text": ", so"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{PE}(1,0)=\\sin(1)\\approx0.841,\\qquad\n\\operatorname{PE}(1,1)=\\cos(1)\\approx0.540."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For pair 1, "
+        },
+        {
+          "kind": "math",
+          "text": "a_1=10000^{2/512}\\approx1.036633"
+        },
+        {
+          "text": ". This pair occupies dimensions 2 and 3, giving"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{PE}(1,2)=\\sin(1/a_1)\\approx0.822,\\qquad\n\\operatorname{PE}(1,3)=\\cos(1/a_1)\\approx0.570."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The vector therefore begins "
+        },
+        {
+          "kind": "math",
+          "text": "[0.841,\\ 0.540,\\ 0.822,\\ 0.570,\\ldots]"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 7. Visualizing the Waves",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Now let's draw these waves with position along the horizontal axis. At a particular position, read one value from each wave. Those values form that position's vector."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Moving to the next token means sampling every wave one position further along. The early pairs change relatively quickly, while the later pairs change slowly. Every coordinate stays between "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the visual below, five of the 256 pairs are drawn as hands on dials, with the sine coordinate of each pair across positions 0 to 100 underneath. The position runs from 0 to 100 by itself first. Then drag it, pick an offset and drag again."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Five sine and cosine pairs drawn as hands on dials, with their wavelengths and the sine coordinate of each pair across positions",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pair 0 turns a full circle about every six positions, while pair 255 barely moves across the whole range."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 8. How Fast Does Each Pair Change?",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " A sine wave completes one full cycle over "
+        },
+        {
+          "kind": "math",
+          "text": "2\\pi"
+        },
+        {
+          "text": " radians. Since we divide position by "
+        },
+        {
+          "kind": "math",
+          "text": "a_i"
+        },
+        {
+          "text": ", its wavelength in position units is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\lambda_i = 2\\pi a_i."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So pair 0 completes a full turn about every 6.28 positions, and pair 1 about every 6.51. Pair 50 takes about 37.97 positions, and pair 255 about 60,611. The λ values in the visual above show the same spread."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Positions are whole numbers, though, so a wavelength of 6.28 does not make the values repeat exactly every six tokens. The curve is sampled at slightly different points on each turn."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 9. Visualizing All Dimensions at Once",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " The highlighted column moves through several positions by itself first. Then drag the position to choose a column, or point at a cell to stop and read its value."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Sinusoidal encodings for positions 0 to 199 across all 512 dimensions, with one position's column highlighted",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In this heatmap, positions run from left to right and dimensions run from top to bottom. Each column is one position vector, with color representing the value of each coordinate. Yellow is positive and blue is negative."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The early pairs near the top change rapidly across positions. The later pairs near the bottom change slowly across the displayed range. Sine and cosine occupy alternating rows, so neighboring rows can have different colors even when both change slowly."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This gives the model position signals at several scales. It does not assign a separate meaning such as \"word detail\" or \"long-range understanding\" to each pair. How the model uses those signals depends on training."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 10. The Same Offset, the Same Turn",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Moving by the same offset always changes a pair's angle by the same amount, wherever we start."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For pair "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", moving from position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "p+k"
+        },
+        {
+          "text": " adds "
+        },
+        {
+          "kind": "math",
+          "text": "k/a_i"
+        },
+        {
+          "text": " to its angle. The sine and cosine addition formulas therefore give"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{bmatrix}\n\\sin((p+k)/a_i) \\\\\n\\cos((p+k)/a_i)\n\\end{bmatrix}\n=\n\\begin{bmatrix}\n\\cos(k/a_i) & \\sin(k/a_i) \\\\\n-\\sin(k/a_i) & \\cos(k/a_i)\n\\end{bmatrix}\n\\begin{bmatrix}\n\\sin(p/a_i) \\\\\n\\cos(p/a_i)\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The matrix depends on the offset "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " and the pair's frequency, but not on the starting position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ". Applying these small matrices to all the pairs gives a linear transformation "
+        },
+        {
+          "kind": "math",
+          "text": "M_k"
+        },
+        {
+          "text": " for the full vector."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{PE}(p+k)=M_k\\operatorname{PE}(p)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You can check this in the dials visual above. Pick an offset and drag the position. Each wedge, the turn between "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "p+k"
+        },
+        {
+          "text": ", keeps its size."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So \"three positions later\" has the same mathematical relationship wherever it occurs. This was one motivation for the original design. It gives the model a regular structure to work with, without guaranteeing that training will make use of it in any particular way. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also evaluate the formula beyond the positions seen during training. But calculating a vector for a longer input does not guarantee good predictions on that input. Experiments in the ALiBi paper show why that distinction matters for sinusoidal encodings. "
+        },
+        {
+          "text": "Press et al., Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/2108.12409"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now let's add the encodings to a short sequence. For this example, assume \"The cat sat\" has three tokens. The token-vector values below are illustrative, and we show only their first three coordinates."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The first three coordinates of \"The cat sat\", with each token vector plus its position encoding.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The addition happens separately at every position, as the figure shows. Each output vector now combines a token representation with an explicit position signal."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the original Transformer, the token embedding is multiplied by "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{d}"
+        },
+        {
+          "text": " before this addition. The illustrative token vectors above can be read as the values after that scaling. If "
+        },
+        {
+          "kind": "math",
+          "text": "E[t_p]"
+        },
+        {
+          "text": " is the embedding-table row for token ID "
+        },
+        {
+          "kind": "math",
+          "text": "t_p"
+        },
+        {
+          "text": ", the original input construction is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "x_p=\\sqrt{d}\\,E[t_p]+\\operatorname{PE}(p)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This scaling is a model choice, rather than a rule for every Transformer. "
+        },
+        {
+          "text": "Vaswani et al., Sections 3.4 and 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS4"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "a-note-on-modern-llms",
+      "level": 1,
+      "title": "A Note on Modern LLMs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have built position vectors from a fixed formula. But we could also learn them, using a table much like the token embedding table from the previous chapter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-2 uses this approach. Its position table has one row per supported position and the same width as its token embeddings. Training updates the position vectors along with the other parameters. They do not have to follow sine and cosine waves. "
+        },
+        {
+          "text": "GPT-2 model implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original GPT-3 models also used learned position embeddings. For the "
+        },
+        {
+          "text": "175-billion-parameter configuration",
+          "kind": "strong"
+        },
+        {
+          "text": ", the context length was 2,048 tokens and the model width was 12,288. Its position table therefore has shape "
+        },
+        {
+          "kind": "math",
+          "text": "2048\\times12288"
+        },
+        {
+          "text": ". The smaller configurations have different widths. "
+        },
+        {
+          "text": "Brown et al., Section 2.1 and Table 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A table with 2,048 rows has indices 0 through 2,047. The unmodified table has no row for position 2,048, the 2,049th token. Extending that range requires changing how positions are represented or handled. A fixed sinusoidal formula avoids the missing-row problem, but, as we saw, that alone does not solve length generalization."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Another approach is "
+        },
+        {
+          "text": "RoPE",
+          "kind": "strong"
+        },
+        {
+          "text": ", which applies position-dependent rotations to queries and keys inside attention. It uses sine and cosine too, but does not work by adding the position vectors we just built to the input embeddings. "
+        },
+        {
+          "text": "Su et al., RoFormer",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand that distinction, we first need to understand what queries and keys do. So in "
+        },
+        {
+          "text": "Attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ", we'll follow how tokens use their representations to gather information from one another."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Improving Language Understanding by Generative Pre-Training",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GPT-2 model implementation",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Haviv et al., Transformer Language Models without Positional Encodings Still Learn Positional Information",
+                "kind": "link",
+                "href": "https://aclanthology.org/2022.findings-emnlp.99/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Press et al., Train Short, Test Long",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2108.12409"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ioffe and Szegedy, Batch Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1502.03167"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ba et al., Layer Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1607.06450"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The following resources provide further explanations."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Amirhossein Kazemnejad, Transformer Architecture. The Positional Encoding",
+                "kind": "link",
+                "href": "https://kazemnejad.com/blog/transformer_architecture_positional_encoding/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "C. Fleetwood, You Could Have Designed State of the Art Positional Encoding",
+                "kind": "link",
+                "href": "https://fleetwood.dev/posts/you-could-have-designed-SOTA-positional-encoding"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Machine Learning Mastery, A Gentle Introduction to Positional Encoding",
+                "kind": "link",
+                "href": "https://machinelearningmastery.com/a-gentle-introduction-to-positional-encoding-in-transformer-models-part-1/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "BrainDrain, Positional Encoding",
+                "kind": "link",
+                "href": "https://www.youtube.com/watch?v=T3OT8kqoqjc"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

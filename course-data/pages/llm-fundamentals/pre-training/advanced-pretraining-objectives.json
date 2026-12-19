@@ -1,0 +1,1821 @@
+{
+  "id": "llm-fundamentals/pre-training/advanced-pretraining-objectives",
+  "title": "Advanced Pretraining Objectives",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You've chosen a model, assembled the data, and worked out how to train it. But does the training recipe have to stay fixed from the first token to the last?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We might change which examples the model sees, increase its context length, continue on a new domain, or finish with a different learning-rate schedule. These changes often keep the same next-token prediction objective. What changes is the data that supplies the gradients, the context available for each prediction, or the size of the updates."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the useful question is what each change improves within the training budget. If we change the data and the schedule together, it becomes harder to tell which part helped. Let's start with the order in which the model sees its examples."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "curriculum-learning-and-phased-training",
+      "level": 1,
+      "title": "Curriculum Learning and Phased Training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Children learn addition before algebra. That gives us an appealing analogy for training a model. Perhaps it helps to start with simpler examples and introduce more difficult ones as learning progresses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the idea behind an easy-to-hard curriculum. We need a way to rank examples by difficulty and a schedule for changing which examples are available."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "An easy-to-hard curriculum gradually expands the eligible training subset. This illustrates one possible schedule, not evidence that it outperforms random sampling.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Adapted from ",
+          "kind": "em"
+        },
+        {
+          "text": "Wang, Chen and Zhu, 2021, A Survey on Curriculum Learning, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2010.13166"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The hope is that some patterns become easier to learn after the model has acquired related patterns. Starting with a restricted subset could then make early updates more useful."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the restriction could also withhold useful diversity. Difficult text still contains predictable tokens, so it can contribute to learning early in the run. We need to test the ordering, beginning with what we actually mean by difficulty."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "word-rarity-as-a-difficulty-measure",
+      "level": 2,
+      "title": "Word Rarity as a Difficulty Measure"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One simple proxy for difficulty is word rarity. Compare \"The cat sat on the mat\" with \"The feline perched on the tatami.\" The second sentence uses less common vocabulary, although its structure is similar. A curriculum might introduce sentences containing frequent words first."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But rarity is only a proxy. A rare technical term can be predictable in a familiar context, while a common word can be surprising. Word frequency, tokenizer frequency, and the model's prediction loss are different quantities."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That gives us a possible ranking. We still need a schedule for introducing the examples."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "competence-based-curriculum",
+      "level": 2,
+      "title": "Competence-Based Curriculum"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A competence-based curriculum gradually increases the fraction of data eligible for sampling. Suppose examples have been ranked from easiest to hardest. A competence value of "
+        },
+        {
+          "kind": "math",
+          "text": "0.2"
+        },
+        {
+          "text": " could allow sampling from the easiest fifth. As the value reaches "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": ", the full dataset becomes available."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Platanios and colleagues tested this idea in neural machine translation, using sentence length and word rarity as difficulty measures. Their competence threshold followed a schedule, so the name did not mean they were directly measuring what the model understood. "
+        },
+        {
+          "text": "Platanios et al., 2019, Section 2",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1119/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At each step, sample from the eligible subset. As the threshold rises, harder examples become available, but the earlier examples remain eligible too. So this is more than sorting the corpus and reading through it once."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That gives us a scheduling method. Whether the same method helps broad decoder pretraining is a separate question, which we will return to below."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "domain-based-phased-training",
+      "level": 2,
+      "title": "Domain-Based Phased Training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also change sampling without ranking individual examples by difficulty. A domain-based plan changes which kinds of data the model sees at different stages."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This builds on "
+        },
+        {
+          "text": "data mixing",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#data-mixing",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ". A fixed mixture gives each source a stable sampling share. A phased mixture changes those shares over time. It can still include code, prose, and other sources in every phase."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is a hypothetical example. Train for "
+        },
+        {
+          "kind": "math",
+          "text": "60"
+        },
+        {
+          "text": " billion tokens with "
+        },
+        {
+          "kind": "math",
+          "text": "20\\%"
+        },
+        {
+          "text": " code, then "
+        },
+        {
+          "kind": "math",
+          "text": "40"
+        },
+        {
+          "text": " billion tokens with "
+        },
+        {
+          "kind": "math",
+          "text": "40\\%"
+        },
+        {
+          "text": " code. The total code exposure is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "60\\text{B}\\times0.2+40\\text{B}\\times0.4=28\\text{B tokens}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A constant "
+        },
+        {
+          "kind": "math",
+          "text": "28\\%"
+        },
+        {
+          "text": " code mixture over the same "
+        },
+        {
+          "kind": "math",
+          "text": "100"
+        },
+        {
+          "text": " billion tokens gives the same total exposure. So comparing those runs helps separate the effect of timing from the effect of simply adding more code."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Aryabumi and colleagues studied staged code exposure using 470M and 2.8B models. One comparison used "
+        },
+        {
+          "kind": "math",
+          "text": "200"
+        },
+        {
+          "text": " billion tokens from a code-and-markup corpus, followed by "
+        },
+        {
+          "kind": "math",
+          "text": "200"
+        },
+        {
+          "text": " billion tokens with a "
+        },
+        {
+          "kind": "math",
+          "text": "10\\%"
+        },
+        {
+          "text": " code share. The later phase retained some code to limit the distribution shift. "
+        },
+        {
+          "text": "Aryabumi et al., 2024, Sections 3.1 and 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2408.10914"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The staged and fixed-mixture recipes gave different tradeoffs across natural-language, world-knowledge, and code tasks. They also differed in total code exposure, so their results do not isolate timing alone. The code-share sweep is covered in "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#code-in-the-mix",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-the-pretraining-experiments-show",
+      "level": 1,
+      "title": "What the Pretraining Experiments Show"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what happens when curricula are tested during language-model pretraining?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Zhang and colleagues trained over 200 models, from 0.5B to 3B parameters, on up to 100 billion tokens. They tested limited-data, unlimited-data and continued-training settings. "
+        },
+        {
+          "text": "Zhang et al., 2026 revision",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2506.11300v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Some curricula reached the random baseline's performance earlier. And a curriculum warmup followed by random sampling retained gains at the end of training. But the result depended on the difficulty measure and the strategy, and even the largest runs were far from a multi-trillion-token budget. "
+        },
+        {
+          "text": "Zhang et al., 2026 revision",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2506.11300v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So start with random sampling from a carefully chosen mixture. Then test the proposed curriculum at the same model size and training budget. Keep total source exposure comparable when the question is ordering."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the difficulty ranking uses model scores, producing those scores adds work. Include that cost and the data-pipeline overhead when comparing efficiency. Ordering is one part of the recipe. Sequence length gives us another way to change what each training example asks the model to do."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "long-context-extension",
+      "level": 1,
+      "title": "Long-Context Extension"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A model trained on short sequences may need to process a whole document or a long conversation. One approach is to continue training an existing model at longer lengths, adapting its positional scheme along the way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Longer sequences change the cost. For dense attention, increasing a full sequence from "
+        },
+        {
+          "kind": "math",
+          "text": "2,048"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "131,072"
+        },
+        {
+          "text": " tokens multiplies its length by "
+        },
+        {
+          "kind": "math",
+          "text": "64"
+        },
+        {
+          "text": " and its attention-pair work by about "
+        },
+        {
+          "kind": "math",
+          "text": "64^2=4,096"
+        },
+        {
+          "text": ". That comparison holds the number of sequences fixed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But at a fixed total token budget, there are "
+        },
+        {
+          "kind": "math",
+          "text": "64"
+        },
+        {
+          "text": " times fewer sequences, so the attention term grows by about "
+        },
+        {
+          "kind": "math",
+          "text": "64"
+        },
+        {
+          "text": " times instead. Other operations and hardware efficiency also affect the whole run. These estimates describe full training sequences. They are not slowdown factors for generating each new token with a KV cache."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The techniques from earlier chapters help us manage this cost. "
+        },
+        {
+          "text": "FlashAttention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#flashattention",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " reduces memory traffic, and "
+        },
+        {
+          "text": "context parallelism",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems#context-parallelism",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " distributes long-sequence work across devices. Dense attention still has quadratic arithmetic, and adapting the model to new positional distances is a separate problem."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "positional-interpolation-pi",
+      "level": 2,
+      "title": "Positional Interpolation (PI)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Recall the rotations from "
+        },
+        {
+          "text": "RoPE",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#rope",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": ". For coordinate pair "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": ", the angle at position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " is "
+        },
+        {
+          "kind": "math",
+          "text": "p\\omega_j"
+        },
+        {
+          "text": ", where "
+        },
+        {
+          "kind": "math",
+          "text": "\\omega_j"
+        },
+        {
+          "text": " is fixed for that pair. "
+        },
+        {
+          "text": "Su et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can calculate this angle at positions the model never saw during training. But a defined rotation does not guarantee that the trained model will use the new distances well. Position Interpolation, proposed by Chen and colleagues, compresses those position coordinates. "
+        },
+        {
+          "text": "Chen et al., 2023, Section 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the original context length is "
+        },
+        {
+          "kind": "math",
+          "text": "L"
+        },
+        {
+          "text": " and the new length is "
+        },
+        {
+          "kind": "math",
+          "text": "L'"
+        },
+        {
+          "text": ", define "
+        },
+        {
+          "kind": "math",
+          "text": "s=L'/L"
+        },
+        {
+          "text": " and use"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "p'=\\frac{p}{s}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a worked example, let "
+        },
+        {
+          "kind": "math",
+          "text": "L=2,048"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "L'=4,096"
+        },
+        {
+          "text": ". Then "
+        },
+        {
+          "kind": "math",
+          "text": "s=2"
+        },
+        {
+          "text": ", as in the table below."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Token position "
+            },
+            {
+              "kind": "math",
+              "text": "p"
+            }
+          ],
+          [
+            {
+              "text": "Scaled coordinate "
+            },
+            {
+              "kind": "math",
+              "text": "p'"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "0"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "0"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "2,000"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "1,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "4,000"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "2,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "kind": "math",
+              "text": "4,095"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "2,047.5"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "All coordinates fit in the continuous interval "
+        },
+        {
+          "kind": "math",
+          "text": "[0,2,048)"
+        },
+        {
+          "text": ". They need not be integers that appeared during pretraining. Keep the fractional values. Rounding would merge positions and implement a different method."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For RoPE, the angle becomes "
+        },
+        {
+          "kind": "math",
+          "text": "(p/s)\\omega_j"
+        },
+        {
+          "text": ". Equivalently, each pair rotates at frequency "
+        },
+        {
+          "kind": "math",
+          "text": "\\omega_j/s"
+        },
+        {
+          "text": ". A gap of eight tokens becomes a gap of four in the scaled coordinates, while the tokens themselves remain distinct. Step through the trained range, the extension, and the compression below. Move the position slider to follow one token through the mapping."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One RoPE coordinate with and without Position Interpolation. Dividing positions by two maps all 4,096 token positions into the original 2,048-position coordinate range.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The factor-of-two mapping matches the worked example above. Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Chen et al., 2023, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PI changes the distance pattern that attention sees, so adaptation still matters. Chen and colleagues extended original LLaMA models to 32,768 tokens with at most 1,000 fine-tuning steps. "
+        },
+        {
+          "text": "Chen et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And we need to check what happens on shorter inputs too. The table below shows two short-context evaluations before and after the 7B model was extended."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "7B model"
+            }
+          ],
+          [
+            {
+              "text": "Context window"
+            }
+          ],
+          [
+            {
+              "text": "Fine-tuned on"
+            }
+          ],
+          [
+            {
+              "text": "BoolQ (%)"
+            }
+          ],
+          [
+            {
+              "text": "PIQA (%)"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Original"
+            }
+          ],
+          [
+            {
+              "text": "2,048"
+            }
+          ],
+          [
+            {
+              "text": "none"
+            }
+          ],
+          [
+            {
+              "text": "76.1"
+            }
+          ],
+          [
+            {
+              "text": "78.9"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Extended"
+            }
+          ],
+          [
+            {
+              "text": "32,768"
+            }
+          ],
+          [
+            {
+              "text": "Pile"
+            }
+          ],
+          [
+            {
+              "text": "64.7"
+            }
+          ],
+          [
+            {
+              "text": "77.2"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are short-context zero-shot scores, not long-context accuracy. In this comparison, BoolQ fell substantially while PIQA changed less. From ",
+          "kind": "em"
+        },
+        {
+          "text": "Chen et al., 2023, Table 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Uniform compression changes nearby as well as distant positional relationships. That suggests another possibility. "
+        },
+        {
+          "text": "Could we preserve some of the original frequencies while slowing others?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "yarn-yet-another-rope-extension",
+      "level": 2,
+      "title": "YaRN (Yet another RoPE Extension)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "YaRN combines frequency-dependent scaling with a change to attention temperature. Its frequency rule builds on a method called NTK-by-parts, as the diagram shows. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 3",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The relationships among PI, NTK-aware scaling, NTK-by-parts, and YaRN. YaRN combines NTK-by-parts frequency scaling with attention temperature scaling.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Figure 1",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The NTK-by-parts component treats coordinate pairs according to their wavelengths relative to the original context length."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Frequency region"
+            }
+          ],
+          [
+            {
+              "text": "Treatment"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "High frequencies, which rotate quickly"
+            }
+          ],
+          [
+            {
+              "text": "Keep the original frequency"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Low frequencies, which rotate slowly"
+            }
+          ],
+          [
+            {
+              "text": "Divide the frequency by the extension factor"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Intermediate frequencies"
+            }
+          ],
+          [
+            {
+              "text": "Blend between those two treatments"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Fast rotations change more over nearby positions. Slow rotations vary over longer distances. So the rule preserves the fast rotations while compressing the slower ones."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "YaRN also rescales attention logits before softmax. Written as "
+        },
+        {
+          "kind": "math",
+          "text": "\\operatorname{softmax}(z/t)"
+        },
+        {
+          "text": " for attention logits "
+        },
+        {
+          "kind": "math",
+          "text": "z"
+        },
+        {
+          "text": ", a positive temperature "
+        },
+        {
+          "kind": "math",
+          "text": "t<1"
+        },
+        {
+          "text": " sharpens the distribution and "
+        },
+        {
+          "kind": "math",
+          "text": "t>1"
+        },
+        {
+          "text": " flattens it. This is the temperature inside attention, separate from the temperature used to sample output tokens. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 3",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive below compares PI and NTK-by-parts in a LLaMA-style head, with 64 coordinate pairs, base 10,000 and 2,048 original positions. Pick an extension factor. The chart shows how much each method slows every pair, from the fastest pair on the left to the slowest on the right."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It uses the "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha=1"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta=32"
+        },
+        {
+          "text": " suggested by Peng and colleagues for Llama models. NTK-by-parts keeps the pairs that turn more than 32 times within the original context, fully slows the ones that turn less than once, and blends the rest. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 3",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Compare that with PI, which slows every pair by the same factor. The last readout is YaRN's attention scale, the factor "
+        },
+        {
+          "kind": "math",
+          "text": "1/t"
+        },
+        {
+          "text": " that multiplies the logits."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "How much Position Interpolation and NTK-by-parts slow each of 64 RoPE pairs for a chosen extension factor, with YaRN's attention scale",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the paper's own comparison, LLaMA 7B was extended to 32K tokens with each method and trained for 400 steps at a scale factor of 16. YaRN converged faster than the other methods and kept a lower training loss, although NTK-by-parts, which it builds on, stayed close. "
+        },
+        {
+          "text": "Peng et al., ICLR 2024, Section 4.1 and Figure 2",
+          "kind": "link",
+          "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Position scaling is only part of the recipe. Xiong and colleagues studied training data and sequence lengths alongside positional settings, showing why those choices need to be considered together. "
+        },
+        {
+          "text": "Xiong et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2309.16039"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So test retrieval at different positions, tasks that combine information across a document, and retention of short-context performance. A successful passkey lookup covers only one of these capabilities. And measure memory and latency at the lengths you plan to serve. The useful context length is the one that meets the task's quality and resource requirements."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "continual-pretraining-and-domain-adaptation",
+      "level": 1,
+      "title": "Continual Pretraining and Domain Adaptation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have just adapted an existing checkpoint to longer sequences. We can also continue training it on a new domain, language, or more recent corpus. This is "
+        },
+        {
+          "text": "continual pretraining",
+          "kind": "strong"
+        },
+        {
+          "text": ". The checkpoint supplies a starting point, and a causal language model can keep using the same next-token objective. What changes is the text it learns from."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how does this differ from fine-tuning?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The terminology overlaps. Continual pretraining usually means further language-model training on broad or domain text. "
+        },
+        {
+          "text": "Supervised fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": " usually uses examples designed to teach a task or instruction-following behavior."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Both can use next-token cross-entropy. An instruction-tuning example might contain a prompt and response while scoring only the response tokens. So the distinction concerns the data, conditioning, scored positions, and purpose. It is not necessarily a different mathematical loss. See "
+        },
+        {
+          "text": "Supervised Fine-Tuning",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": " for that stage. The walkthrough below follows one possible route through these stages. Select each stage to see where it fits."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One possible workflow in three stages. Base pretraining leads to continual pretraining on domain text, which leads to fine-tuning for a task.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One possible workflow starts with base pretraining, continues on domain text, and then uses task-specific fine-tuning. The stages can share a next-token loss, and not every project needs all three.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Catastrophic Forgetting Problem",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the new text updates the same model that supports its earlier capabilities. Training can improve the target domain while reducing performance elsewhere. So track target-domain and general evaluations throughout adaptation, and compare checkpoints at matched additional tokens or compute."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One option is "
+        },
+        {
+          "text": "replay",
+          "kind": "strong"
+        },
+        {
+          "text": ", which mixes in data from the earlier distribution. Ibrahim and colleagues studied replay together with renewed learning-rate schedules in 405M and 10B models. It helped reduce forgetting in their tested distribution shifts. "
+        },
+        {
+          "text": "Ibrahim et al., 2024, Sections 5 and 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.08763"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The replay share still needs to be chosen for the new domain. More replay also leaves less room for new-domain examples within a fixed token budget."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The learning-rate schedule matters too. A checkpoint saved near the end of a decayed schedule may need a different rate for substantial further training. Raising it again is called "
+        },
+        {
+          "text": "rewarming",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gupta and colleagues studied this in Pythia-410M. Rewarming produced an initial loss increase, while higher peaks improved later validation perplexity on the new distribution and increased forgetting on the old one. "
+        },
+        {
+          "text": "Gupta et al., 2023, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.04014"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So compare the proposed peak and decay with a lower-rate continuation. The useful schedule depends on the adaptation and retention tradeoff."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "examples-of-continual-pretraining",
+      "level": 2,
+      "title": "Examples of Continual Pretraining"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Code Llama",
+          "kind": "strong"
+        },
+        {
+          "text": " shows how far a continuation can go. Its original 7B, 13B, and 34B code models were initialized from Llama 2 and trained for another "
+        },
+        {
+          "kind": "math",
+          "text": "500"
+        },
+        {
+          "text": " billion tokens on a code-heavy mixture. "
+        },
+        {
+          "text": "Rozière et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.12950"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But a larger domain corpus is not always the better choice. In Xie and colleagues' Pythia-1B finance experiments, some selected "
+        },
+        {
+          "kind": "math",
+          "text": "2.39"
+        },
+        {
+          "text": " billion-token subsets outperformed continuation on the full "
+        },
+        {
+          "kind": "math",
+          "text": "23.9"
+        },
+        {
+          "text": " billion-token financial corpus in average F1 across four finance tasks. "
+        },
+        {
+          "text": "Xie et al., 2024, Section 4.2 and Table 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/2024.findings-acl.606/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Both sides of that comparison continued an existing model. It shows why data selection deserves its own experiment when choosing the adaptation budget."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When to Train from Scratch vs. Continual Pretraining?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So continual pretraining is worth testing when an available base model is a useful starting point and you have data relevant to the capability you need."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training from scratch becomes more relevant when the available models are unsuitable. You may need a substantially different architecture or control over the provenance of the entire training corpus. Even then, compare that benefit with the cost of learning the general representations again."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The question is whether adapting the existing checkpoint is practical and produces the capabilities you need within the budget."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "annealing-and-late-stage-optimizations",
+      "level": 1,
+      "title": "Annealing and Late-Stage Optimizations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After deciding what the model should learn from, we still need to decide how to finish training. One option is to gradually lower the learning rate, scaling down each optimizer update. This is "
+        },
+        {
+          "text": "annealing",
+          "kind": "strong"
+        },
+        {
+          "text": ", the same idea behind the "
+        },
+        {
+          "text": "learning-rate schedules",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#warmup-and-cosine-decay",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " we saw earlier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Near the end of a run, we might also give more weight to data sources that performed well in earlier experiments. But this changes the examples used to compute the gradients. If we change both the mixture and the learning rate, an improvement could come from either choice or from how they work together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 illustrates this problem. Its final phase combined a linear learning-rate decay to zero with increased sampling of selected high-quality sources, followed by checkpoint averaging. The report describes the combined recipe without isolating each choice's contribution. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": " examines that recipe in detail. Here, the useful question is how we could tell which change helped. We can start from one checkpoint and run four continuations, keeping the additional token budget, batch setup, and context length matched. For the baseline, we continue the existing learning-rate schedule."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Continuation"
+            }
+          ],
+          [
+            {
+              "text": "Data mixture"
+            }
+          ],
+          [
+            {
+              "text": "Learning-rate schedule"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "A"
+            }
+          ],
+          [
+            {
+              "text": "Original"
+            }
+          ],
+          [
+            {
+              "text": "Baseline continuation"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "B"
+            }
+          ],
+          [
+            {
+              "text": "Original"
+            }
+          ],
+          [
+            {
+              "text": "Proposed annealing"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "C"
+            }
+          ],
+          [
+            {
+              "text": "Proposed late mixture"
+            }
+          ],
+          [
+            {
+              "text": "Baseline continuation"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "D"
+            }
+          ],
+          [
+            {
+              "text": "Proposed late mixture"
+            }
+          ],
+          [
+            {
+              "text": "Proposed annealing"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now B versus A tests annealing with the original mixture, while C versus A tests the new mixture with the baseline schedule. D combines both changes. Comparing D with C then tests annealing under the new mixture, so we can see whether its effect depends on the data."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But a gain on the target task is only part of the result. Repeatedly sampling a small corpus can lead to overfitting, and improving one capability can reduce another. So we evaluate all four continuations on the same held-out target and general tasks, alongside the starting checkpoint. That lets us check both what changed and whether the extra training helped, while keeping the "
+        },
+        {
+          "text": "evaluation data out of training",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#keeping-evaluation-data-out",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " throughout this final phase."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "Putting It Together"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These techniques change different parts of the training process. A curriculum changes sampling over time. Context extension changes positional behavior and the sequence lengths the model learns from. Continual pretraining changes the data seen by an existing checkpoint. Annealing changes the final learning-rate trajectory, sometimes together with the mixture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These changes can be combined, but each should answer a specific need. Start from the capability you want, define the baseline, and change the recipe in a way that lets you measure the benefit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The next chapter, "
+        },
+        {
+          "text": "Evaluation During Pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ", looks at how to tell whether those gains are real, whether earlier capabilities survived, and when the training curves are hiding a problem."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang, Chen and Zhu, A Survey on Curriculum Learning",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2010.13166"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Platanios et al., Competence-based Curriculum Learning for Neural Machine Translation",
+                "kind": "link",
+                "href": "https://aclanthology.org/N19-1119/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Aryabumi et al., To Code, or Not To Code? Exploring Impact of Code in Pre-training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2408.10914"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et al., Beyond Random Sampling: Efficient Language Model Pretraining via Curriculum Learning",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2506.11300v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer: Enhanced Transformer with Rotary Position Embedding",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et al., Extending Context Window of Large Language Models via Position Interpolation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.15595"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Peng et al., YaRN: Efficient Context Window Extension of Large Language Models",
+                "kind": "link",
+                "href": "https://proceedings.iclr.cc/paper_files/paper/2024/file/874a4d89f2d04b4bcf9a2c19545cf040-Paper-Conference.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., Effective Long-Context Scaling of Foundation Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2309.16039"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ibrahim et al., Simple and Scalable Strategies to Continually Pre-train Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.08763"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gupta et al., Continual Pre-Training of Large Language Models: How to (re)warm your model?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.04014"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rozière et al., Code Llama: Open Foundation Models for Code",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.12950"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xie et al., Efficient Continual Pre-training for Building Domain Specific Large Language Models",
+                "kind": "link",
+                "href": "https://aclanthology.org/2024.findings-acl.606/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Grattafiori et al., The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2407.21783v3"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

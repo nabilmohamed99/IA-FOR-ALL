@@ -36,7 +36,7 @@ export default function configure(phase:string):NextConfig {
     };
   }
   if (phase===PHASE_DEVELOPMENT_SERVER&&process.env.ACADEMY_PRIVATE==="1"&&!process.env.VERCEL&&!process.env.CI) {
-    return {...config,distDir:".next-private"};
+    return {...config,distDir:".next-private",env:{NEXT_PUBLIC_COURSE_MEDIA_PATH:"/api/private-media"}};
   }
   return config;
 }

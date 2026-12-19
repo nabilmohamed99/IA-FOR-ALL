@@ -1,0 +1,2268 @@
+{
+  "id": "llm-fundamentals/architecture/attention",
+  "title": "Attention",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Faisons le point. Nous construisons un modèle qui lit un texte et prédit le token suivant. Nous avons découpé le texte en tokens, récupéré leur embedding et étudié comment ajouter l’information de position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consulter la table d’embeddings donne toujours le même vecteur à un token, quel que soit son contexte. Regardez les trois emplois du mot anglais « bank »."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "« I deposited money at the bank. » — J’ai déposé de l’argent à la banque."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "« The muddy river bank was steep. » — La berge boueuse de la rivière était escarpée."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "« The plane had to bank left. » — L’avion a dû s’incliner à gauche."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour ces exemples, prenons un token par mot. On récupère le même vecteur pour « bank », mais les mots qui le précèdent donnent des indices différents sur son sens."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L’attention utilise ces indices. Elle permet à la représentation d’un token de recueillir des informations provenant d’autres positions. Dans notre modèle de langage causal, chaque position peut utiliser les positions antérieures et la sienne. Les positions futures restent invisibles. "
+        },
+        {
+          "text": "Vaswani et al., sections 3.1 et 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La représentation à la position « bank » peut intégrer « money » et « deposited » dans la première phrase, ou « muddy » et « river » dans la deuxième. Dans la troisième, elle ne peut pas utiliser « left » à cette position, puisque ce mot apparaît après « bank »."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les transformations apprises et les poids d’attention produisent des vecteurs contextualisés. Ces vecteurs aident le modèle à prédire la suite sans sélectionner explicitement une définition du dictionnaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce mécanisme sert aussi pour les mots sans ambiguïté. Pour prédire ce qui suit « The cat sat on the », le modèle utilise la représentation de la dernière position. Elle part du token « the », puis l’attention y intègre des informations des tokens précédents. Après les couches du modèle et la projection de sortie, elle sert à calculer les probabilités du prochain token. "
+        },
+        {
+          "text": "Implémentation du modèle GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La représentation finale est un état appris qui peut contenir des informations utiles à la prédiction. Elle ne résume pas littéralement tout le préfixe. Reste à comprendre comment le modèle choisit les informations à recueillir."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-attention-actually-works",
+      "level": 1,
+      "title": "Comment fonctionne l’attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivons le calcul sur « The cat sat on the mat » pour voir comment le token « sat » recueille du contexte. Ses positions visibles sont « The », « cat » et « sat » lui-même."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous reprenons l’encodage positionnel additif présenté dans "
+        },
+        {
+          "text": "La couche d’embedding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "Encodage positionnel",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". Chaque vecteur d’entrée additionne l’embedding d’un token et un vecteur de position. Dans les couches suivantes, l’attention reçoit des représentations déjà modifiées par les couches précédentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour ce calcul, utilisons un petit modèle dont les entrées ont quatre coordonnées. À la position 2, on effectue pour « sat » l’addition suivante."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "[0.2,-0.5,0.8,0.1]+[0.1,0.2,-0.1,0.05]\n=[0.3,-0.3,0.7,0.15]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Appelons le résultat "
+        },
+        {
+          "kind": "math",
+          "text": "x_{\\text{sat}}"
+        },
+        {
+          "text": ". En empilant les entrées de « The », « cat » et « sat », on forme la matrice "
+        },
+        {
+          "kind": "math",
+          "text": "X"
+        },
+        {
+          "text": " utilisée dans toute la leçon."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "L’entrée de « sat » additionne son embedding et un vecteur de position choisi pour l’exercice. Empilées avec « The » et « cat », les trois lignes forment X.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les valeurs des vecteurs et des poids servent d’exemple. Elles ne proviennent pas d’un modèle entraîné. Pour isoler le calcul d’attention, nous laissons de côté les biais, la normalisation et le dropout."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "creating-the-query",
+      "level": 2,
+      "title": "Construire la requête"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une requête décrit le type d’information que cherche une position. Pour « sat », imaginez la question « Qui ou quoi s’est assis ? »"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette question illustre le rôle de la requête. Le modèle calcule un vecteur avec la matrice apprise "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": ", sans formuler de question en anglais ni suivre une règle écrite pour trouver le sujet."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme l’entrée possède quatre coordonnées et la requête deux, la matrice "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " est de taille "
+        },
+        {
+          "kind": "math",
+          "text": "4\\times2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_q=\n\\begin{bmatrix}\n0.7&0.3\\\\\n0.1&0.9\\\\\n-0.2&0.4\\\\\n0.5&0.2\n\\end{bmatrix},\\qquad\nq_{\\text{sat}}=x_{\\text{sat}}W_q."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On multiplie l’entrée par chaque colonne de la matrice."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nq_{\\text{sat},1}&=(0.3\\times0.7)+(-0.3\\times0.1)+(0.7\\times-0.2)+(0.15\\times0.5)=0.115,\\\\\nq_{\\text{sat},2}&=(0.3\\times0.3)+(-0.3\\times0.9)+(0.7\\times0.4)+(0.15\\times0.2)=0.130.\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On obtient "
+        },
+        {
+          "kind": "math",
+          "text": "q_{\\text{sat}}=[0.115,0.130]"
+        },
+        {
+          "text": ". Gardons cette précision pour la suite du calcul."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette tête d’attention applique la même matrice "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " à toutes les positions. Deux vecteurs d’entrée différents peuvent produire deux requêtes différentes avec la même transformation."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La même matrice de projection transforme chaque ligne d’entrée en requête. La ligne de « sat » est mise en évidence.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En empilant les lignes obtenues, on construit la matrice des requêtes "
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "Q=\n\\begin{bmatrix}\n0.420&0.360\\\\\n0.390&0.470\\\\\n0.115&0.130\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant l’entraînement, le modèle ajuste "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " et ses autres paramètres pour améliorer son objectif. Il partage la matrice entre les positions, sans poids de requête propres à chaque mot. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "creating-the-key",
+      "level": 2,
+      "title": "Construire la clé"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comparer une requête aux positions de la séquence, chaque position produit une clé. Elle fournit les coordonnées utilisées dans la comparaison."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On repart du même vecteur d’entrée, avec une autre matrice apprise, "
+        },
+        {
+          "kind": "math",
+          "text": "W_k"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_k=\n\\begin{bmatrix}\n0.4&0.6\\\\\n0.8&0.2\\\\\n0.3&0.5\\\\\n0.1&0.7\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour « sat », on obtient le calcul suivant."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nk_{\\text{sat},1}&=(0.3\\times0.4)+(-0.3\\times0.8)+(0.7\\times0.3)+(0.15\\times0.1)=0.105,\\\\\nk_{\\text{sat},2}&=(0.3\\times0.6)+(-0.3\\times0.2)+(0.7\\times0.5)+(0.15\\times0.7)=0.575.\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat est "
+        },
+        {
+          "kind": "math",
+          "text": "k_{\\text{sat}}=[0.105,0.575]"
+        },
+        {
+          "text": ". En appliquant la même matrice aux trois entrées, on obtient les clés suivantes."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "K=\n\\begin{bmatrix}\n0.360&0.560\\\\\n0.450&0.490\\\\\n0.105&0.575\n\\end{bmatrix}."
+    },
+    {
+      "kind": "embed",
+      "title": "La même matrice transforme chacune des lignes d’entrée en clé.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les requêtes et les clés doivent avoir le même nombre de coordonnées pour calculer leur produit scalaire. Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "d_k=2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "matching-queries-with-keys",
+      "level": 2,
+      "title": "Comparer les requêtes aux clés"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comparer la requête de « sat » à la clé de « cat », on multiplie les coordonnées correspondantes, puis on additionne les produits."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "s_{\\text{sat},\\text{cat}}\n=q_{\\text{sat}}\\cdot k_{\\text{cat}}\n=(0.115\\times0.450)+(0.130\\times0.490)\n=0.11545."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce produit scalaire donne un score de compatibilité appris. Il dépend de la direction et de la norme des vecteurs. La similarité cosinus de "
+        },
+        {
+          "text": "La couche d’embedding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": " compare les directions après avoir éliminé l’effet des normes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans une même ligne, un score plus grand reçoit plus de poids après le softmax. Un score nul peut rester utile, et un score positif ne suffit pas à établir un lien grammatical. Les autres scores de la ligne comptent aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une multiplication matricielle calcule tous les scores par paire en une fois."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "S=QK^\\top."
+    },
+    {
+      "kind": "embed",
+      "title": "Chaque score combine une ligne de requête et une colonne de clé. La requête de « sat » et la clé de « cat » donnent 0,11545.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la figure, les clés sont en colonnes. La matrice centrale représente donc "
+        },
+        {
+          "kind": "math",
+          "text": "K^\\top"
+        },
+        {
+          "text": ". Chaque ligne de requête est comparée à chaque colonne de clé. Pour nos entrées, on obtient la matrice suivante."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "S=\n\\begin{bmatrix}\n0.3528&0.3654&0.2511\\\\\n0.4036&0.4058&0.3112\\\\\n0.1142&0.11545&0.086825\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux axes suivent l’ordre « The », « cat », « sat ». Le tableau contient les scores bruts avant normalisation. Le masque causal exclura les entrées au-dessus de la diagonale. Un score calculé peut concerner une position que le modèle n’a pas le droit de lire."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-scores-to-probabilities",
+      "level": 2,
+      "title": "Des scores aux poids d’attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il faut convertir chaque ligne en poids pour combiner les informations. Le softmax, déjà rencontré dans "
+        },
+        {
+          "text": "l’introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", produit des poids positifs ou nuls dont la somme vaut 1. C’est une distribution sur les positions visibles, tandis que la prédiction finale porte sur les tokens du vocabulaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 1. Mettre les scores à l’échelle. Avant le softmax, on divise les scores par "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{d_k}"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D’où vient ce facteur ? Un produit scalaire additionne "
+        },
+        {
+          "kind": "math",
+          "text": "d_k"
+        },
+        {
+          "text": " produits. Si les coordonnées de la requête et de la clé sont indépendantes, de moyenne zéro et de variance unitaire, la variance du produit scalaire vaut "
+        },
+        {
+          "kind": "math",
+          "text": "d_k"
+        },
+        {
+          "text": ". Son écart-type croît donc comme "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{d_k}"
+        },
+        {
+          "text": ". Diviser par cette quantité compense cette croissance. Ces hypothèses motivent le choix du facteur. Des vecteurs entraînés peuvent s’en écarter. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2.1 et sa note de bas de page",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sans mise à l’échelle, de grands écarts entre les scores peuvent concentrer le softmax sur une seule position et rendre les gradients très faibles. La mise à l’échelle modère cet effet. Les poids peuvent toutefois rester inégaux."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour « sat », on divise par "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{[0.1142,\\ 0.11545,\\ 0.086825]}{\\sqrt2}\n\\approx[0.080752,\\ 0.081635,\\ 0.061395]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 2. Appliquer le softmax. Pour une ligne de scores ajustés "
+        },
+        {
+          "kind": "math",
+          "text": "\\ell_j"
+        },
+        {
+          "text": ", le poids se calcule de la manière suivante."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\alpha_j=\\frac{\\exp(\\ell_j)}{\\sum_r\\exp(\\ell_r)}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On prend l’exponentielle de chaque score, on calcule leur somme, puis on divise chaque exponentielle par ce total. Pour « sat », les trois positions sont visibles et les poids sont approximativement les suivants."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "[0.335378,\\ 0.335674,\\ 0.328948]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela donne environ "
+        },
+        {
+          "kind": "math",
+          "text": "33.54\\%"
+        },
+        {
+          "text": " pour « The », "
+        },
+        {
+          "kind": "math",
+          "text": "33.57\\%"
+        },
+        {
+          "text": " pour « cat » et "
+        },
+        {
+          "kind": "math",
+          "text": "32.89\\%"
+        },
+        {
+          "text": " pour « sat ». Les poids sont presque uniformes. Dans cet exemple, la tête accorde le plus grand poids à « cat », de très peu."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi ne pas diviser les scores directement par leur somme ? Certains peuvent être négatifs et leur somme peut être nulle. Les exponentielles donnent des quantités positives à normaliser. Elles transforment aussi les écarts de score en rapports de poids. Un écart de 1 correspond à un rapport de "
+        },
+        {
+          "kind": "math",
+          "text": "e^1\\approx2.72"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparez avec la ligne de scores ajustés "
+        },
+        {
+          "kind": "math",
+          "text": "[-1,2,0]"
+        },
+        {
+          "text": ". Le softmax produirait des poids d’environ "
+        },
+        {
+          "kind": "math",
+          "text": "[0.0420,0.8438,0.1142]"
+        },
+        {
+          "text": ". Il peut donc concentrer l’essentiel du poids sur une seule position."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "preventing-future-leakage-with-masking",
+      "level": 2,
+      "title": "Empêcher l’accès aux tokens futurs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul précédent utilise la dernière ligne de « The cat sat ». Les trois positions sont visibles. Pour les lignes précédentes, il faut exclure le futur avant le softmax."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme dans "
+        },
+        {
+          "text": "l’Introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", un modèle qui prédit le prochain token de façon causale doit ignorer les tokens futurs. À la position "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", il peut utiliser les positions "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " pour prédire le token "
+        },
+        {
+          "kind": "math",
+          "text": "i+1"
+        },
+        {
+          "text": ". À la position 1, « cat » peut donc lire « The » et lui-même. « sat » reste invisible, car c’est justement la cible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On fixe à "
+        },
+        {
+          "kind": "math",
+          "text": "-\\infty"
+        },
+        {
+          "text": " les scores des positions futures avant le softmax. Puisque "
+        },
+        {
+          "kind": "math",
+          "text": "\\exp(-\\infty)=0"
+        },
+        {
+          "text": ", leur poids devient nul. Les positions autorisées restent normalisées séparément sur chaque ligne. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour nos trois positions, voici le masque additif."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "M=\n\\begin{bmatrix}\n0&-\\infty&-\\infty\\\\\n0&0&-\\infty\\\\\n0&0&0\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Appliquons le softmax ligne par ligne à "
+        },
+        {
+          "kind": "math",
+          "text": "S/\\sqrt2+M"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "A\\approx\n\\begin{bmatrix}\n1&0&0\\\\\n0.499611&0.500389&0\\\\\n0.335378&0.335674&0.328948\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la première ligne, la seule position visible reçoit un poids de 1, quel que soit son score brut fini. Chaque ligne somme à 1. Les positions futures reçoivent un poids nul."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " tokens, la grille conceptuelle contient "
+        },
+        {
+          "kind": "math",
+          "text": "N^2"
+        },
+        {
+          "text": " entrées. Le masque causal en autorise "
+        },
+        {
+          "kind": "math",
+          "text": "N(N+1)/2"
+        },
+        {
+          "text": ", ce qui reste une croissance quadratique. Avec 100 000 tokens, la grille complète contient 10 milliards d’entrées par tête."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La figure permet de parcourir le masque de la phrase entière. Lancez la lecture pour suivre les lignes, puis modifiez le nombre de tokens, choisissez une position et activez ou désactivez le masque."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Grille de « The cat sat on the mat ». Le masque causal bloque, dans chaque ligne, les positions qui suivent la requête.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quand le masque est actif, une ligne peut utiliser sa position et les précédentes. Cela laisse "
+        },
+        {
+          "kind": "math",
+          "text": "N(N+1)/2"
+        },
+        {
+          "text": " scores sur "
+        },
+        {
+          "kind": "math",
+          "text": "N^2"
+        },
+        {
+          "text": ". En le désactivant, chaque position peut lire tous les tokens. On retrouve le principe de l’attention bidirectionnelle de BERT. "
+        },
+        {
+          "text": "Devlin et al., BERT, section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1423.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle peut calculer l’attention par blocs, sans conserver toute la grille en mémoire. FlashAttention calcule ainsi l’attention exacte en réduisant la mémoire utilisée. L’attention dense garde un coût de calcul quadratique sur la séquence complète. Ce coût est une des contraintes qui s’appliquent aux contextes longs. "
+        },
+        {
+          "text": "Dao et al., FlashAttention",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous reviendrons sur cette question dans "
+        },
+        {
+          "text": "Attention linéaire",
+          "kind": "link",
+          "href": "/en/advanced/attention/linear-attention"
+        },
+        {
+          "text": ". Nous disposons maintenant des poids. Il reste à construire les vecteurs qu’ils vont combiner."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "creating-values",
+      "level": 2,
+      "title": "Construire les valeurs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les requêtes et les clés déterminent les poids. Les valeurs sont les vecteurs que ces poids combinent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour obtenir la valeur à chaque position, on applique une nouvelle matrice apprise à son entrée, "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_v=\n\\begin{bmatrix}\n0.3&0.1\\\\\n0.6&0.4\\\\\n0.2&0.7\\\\\n0.5&0.3\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour « sat », voici le calcul."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nv_{\\text{sat},1}&=(0.3\\times0.3)+(-0.3\\times0.6)+(0.7\\times0.2)+(0.15\\times0.5)=0.125,\\\\\nv_{\\text{sat},2}&=(0.3\\times0.1)+(-0.3\\times0.4)+(0.7\\times0.7)+(0.15\\times0.3)=0.445.\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "![[visualizations/attn_value.html|La même projection transforme chaque ligne d’entrée en vecteur valeur. Celui de « sat » vaut [0,125 ; 0,445].]]"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les trois entrées, on obtient la matrice des valeurs suivante."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "V=\n\\begin{bmatrix}\n0.350&0.290\\\\\n0.420&0.290\\\\\n0.125&0.445\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une projection distincte permet au modèle d’apprendre séparément les informations à transmettre et les caractéristiques utilisées pour déterminer les poids. Au sein d’une tête, toutes les requêtes utilisent le même vecteur valeur pour une position donnée. Leurs différents poids produisent des mélanges différents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les valeurs ont une largeur "
+        },
+        {
+          "kind": "math",
+          "text": "d_v"
+        },
+        {
+          "text": ". Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "d_v=d_k=2"
+        },
+        {
+          "text": ", mais un modèle peut choisir une autre largeur pour les valeurs. Les requêtes et les clés doivent avoir la même largeur. Chaque position de clé doit avoir un vecteur valeur correspondant. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-weighted-sum",
+      "level": 2,
+      "title": "Calculer la somme pondérée"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Combinons maintenant les valeurs avec les poids d’attention de « sat »."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nz_{\\text{sat}}\n&=\\alpha_{\\text{sat},\\text{The}}v_{\\text{The}}\n+\\alpha_{\\text{sat},\\text{cat}}v_{\\text{cat}}\n+\\alpha_{\\text{sat},\\text{sat}}v_{\\text{sat}}\\\\\n&\\approx0.335378[0.350,0.290]\n+0.335674[0.420,0.290]\n+0.328948[0.125,0.445]\\\\\n&\\approx[0.299484,0.340987].\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On obtient la sortie de la tête à la position « sat », souvent appelée vecteur de contexte. C’est une combinaison pondérée des trois vecteurs valeurs. Le calcul montre comment ils se combinent sans attribuer une signification particulière à l’une ou l’autre coordonnée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour traiter toutes les positions ensemble, on effectue le produit matriciel "
+        },
+        {
+          "kind": "math",
+          "text": "Z=AV"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La figure relie le softmax et la somme pondérée pour « sat ». Déplacez les curseurs et observez les poids et la sortie. Le deuxième réglage reprend la ligne de comparaison de la section sur le softmax. Le multiplicateur agit sur tous les scores pour l’expérience. La formule de l’attention ne comporte pas ce contrôle."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les trois scores ajustés de « sat », les poids donnés par le softmax et la sortie dans le triangle des trois vecteurs valeurs.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le softmax donne des poids positifs de somme 1. La sortie reste donc dans le triangle formé par les trois vecteurs valeurs. Accentuer les écarts de score la rapproche d’un des sommets."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "updating-the-token-representation",
+      "level": 2,
+      "title": "Mettre à jour la représentation du token"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La sortie de notre tête a deux coordonnées et l’entrée en a quatre. Pour additionner la mise à jour d’attention et l’entrée, elles doivent avoir la même largeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec une seule tête, on peut employer une projection de sortie apprise "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": " de taille "
+        },
+        {
+          "kind": "math",
+          "text": "2\\times4"
+        },
+        {
+          "text": ". Voici un exemple de matrice."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_O=\n\\begin{bmatrix}\n0.2&0.1&0&-0.1\\\\\n0.1&0.3&0.2&0\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On calcule la mise à jour, puis on l’ajoute à l’entrée par la connexion résiduelle."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nu_{\\text{sat}}&=z_{\\text{sat}}W_O\n\\approx[0.093995,0.132244,0.068197,-0.029948],\\\\\nx'_{\\text{sat}}&=x_{\\text{sat}}+u_{\\text{sat}}\n\\approx[0.393995,-0.167756,0.768197,0.120052].\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On met ainsi à jour la représentation du token pour cette propagation avant. La table d’embeddings conserve ses valeurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous détaillerons cette connexion résiduelle dans "
+        },
+        {
+          "text": "Du token au contexte",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-residual-connection",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Elle donne à l’entrée un chemin direct à travers le bloc, tandis que la branche d’attention contribue à la mise à jour. Le résultat est un seul vecteur, dont les coordonnées ne séparent pas une définition du mot et son contexte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec plusieurs têtes, nous concaténerons leurs sorties avant d’appliquer une projection de sortie commune. La normalisation et les autres opérations du bloc seront abordées dans "
+        },
+        {
+          "text": "Du token au contexte",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Vaswani et al., sections 3.1 et 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-complete-picture-for-one-attention-head",
+      "level": 2,
+      "title": "Le calcul complet d’une tête d’attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois projections ont des fonctions distinctes. "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "W_k"
+        },
+        {
+          "text": " produisent les vecteurs qui déterminent les scores de compatibilité. "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": " produit les vecteurs que les poids servent à combiner."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici la formule usuelle de l’attention sans masque."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{Attention}(Q,K,V)\n=\\operatorname{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans notre modèle causal, on ajoute explicitement le masque."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{Attention}(Q,K,V)\n=\\operatorname{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}+M\\right)V."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le softmax s’applique à chaque ligne. "
+        },
+        {
+          "kind": "math",
+          "text": "QK^\\top"
+        },
+        {
+          "text": " calcule les scores, la mise à l’échelle contrôle leur amplitude et le masque bloque les positions futures. La multiplication par "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " produit les sommes pondérées. Cette formule donne la sortie de la tête avant la projection de sortie et l’addition résiduelle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Toutes les requêtes, clés et valeurs proviennent de la même séquence. C’est donc de l’auto-attention. Les poids d’attention dépendent de l’entrée. Durant une propagation ordinaire, les matrices de projection apprises restent fixes, mais modifier le texte peut changer Q, K, V et les poids calculés."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "multiple-attention-heads-mha",
+      "level": 1,
+      "title": "Attention multi-tête (MHA)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une tête produit une somme pondérée par position de requête. Cette somme peut transporter plusieurs types d’information, avec une seule distribution de poids sur les positions sources."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plusieurs types de caractéristiques peuvent demander des mélanges différents. L’attention multi-tête dispose de plusieurs projections apprises et calcule plusieurs distributions de poids en parallèle. Chaque tête peut recueillir des informations différentes avant la combinaison des sorties. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Attention multi-tête. Q, K et V passent par h projections linéaires. Les h têtes d’attention par produit scalaire normalisé fonctionnent en parallèle. Leurs sorties sont concaténées puis projetées.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce schéma présente l’opération multi-tête générale. Dans le cas de l’auto-attention, les trois entrées représentées en bas viennent toutes de la matrice "
+        },
+        {
+          "kind": "math",
+          "text": "X"
+        },
+        {
+          "text": ". Chaque tête lui applique ses propres projections de requêtes, de clés et de valeurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez une tête qui privilégie un token proche et une autre qui recueille une information éloignée. Certaines têtes apprises présentent des régularités liées à la syntaxe ou à la coréférence. On n’attribue toutefois aucune fonction grammaticale fixe aux têtes et plusieurs peuvent apprendre des comportements semblables. "
+        },
+        {
+          "text": "Clark et al., What Does BERT Look at?",
+          "kind": "link",
+          "href": "https://aclanthology.org/W19-4828/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Toutes les têtes du modèle causal ont le même champ de visibilité. À « sat », elles ne peuvent consulter ni « on » ni « mat ». À la dernière position, « mat », elles peuvent lire les tokens précédents, dont « cat », « sat » et « on ». Le nombre de têtes change la manière de combiner l’information. Le masque fixe toujours la visibilité."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-scale-of-multi-head-attention",
+      "level": 2,
+      "title": "Dimensions de l’attention multi-tête"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le nombre de têtes dépend de la configuration du modèle. Voici plusieurs exemples, pour une seule couche."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Configuration"
+            }
+          ],
+          [
+            {
+              "text": "Largeur du modèle"
+            }
+          ],
+          [
+            {
+              "text": "Nombre de têtes"
+            }
+          ],
+          [
+            {
+              "text": "Largeur des requêtes et des clés par tête"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GPT-2 small, configuration par défaut"
+            }
+          ],
+          [
+            {
+              "text": "768"
+            }
+          ],
+          [
+            {
+              "text": "12"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "BERT Base"
+            }
+          ],
+          [
+            {
+              "text": "768"
+            }
+          ],
+          [
+            {
+              "text": "12"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GPT-3 175B"
+            }
+          ],
+          [
+            {
+              "text": "12 288"
+            }
+          ],
+          [
+            {
+              "text": "96"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces nombres concernent des configurations précises. BERT utilise également une attention bidirectionnelle, dont la visibilité diffère de celle de notre décodeur causal. "
+        },
+        {
+          "text": "Implémentation et configuration par défaut de GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Devlin et al., BERT, section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1423.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Brown et al., GPT-3, tableau 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans GPT-3 175B, la projection des requêtes d’une tête a pour dimensions "
+        },
+        {
+          "kind": "math",
+          "text": "12288\\times128"
+        },
+        {
+          "text": " et contient "
+        },
+        {
+          "kind": "math",
+          "text": "1,572,864"
+        },
+        {
+          "text": " coefficients. Cette formulation compte 96 projections de requêtes par couche, auxquelles s’ajoutent les projections de clés et de valeurs. L’implémentation peut regrouper ces opérations dans de plus grandes matrices pour les calculer efficacement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "De plus petits vecteurs par tête rendent possibles plusieurs projections parallèles à un coût raisonnable. Les relations sémantiques que les têtes apprennent restent déterminées par l’entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "combining-all-the-heads",
+      "level": 2,
+      "title": "Combiner les sorties des têtes"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois les sorties de toutes les têtes calculées, on les concatène en plaçant leurs coordonnées côte à côte. On applique ensuite la projection de sortie "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " têtes, on obtient l’expression suivante."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{MultiHead}(X)\n=\\operatorname{Concat}(Z_1,\\ldots,Z_h)W_O."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque "
+        },
+        {
+          "kind": "math",
+          "text": "Z_r"
+        },
+        {
+          "text": " fournit une ligne par token, composée de "
+        },
+        {
+          "kind": "math",
+          "text": "d_v"
+        },
+        {
+          "text": " coordonnées. Après concaténation, on compte "
+        },
+        {
+          "kind": "math",
+          "text": "hd_v"
+        },
+        {
+          "text": " coordonnées par token. La matrice "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": " est donc de taille "
+        },
+        {
+          "kind": "math",
+          "text": "hd_v\\times d_{\\text{model}}"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec deux têtes de largeur 2 et un modèle de largeur 4, le vecteur concaténé a quatre coordonnées et "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": " est de taille "
+        },
+        {
+          "kind": "math",
+          "text": "4\\times4"
+        },
+        {
+          "text": ". Pour GPT-3 175B, "
+        },
+        {
+          "kind": "math",
+          "text": "96\\times128=12288"
+        },
+        {
+          "text": ". La projection de sortie a donc pour taille "
+        },
+        {
+          "kind": "math",
+          "text": "12288\\times12288"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même lorsque les largeurs d’entrée et de sortie coïncident, la projection apprend à mélanger les coordonnées des différentes têtes pour construire la mise à jour. La connexion résiduelle ajoute cette mise à jour à la représentation entrante. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "tracing-through-the-complete-flow",
+      "level": 1,
+      "title": "Suivre tout le calcul"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivons les dimensions du calcul. Étendons notre petit modèle à deux têtes, avec deux coordonnées par requête, clé ou valeur. La figure passe par toutes les étapes pour trois tokens. Elle donne les valeurs numériques de la première tête et les dimensions des matrices. Lancez la lecture ou choisissez une étape. Passez au mode à une tête pour suivre les nombres jusqu’à la représentation mise à jour."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Calcul détaillé pour « The cat sat », avec les matrices à chaque étape et la place réservée à la deuxième tête.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C’est une extension du calcul à une tête. Comme chaque tête a ses propres poids, il faut un calcul numérique indépendant pour la deuxième. Toutes partent de la même séquence et obéissent au même masque causal."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sharing-keys-and-values",
+      "level": 1,
+      "title": "Partager les clés et les valeurs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons le calcul multi-tête complet. Voyons maintenant comment il sert à générer le texte token par token."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que le modèle a traité « The cat » et généré « sat ». Pour prédire la suite, on pourrait traiter à nouveau « The cat sat » en entier. On répéterait alors les calculs de « The » et « cat »."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le masque causal permet de réutiliser le travail précédent. Les positions antérieures ne peuvent pas lire « sat ». L’ajout de ce token ne modifie donc leurs entrées dans aucune couche. À l’inférence, tant que les poids du modèle et les positions précédentes restent inchangés, on réutilise leurs clés et leurs valeurs. Ces vecteurs de la séquence courante constituent le cache K/V. "
+        },
+        {
+          "text": "OpenAI, implémentation de l’attention de GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L69-L112"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À chaque couche, on calcule Q, K et V pour la nouvelle position. Sa requête est comparée aux clés en cache et à sa propre clé, puis les valeurs correspondantes sont combinées. On garde la nouvelle clé et la nouvelle valeur pour l’étape suivante. Les requêtes précédentes ne servent plus à ce calcul. "
+        },
+        {
+          "text": "OpenAI, boucle de génération de GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py#L50-L71"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La figure suit une couche à huit têtes pendant la génération de « The cat sat on the mat ». Le préfixe « The cat » est déjà traité au départ. Lancez la lecture pour ajouter la suite token par token, ou recommencez et utilisez « Token suivant »."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Cache K/V d’une couche à huit têtes. Une ligne de clés et de valeurs est ajoutée à chaque nouveau token.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On calcule uniquement la ligne du nouveau token. Les lignes précédentes sont lues dans le cache. Avec huit têtes, chaque token ajoute 16 vecteurs au cache de la couche."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le cache économise des calculs répétés et grandit à chaque token. Lire les clés et valeurs en cache peut devenir un goulot d’étranglement, surtout lorsque les têtes sont nombreuses. Peut-on conserver plusieurs têtes de requête tout en utilisant moins de jeux de clés et de valeurs ? "
+        },
+        {
+          "text": "Shazeer, section 2.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1911.02150v1#S2.SS4"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "multi-query-attention",
+      "level": 2,
+      "title": "Attention à requêtes multiples"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L’attention à requêtes multiples, ou MQA, partage une seule projection de clés et une seule projection de valeurs entre toutes les têtes de requête. Chaque tête conserve sa propre projection de requêtes. Elle compare ses requêtes au même ensemble de clés et combine les mêmes valeurs. "
+        },
+        {
+          "text": "Shazeer, section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1911.02150v1#S3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des requêtes différentes peuvent attribuer des scores différents aux mêmes clés. Le partage de K/V permet donc d’obtenir des poids et des sorties propres à chaque tête. On concatène toujours les sorties avant la projection."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce partage force toutes les têtes à utiliser les mêmes projections de clés et de valeurs. Cela peut affecter la qualité du modèle et motive un compromis. "
+        },
+        {
+          "text": "Shazeer, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1911.02150v1#S4.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "grouped-query-attention",
+      "level": 2,
+      "title": "Attention à requêtes groupées"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L’attention à requêtes groupées, ou GQA, répartit les têtes de requête en groupes. Un groupe partage ses projections de clés et de valeurs, et les groupes distincts disposent de leurs propres projections. On choisit ainsi le degré de partage. Le compromis entre vitesse et qualité dépend du modèle, de l’entraînement et de la configuration. "
+        },
+        {
+          "text": "Ainslie et al., sections 2.2 et 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/2023.emnlp-main.298.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici trois configurations possibles pour un modèle d’exemple à huit têtes de requête."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Configuration"
+            }
+          ],
+          [
+            {
+              "text": "Têtes de requête"
+            }
+          ],
+          [
+            {
+              "text": "Têtes clés/valeurs"
+            }
+          ],
+          [
+            {
+              "text": "Partage"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MHA"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Chaque tête de requête possède sa propre tête K/V."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MQA"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "Les huit têtes de requête partagent une seule tête K/V."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GQA"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "Chaque groupe de quatre têtes de requête partage une tête K/V."
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une tête K/V fournit un vecteur clé et un vecteur valeur par token. À longueur de séquence, largeur et précision numérique identiques, le GQA de l’exemple stocke "
+        },
+        {
+          "kind": "math",
+          "text": "2/8=1/4"
+        },
+        {
+          "text": " du volume de données K/V du MHA par couche, contre "
+        },
+        {
+          "kind": "math",
+          "text": "1/8"
+        },
+        {
+          "text": " pour le MQA. Ces proportions concernent le stockage K/V de cette configuration. La mémoire totale et la vitesse de génération demandent des mesures distinctes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La figure compare les trois configurations pour une couche à huit têtes de requête. Choisissez une configuration et une tête pour voir quelle tête K/V elle utilise. La lecture parcourt les têtes une par une."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Huit têtes de requête reliées à huit, deux ou une tête K/V, avec le nombre de vecteurs clés et valeurs stockés par token.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un token dans une couche, on stocke 16 vecteurs clés et valeurs avec MHA, 4 avec GQA et 2 avec MQA. On retrouve les rapports 1/4 et 1/8 du tableau."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces variantes calculent toujours des scores requête–clé, un softmax et des sommes pondérées. Le partage de K/V conserve le masque causal et le nombre quadratique de comparaisons pour une séquence complète. Le cache réutilise des valeurs déjà calculées, tandis que MQA et GQA modifient les projections apprises du modèle. "
+        },
+        {
+          "text": "Ainslie et al., section 2",
+          "kind": "link",
+          "href": "https://aclanthology.org/2023.emnlp-main.298.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "try-it-yourself",
+      "level": 1,
+      "title": "À vous d’essayer"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "GPT-2 à partir de zéro",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch#try-your-own-experiment",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ", nous intégrerons cette attention à un modèle entraînable. Une fois la configuration de départ fonctionnelle, faites passer "
+        },
+        {
+          "text": "n_head",
+          "kind": "code"
+        },
+        {
+          "text": " de 4 à 2 dans "
+        },
+        {
+          "text": "story_config",
+          "kind": "code"
+        },
+        {
+          "text": ", en gardant "
+        },
+        {
+          "text": "n_embd=128",
+          "kind": "code"
+        },
+        {
+          "text": ". Avant de lancer le script, calculez le nouveau nombre de coordonnées par tête."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez les étapes de comparaison du chapitre et observez l’effet sur la perte de validation et le texte généré. Gardez le masque causal pour conserver les mêmes règles de visibilité. Le cours propose de partager la configuration, vos attentes et vos observations sur son canal Discord."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-we-ve-built",
+      "level": 1,
+      "title": "Ce que nous avons construit"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La table d’embeddings fournit un vecteur par token indépendamment du contexte. L’attention permet aux représentations d’échanger des informations grâce à des poids appris qui dépendent de l’entrée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons obtenu une mise à jour contextualisée. Un bloc Transformer complet contient d’autres opérations qui transforment chaque position. En empilant les blocs, les couches d’attention suivantes s’appuient sur les représentations produites par les premières."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une couche plus profonde peut, par exemple, lire une position antérieure qui a déjà incorporé son propre contexte. La contrainte causale reste la même dans toutes les couches."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partie avancée revient sur ces idées avec l’attention parcimonieuse et "
+        },
+        {
+          "text": "l’attention linéaire",
+          "kind": "link",
+          "href": "/en/advanced/attention/linear-attention"
+        },
+        {
+          "text": ". Elle étudie comment ces méthodes réduisent le coût des longues séquences, leur fonctionnement et leurs compromis."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous poursuivons avec l’attention multi-tête de GPT-2. Dans "
+        },
+        {
+          "text": "Du token au contexte",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", nous réunirons attention, réseaux feed-forward, connexions résiduelles et normalisation avant d’empiler les blocs."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, implémentation du modèle GPT-2",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://aclanthology.org/N19-1423/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Clark et al., What Does BERT Look at?",
+                "kind": "link",
+                "href": "https://aclanthology.org/W19-4828/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et al., FlashAttention",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, Fast Transformer Decoding",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.02150"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ainslie et al., GQA",
+                "kind": "link",
+                "href": "https://aclanthology.org/2023.emnlp-main.298/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, implémentation de la génération avec GPT-2",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour d’autres explications, consultez les ressources suivantes."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Annotated Transformer",
+                "kind": "link",
+                "href": "https://nlp.seas.harvard.edu/annotated-transformer/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "3Blue1Brown, Attention in Transformers, Visually Explained",
+                "kind": "link",
+                "href": "https://www.youtube.com/watch?v=eMlx5fFNoYc"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DataCamp, mécanisme d’attention dans les LLM",
+                "kind": "link",
+                "href": "https://www.datacamp.com/blog/attention-mechanism-in-llms-intuition"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "4ec90322aec869a244bc915a62765a5d42a566ffc4bce9567c314bbd0d4f9ee8",
+  "translation": "reviewed"
+}

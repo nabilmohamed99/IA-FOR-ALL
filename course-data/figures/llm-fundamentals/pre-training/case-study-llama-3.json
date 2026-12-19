@@ -1,0 +1,60 @@
+[
+  {
+    "id": "fig_llamaarch",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "input text tokens",
+      "token embeddings",
+      "layer 1",
+      "self-attention",
+      "feedforward network",
+      "⋮",
+      "last layer",
+      "self-attention",
+      "feedforward network",
+      "output next token",
+      "autoregressive decoding",
+      "Llama 3's overall structure, a dense Transformer that predicts the next token. Each layer has self-attention and a feedforward network, and generation feeds each new token back in."
+    ],
+    "controls": []
+  },
+  {
+    "id": "llama3_layout",
+    "captured": true,
+    "graphics": [
+      "942a9060d03a93baa2c72cb99e7318e7e3b5b000b64556aba48aa62cc9eda4d2.svg"
+    ],
+    "lines": [
+      "One cluster, three layouts",
+      "8K context, 8,192 GPUs",
+      "8K context, 16,384 GPUs",
+      "128K context, 16,384 GPUs",
+      "TP 8",
+      "×",
+      "CP 1",
+      "×",
+      "PP 16",
+      "×",
+      "DP 128",
+      "= 16,384 GPUs",
+      "sequences per step",
+      "16 per replica × 128 replicas =",
+      "2,048",
+      "tokens per step",
+      "2,048 × 8,192 =",
+      "16,777,216",
+      "reported speed",
+      "400",
+      "TFLOP/s per GPU,",
+      "41%",
+      "MFU",
+      "TP 8, CP 1, PP 16, DP 128, 16,384 GPUs. 2,048 sequences of 8,192 tokens per step, 16,777,216 tokens. 400 TFLOP/s per GPU, 41% MFU."
+    ],
+    "controls": [
+      "8K context, 8,192 GPUs",
+      "8K context, 16,384 GPUs",
+      "128K context, 16,384 GPUs"
+    ]
+  }
+]

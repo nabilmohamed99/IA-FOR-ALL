@@ -1,0 +1,148 @@
+{
+  "sourceDigest": "1241db55caebb119c9dd24d600f67c8b4d07b7c81b8cf5ab3730ed31e23dd580",
+  "figures": [
+    {
+      "id": "fig_curriculum",
+      "captured": true,
+      "graphics": [
+        "8f8a08be2b64609763bfed64ca7b7edce63fdcfd83117e46f129e5c5b24aadf4.svg",
+        "1138e8d296f76cd4cab77a339def790307c0cfcf1dcb67401f018270533c00f0.svg",
+        "a2dc3e399537477e87486240fc1f5a61a31e1c30b77a636e2fdca5b350e3bad7.svg"
+      ],
+      "lines": [
+        "modèle",
+        "…",
+        "…",
+        "exemples",
+        "…",
+        "…",
+        "éligibles",
+        "sous-ensemble",
+        "petit sous-ensemble facile",
+        "…",
+        "sous-ensemble plus grand et plus dur",
+        "…",
+        "ensemble de formation",
+        "formation",
+        "début",
+        "plus tard",
+        "fin",
+        "facile",
+        "plus fort",
+        "plus difficile",
+        "Un programme facile à diluer. La formation commence sur un petit sous-ensemble facile, et des exemples plus difficiles se rejoignent au fil du temps jusqu'à ce que le modèle échantillonne l'ensemble de la formation."
+      ],
+      "controls": [],
+      "language": "fr"
+    },
+    {
+      "id": "fig_pirange",
+      "captured": true,
+      "graphics": [
+        "3cfc891b0a8d59bd258a7b59918b4af1d541514eb56061ef0ab84d95ab48af86.svg"
+      ],
+      "lines": [
+        "Interpolation des positions",
+        "gamme formée",
+        "prolongation",
+        "compresse",
+        "Démarrer dans la plage de coordonnées entraînées",
+        "0 ≤ p < 2,048",
+        "position du jeton p",
+        "1,536 → 768",
+        "Une coordination RoPE avec et sans Interpolation de Position. Positions passées 2 048 sont nouvelles au modèle, donc PI divise chaque position par deux pour garder tous les 4 096 dans la portée.",
+        "1 sur 3"
+      ],
+      "controls": [
+        "play",
+        "trained range",
+        "extend",
+        "compress",
+        "previous",
+        "next"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "fig_yarnmethods",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "ROPE",
+        "Interpolation des positions",
+        "appliquer une fonction de rampe sur les dimensions",
+        "NTK-connaissant l'interpolation",
+        "garder la perspicacité de NTK, les dimensions d'échelle différemment",
+        "NTK-par-parties interpolation",
+        "Élargissement de la température",
+        "YARN",
+        "Comment YaRN a vu le jour à partir des extensions RoPE antérieures. NTK-par-parties traite les dimensions différemment, comme NTK-aware l'a fait, en utilisant une rampe. YaRN ajoute ensuite une température d'attention."
+      ],
+      "controls": [],
+      "language": "fr"
+    },
+    {
+      "id": "rope_extension",
+      "captured": true,
+      "graphics": [
+        "cd59ab8f1e8fe7824a71d9ebe51cb31c1fc6d3e36e950f06cdd5598bb5dc69f8.svg"
+      ],
+      "lines": [
+        "Rapprochement du RoPE dans un contexte plus long",
+        "2×",
+        "4×",
+        "8×",
+        "16×",
+        "2,048",
+        "→",
+        "8,192",
+        "Fonctions",
+        "Interpolation des positions",
+        "NTK-par-parties, utilisé par YaRN",
+        "Interpolation des positions",
+        "4×",
+        "chacune des 64 paires",
+        "NTK par parties",
+        "1× à 4×",
+        "17 gardés, 24 mélangées, 23 ralenties",
+        "Échelle d'attention YaRN",
+        "× 1.30",
+        "(0,1 ln s + 1)2, sur les logits",
+        "Le facteur d'extension 4, de 2048 à 8192 positions. Position Interpolation ralentit chaque paire par 4. NTK-par-parties maintient 17 paires rapides et ralentit 23 paires lentes par 4."
+      ],
+      "controls": [
+        "2×",
+        "4×",
+        "8×",
+        "16×"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "fig_bptctft",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Un flux de travail de formation possible",
+        "base",
+        "domaine",
+        "tâche",
+        "Apprendre à partir d'un texte de préformation",
+        "point de contrôle de base",
+        "Préformation de base",
+        "Préformation continue (domaine)",
+        "Fin de réglage (tâche)",
+        "1 sur 3"
+      ],
+      "controls": [
+        "play",
+        "base",
+        "domain",
+        "task",
+        "previous",
+        "next"
+      ],
+      "language": "fr"
+    }
+  ]
+}

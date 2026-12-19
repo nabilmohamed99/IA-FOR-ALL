@@ -1,0 +1,58 @@
+{
+  "sourceDigest": "18af3536564b5cf8175953cc58c24ea8eb9f5b8405d12ff7af76420079813f2c",
+  "figures": [
+    {
+      "id": "fig_toolloop",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "La boucle d'appel d'outils",
+        "autorisation",
+        "admis",
+        "refusé",
+        "1 demande",
+        "2 contrôles",
+        "3 exécuter",
+        "4 réponse",
+        "2,847 × 9,183 = ?",
+        "outil disponible",
+        "multiplier(a, b)",
+        "qui",
+        "conversation / exécution",
+        "1",
+        "MODEL",
+        "requêtes",
+        "call_1",
+        "multiply(a=2847, b=9183)",
+        "2",
+        "APPLICATION",
+        "contrôles",
+        "·",
+        "3",
+        "APPLICATION",
+        "exécute",
+        "·",
+        "4",
+        "MODEL",
+        "continue",
+        "·",
+        "Étape 1 de 4",
+        "sortie du modèle",
+        "Action en matière de demande",
+        "Le modèle demande un appel. L'application vérifie l'appel et l'accès, puis l'exécute ou renvoie une erreur. Les deux réponses finales sont des exemples."
+      ],
+      "controls": [
+        "play",
+        "allowed",
+        "denied",
+        "1 request",
+        "2 check",
+        "3 execute",
+        "4 reply",
+        "previous",
+        "next"
+      ],
+      "language": "fr"
+    }
+  ]
+}

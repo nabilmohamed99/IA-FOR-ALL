@@ -1,0 +1,1899 @@
+{
+  "id": "llm-fundamentals/pre-training/case-study-llama-3",
+  "title": "Case Study - LLaMA 3",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have looked at scaling laws, data pipelines, parallelism, and evaluation separately. Now let's see how those decisions fit together in a run involving more than 15 trillion training tokens and up to 16,384 GPUs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta's Llama 3 technical report",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3"
+        },
+        {
+          "text": " gives us a detailed account of that process. The paper calls its July 2024 "
+        },
+        {
+          "text": "Llama 3.1",
+          "kind": "strong"
+        },
+        {
+          "text": " models “Llama 3” for brevity. We will follow that terminology, focusing on the 405B pretraining run."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Release"
+            }
+          ],
+          [
+            {
+              "text": "Model sizes"
+            }
+          ],
+          [
+            {
+              "text": "Versions"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Llama 3, April 2024"
+            }
+          ],
+          [
+            {
+              "text": "8B and 70B"
+            }
+          ],
+          [
+            {
+              "text": "Base and Instruct"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Llama 3.1, July 2024"
+            }
+          ],
+          [
+            {
+              "text": "8B, 70B, and 405B"
+            }
+          ],
+          [
+            {
+              "text": "Base and Instruct"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Release scope from ",
+              "kind": "em"
+            },
+            {
+              "text": "Grattafiori et al., 2024, Table 1",
+              "kind": "link",
+              "href": "https://arxiv.org/html/2407.21783v3#S1"
+            },
+            {
+              "text": ". The report's results concern the July family. Instruct models receive additional post-training, so their capabilities should be distinguished from the base models studied here.",
+              "kind": "em"
+            }
+          ],
+          [],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The useful question is how each decision affected the next one. A model size determines what must fit in memory. Context length changes the parallel layout. And data or schedule changes need evaluations that tell us whether they helped."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-design-philosophy",
+      "level": 1,
+      "title": "The Design Philosophy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta organized the work around data, scale, and managing complexity. The team improved data quality and diversity while increasing the training budget. At the same time, it kept a familiar dense Transformer architecture with targeted changes. "
+        },
+        {
+          "text": "Grattafiori et al., Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The scale of that commitment was substantial. The 405B model used "
+        },
+        {
+          "kind": "math",
+          "text": "3.8 \\times 10^{25}"
+        },
+        {
+          "text": " FLOPs for pretraining, almost "
+        },
+        {
+          "kind": "math",
+          "text": "50\\times"
+        },
+        {
+          "text": " the compute reported for the largest Llama 2 model. Before spending that budget, the team used smaller experiments to help choose the model size. "
+        },
+        {
+          "text": "Grattafiori et al., Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-conservative-architecture-decision",
+      "level": 2,
+      "title": "The Conservative Architecture Decision"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 uses a dense decoder-only Transformer, so each token passes through the same attention and feed-forward layers. Meta chose this architecture partly for training stability. A design that works in a small experiment still has to train reliably across thousands of devices, and the team treated that constraint as part of model selection. "
+        },
+        {
+          "text": "Grattafiori et al., Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Llama 3's structure. Token embeddings pass through repeated layers of self-attention and a feedforward network, and generation feeds each output token back as input.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The loop at the bottom shows autoregressive generation. During pretraining, the model scores observed next-token targets under a causal mask, as we saw in ",
+          "kind": "em"
+        },
+        {
+          "text": "Chapter 1",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": ". This sketch omits the detailed operations inside each block. Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Grattafiori et al., Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S2"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Keeping the overall architecture familiar still left room for useful changes. All three sizes use grouped-query attention with eight key/value heads, a larger multilingual vocabulary, and a larger RoPE base. An attention mask also blocks attention across documents packed into the same sequence. The authors found that mask particularly useful during long-context continuation. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Setting"
+            }
+          ],
+          [
+            {
+              "text": "8B"
+            }
+          ],
+          [
+            {
+              "text": "70B"
+            }
+          ],
+          [
+            {
+              "text": "405B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Layers"
+            }
+          ],
+          [
+            {
+              "text": "32"
+            }
+          ],
+          [
+            {
+              "text": "80"
+            }
+          ],
+          [
+            {
+              "text": "126"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Model dimension"
+            }
+          ],
+          [
+            {
+              "text": "4,096"
+            }
+          ],
+          [
+            {
+              "text": "8,192"
+            }
+          ],
+          [
+            {
+              "text": "16,384"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "FFN dimension"
+            }
+          ],
+          [
+            {
+              "text": "14,336"
+            }
+          ],
+          [
+            {
+              "text": "28,672"
+            }
+          ],
+          [
+            {
+              "text": "53,248"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Attention heads"
+            }
+          ],
+          [
+            {
+              "text": "32"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Key/value heads"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Peak learning rate"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "3\\times10^{-4}"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "1.5\\times10^{-4}"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "8\\times10^{-5}"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Activation function"
+            }
+          ],
+          [
+            {
+              "text": "SwiGLU"
+            }
+          ],
+          [
+            {
+              "text": "SwiGLU"
+            }
+          ],
+          [
+            {
+              "text": "SwiGLU"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Vocabulary size"
+            }
+          ],
+          [
+            {
+              "text": "128,000"
+            }
+          ],
+          [
+            {
+              "text": "128,000"
+            }
+          ],
+          [
+            {
+              "text": "128,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Positional embeddings"
+            }
+          ],
+          [
+            {
+              "text": "RoPE, base 500,000"
+            }
+          ],
+          [
+            {
+              "text": "RoPE, base 500,000"
+            }
+          ],
+          [
+            {
+              "text": "RoPE, base 500,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "In the 405B column, 128 query heads share eight key/value heads. Vocabulary size is shown at the report's rounded precision, and 500,000 is RoPE's base parameter. From ",
+              "kind": "em"
+            },
+            {
+              "text": "Grattafiori et al., Table 3",
+              "kind": "link",
+              "href": "https://arxiv.org/html/2407.21783v3#S3.SS2"
+            },
+            {
+              "text": ".",
+              "kind": "em"
+            }
+          ],
+          [],
+          [],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "heading",
+      "id": "the-scaling-laws-decision",
+      "level": 2,
+      "title": "The Scaling Laws Decision"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As we saw in "
+        },
+        {
+          "text": "Chapter 2",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ", a fixed training budget creates a tradeoff between model size and training tokens. Meta used experiments to ask which allocation should minimize validation loss, then made a separate forecast of benchmark performance."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The allocation experiments used models from 40M to 16B parameters and compute budgets from "
+        },
+        {
+          "kind": "math",
+          "text": "6\\times10^{18}"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "10^{22}"
+        },
+        {
+          "text": " FLOPs. At each fixed budget, the team varied model size and training tokens, then fitted an IsoFLOP curve to held-out validation loss. Its minimum estimated the best allocation for that budget. This is the approach introduced in "
+        },
+        {
+          "text": "Chapter 2's scaling-law fits",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#the-three-fitting-approaches",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They then fitted a power law between compute and the token counts at those minima. Extrapolating to the flagship budget suggested "
+        },
+        {
+          "text": "402B parameters and 16.55T tokens",
+          "kind": "strong"
+        },
+        {
+          "text": ". The reported run used "
+        },
+        {
+          "text": "405B parameters",
+          "kind": "strong"
+        },
+        {
+          "text": ", with "
+        },
+        {
+          "text": "15.6T tokens",
+          "kind": "strong"
+        },
+        {
+          "text": " given in the introduction. These are the forecast and the reported outcome, respectively. "
+        },
+        {
+          "text": "Grattafiori et al., Sections 1 and 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why choose a nearby size instead of exactly 402B? The fitted curves became flatter near their minima at larger budgets. Within those experiments, small allocation changes near the optimum had less effect on loss, leaving room for a practical configuration. "
+        },
+        {
+          "text": "Grattafiori et al., Figures 2 and 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The benchmark forecast used a different measurement, the likelihood of correct task answers. We will return to that in the evaluation section."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Overtraining by Design",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The smaller models served a different objective. Meta deliberately trained them beyond its estimated training-compute-optimal allocation to improve quality at a fixed serving size. The family model card reports more than 15T pretraining tokens, including for 8B. "
+        },
+        {
+          "text": "Grattafiori et al., Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Meta, Llama 3.1 model card",
+          "kind": "link",
+          "href": "https://huggingface.co/meta-llama/Llama-3.1-8B"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the extra training bought a more capable small model while keeping its deployed parameter count fixed. Whether that tradeoff is worthwhile depends on the intended use and serving costs."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-engineering-at-scale",
+      "level": 1,
+      "title": "Data Engineering at Scale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That many training tokens also require a way to decide what is worth learning from. Llama 3 combines the extraction, filtering, deduplication, and mixture experiments discussed in "
+        },
+        {
+          "text": "Chapter 3",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ". One useful detail is how an earlier model helped prepare data for its successor. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Bootstrap Approach",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The team gave Llama 2 Chat quality criteria and asked it to label cleaned web documents. Those labels trained a smaller DistilRoBERTa classifier, which could score documents more efficiently. Separate classifiers targeted code and mathematical reasoning. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The report also describes a separate fastText filter for text of the kind referenced by Wikipedia. Multilingual filtering combined language-specific heuristics with a multilingual Llama 2-based quality classifier. So different filters supplied different signals about which documents to keep. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Domain-Specific Handling",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those differences extended to extraction. Code pipelines included pages that mixed code with natural language, such as tutorials and documentation. The HTML parser also preserved image alternative text containing equations. Otherwise, cleaning a page could discard precisely the information the model needed to learn. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once documents had been processed, the team still had to choose how often to sample each source. It tested candidate mixtures on small models and checked promising choices at a larger scale. The final mix was reported as roughly 50% general knowledge, 25% mathematics and reasoning, 17% code, and 8% multilingual tokens. These are the authors' categories and approximate sampling proportions. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the mixture continued to change during the main run. Meta increased non-English and mathematical data, added more recent web material, and reduced sampling from subsets later judged to be lower quality. Data selection remained part of the training process after the initial corpus was ready. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-infrastructure-and-parallelism",
+      "level": 1,
+      "title": "Training Infrastructure and Parallelism"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The chosen model and data still have to fit into a working system. Meta trained on up to 16,384 H100 GPUs, changing the parallel layout as the context grew. This gives us a concrete application of the memory and communication tradeoffs from "
+        },
+        {
+          "text": "Chapter 4",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-4d-parallelism-strategy",
+      "level": 2,
+      "title": "The 4D Parallelism Strategy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The four dimensions are tensor, context, pipeline, and data parallelism. "
+        },
+        {
+          "text": "Chapter 4's 16-GPU diagram",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems#combining-parallelism-strategies",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " showed how their groups fit together. Now we can substitute the production settings from "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.2 and Table 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The 405B configurations use "
+        },
+        {
+          "text": "tensor parallelism (TP) of 8",
+          "kind": "strong"
+        },
+        {
+          "text": ". Weight tensors and layer computations are split across eight devices within a server, where fast local connections support the frequent communication."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then "
+        },
+        {
+          "text": "pipeline parallelism (PP) of 16",
+          "kind": "strong"
+        },
+        {
+          "text": " distributes model chunks across 16 pipeline ranks. Meta used an interleaved schedule, with multiple chunks assigned to each rank. It also adjusted layer placement to balance the embedding, output, and Transformer-layer work. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "text": "data parallelism (DP)",
+          "kind": "strong"
+        },
+        {
+          "text": ", replicas process different examples. Corresponding workers across replicas form FSDP groups that shard parameters, gradients, and optimizer state. A weight gather reconstructs the portion needed by that pipeline stage and tensor-parallel rank. Meta kept these gathered weights after the forward pass to avoid gathering them again for backward computation. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Long sequences add "
+        },
+        {
+          "text": "context parallelism (CP)",
+          "kind": "strong"
+        },
+        {
+          "text": ". At 128K, each of 16 workers handles 8,192 query positions, arranged as two 4,096-token chunks to balance causal attention work. Those queries still need keys and values from other portions of the sequence. Meta gathers them across the context-parallel group, using the smaller key/value tensors provided by GQA. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Sequence length"
+            }
+          ],
+          [
+            {
+              "text": "TP"
+            }
+          ],
+          [
+            {
+              "text": "CP"
+            }
+          ],
+          [
+            {
+              "text": "PP"
+            }
+          ],
+          [
+            {
+              "text": "DP"
+            }
+          ],
+          [
+            {
+              "text": "GPUs"
+            }
+          ],
+          [
+            {
+              "text": "Sequences per data-parallel replica per step"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "8,192 tokens"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ],
+          [
+            {
+              "text": "8,192"
+            }
+          ],
+          [
+            {
+              "text": "32"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "8,192 tokens"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ],
+          [
+            {
+              "text": "16,384"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "131,072 tokens"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "16,384"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In each row, multiplying TP, CP, PP, and DP gives the GPU count. CP = 1 means there is no context split. Increasing it uses more devices per sequence, leaving fewer data-parallel replicas on the same cluster."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On the 16,384-GPU cluster, the 8K layout processes "
+        },
+        {
+          "kind": "math",
+          "text": "128\\times16=2,048"
+        },
+        {
+          "text": " sequences per step. At 128K, it processes "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times16=128"
+        },
+        {
+          "text": " sequences. Multiplying by the respective sequence lengths gives "
+        },
+        {
+          "text": "16,777,216 tokens per step in both cases",
+          "kind": "strong"
+        },
+        {
+          "text": ", reported as 16M in Table 4. The devices collaborating on a sequence all work on the same tokens."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But a fixed token batch does not mean fixed throughput. On 8,192 GPUs, the report gives 430 TFLOP/s per GPU and 43% BF16 model FLOPs utilization (MFU). Doubling to 16,384 GPUs reduced these to 400 TFLOP/s and 41%. The authors attribute the drop to the smaller batch per data-parallel replica needed to keep the global token batch fixed. The 128K configuration reports 380 TFLOP/s and 38% MFU. "
+        },
+        {
+          "text": "Grattafiori et al., Table 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive below draws the three layouts. Each box represents one data-parallel replica, with TP × CP × PP GPUs collaborating on its share of the batch. Switch between the layouts to see how replica size and sequence count change while the token batch stays fixed. FSDP shards the weights across those replicas."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Llama 3's three parallel layouts from Table 4.",
+      "index": 1
+    },
+    {
+      "kind": "heading",
+      "id": "reliability-at-scale",
+      "level": 2,
+      "title": "Reliability at Scale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Keeping that system running was another challenge. During a 54-day observation window, Meta recorded 466 job interruptions, of which 47 were planned and 419 were unexpected. That is about "
+        },
+        {
+          "text": "7.8 unexpected interruptions per day",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The authors attributed approximately 78% of unexpected interruptions to confirmed or suspected hardware issues. Even so, they report more than 90% "
+        },
+        {
+          "text": "effective training time",
+          "kind": "strong"
+        },
+        {
+          "text": ", defined as useful training time divided by elapsed time. This tells us how much time the run spent doing useful work. MFU tells us how efficiently it used compute while running. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To limit lost time, the team reduced startup and checkpointing delays, improved diagnosis, and automated recovery work. Only three incidents in that window required significant manual intervention. Communication traces and watchdog information helped locate hangs, while tools for finding slow workers addressed problems that appeared as poor throughput instead of a crash. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The report also lists silent data corruption among the incidents. So checking that the job is still running is only part of monitoring it."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-training-recipe",
+      "level": 1,
+      "title": "The Training Recipe"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the system in place, the training recipe changed in three stages. Each retained next-token prediction while changing the schedule, context, or data, as discussed in "
+        },
+        {
+          "text": "Chapter 5",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". The settings below are for 405B. Smaller models used similar recipes with some different settings."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-1-main-pretraining",
+      "level": 2,
+      "title": "Phase 1. Main Pretraining"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The bulk of training used AdamW, with a peak learning rate of "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times10^{-5}"
+        },
+        {
+          "text": " and a linear warmup of 8,000 steps. The reported cosine schedule decayed toward "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times10^{-7}"
+        },
+        {
+          "text": " over 1.2 million steps. A later annealing stage would take the learning rate to zero. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The run began with 4,096-token sequences and a global batch of about 4M tokens. It then moved to 8,192-token sequences and about 8M tokens per batch, followed by a later increase to about 16M tokens per batch. The authors used the smaller initial batch for stability and increased it later for efficiency. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why spend most of this stage at shorter contexts when the final model supports 128K? Longer sequences increase attention work even at a fixed token batch, as we saw in "
+        },
+        {
+          "text": "Chapter 5",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives#long-context-extension",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". Delaying context extension avoided that additional cost during the bulk of training. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta reports few loss spikes and no intervention needed to correct training divergence with this recipe. That describes optimization stability. The operational interruptions discussed above still occurred, and task evaluations were still needed to judge capability gains. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-2-long-context-extension",
+      "level": 2,
+      "title": "Phase 2. Long Context Extension"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After the main stage, Meta extended the context from 8K to 128K in six stages, using approximately 800B tokens of long-context pretraining. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Progression depended on two checks. Short-context evaluation performance had to recover, and the model had to solve its needle-in-a-haystack tests perfectly up to the new length. This gave the team a way to check the added capability while also checking what might have regressed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A "
+        },
+        {
+          "text": "needle-in-a-haystack test",
+          "kind": "strong"
+        },
+        {
+          "text": " places information inside a longer context and asks the model to retrieve it. Success tests retrieval at the chosen positions and lengths. Reasoning across a document or summarizing it requires additional evaluations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The RoPE base of 500,000 was already part of the architecture. Reaching 128K therefore involved training and testing at longer contexts, beyond choosing that positional setting. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-3-annealing",
+      "level": 2,
+      "title": "Phase 3. Annealing"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the final phase, the report gives "
+        },
+        {
+          "text": "40 million tokens",
+          "kind": "strong"
+        },
+        {
+          "text": ", a 128K context, and a linear learning-rate decay to zero. Meta increased the sampling weight of selected high-quality sources within the mixture, then averaged checkpoints saved during annealing to produce the final pretrained model. The report does not isolate averaging's contribution from the mixture and schedule changes. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This final phase should be distinguished from a separate experiment that added GSM8K and MATH "
+        },
+        {
+          "text": "training sets",
+          "kind": "strong"
+        },
+        {
+          "text": " during annealing. That experiment improved 8B math results much more than 405B results, and Meta excluded those benchmark training sets from the released recipe. Its gains therefore cannot be assigned to the final 40M-token phase. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Phase"
+            }
+          ],
+          [
+            {
+              "text": "Reported token scope"
+            }
+          ],
+          [
+            {
+              "text": "Context"
+            }
+          ],
+          [
+            {
+              "text": "Learning-rate treatment"
+            }
+          ],
+          [
+            {
+              "text": "Data strategy"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Main pretraining"
+            }
+          ],
+          [
+            {
+              "text": "Bulk of the training run"
+            }
+          ],
+          [
+            {
+              "text": "Initially 4K, then 8K"
+            }
+          ],
+          [
+            {
+              "text": "Warmup and cosine decay"
+            }
+          ],
+          [
+            {
+              "text": "Mixture adjusted during training"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Long-context extension"
+            }
+          ],
+          [
+            {
+              "text": "Approximately 800B tokens"
+            }
+          ],
+          [
+            {
+              "text": "Six stages from 8K to 128K"
+            }
+          ],
+          [
+            {
+              "text": "Continued training"
+            }
+          ],
+          [
+            {
+              "text": "Training at progressively longer contexts"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Final annealing"
+            }
+          ],
+          [
+            {
+              "text": "Reported final 40M tokens"
+            }
+          ],
+          [
+            {
+              "text": "128K"
+            }
+          ],
+          [
+            {
+              "text": "Linear decay to zero"
+            }
+          ],
+          [
+            {
+              "text": "Upsample selected high-quality sources"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is an ambiguity in the token accounting. The introduction gives 15.6T as the flagship's training figure, while Section 2 associates it with 8K training followed by context extension. These statements do not establish an exact total across phases, so the table keeps the reported phase budgets separate. "
+        },
+        {
+          "text": "Grattafiori et al., Sections 1 and 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evaluation-strategy",
+      "level": 1,
+      "title": "Evaluation Strategy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those training stages need measurements that reveal what changed. Following the principle from "
+        },
+        {
+          "text": "Chapter 6",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ", the report's base-model suite covers several capabilities. "
+        },
+        {
+          "text": "Grattafiori et al., Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S5.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Category"
+            }
+          ],
+          [
+            {
+              "text": "Benchmarks"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Reading comprehension"
+            }
+          ],
+          [
+            {
+              "text": "SQuAD V2, QuAC, RACE"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Code"
+            }
+          ],
+          [
+            {
+              "text": "HumanEval, MBPP"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Commonsense reasoning and understanding"
+            }
+          ],
+          [
+            {
+              "text": "CommonSenseQA, PiQA, SiQA, OpenBookQA, WinoGrande"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Math, reasoning and problem solving"
+            }
+          ],
+          [
+            {
+              "text": "GSM8K, MATH, ARC Challenge, DROP, WorldSense"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Adversarial"
+            }
+          ],
+          [
+            {
+              "text": "Adv SQuAD, Dynabench SQuAD, GSM-Plus, PAWS"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Long context"
+            }
+          ],
+          [
+            {
+              "text": "QuALITY, many-shot GSM8K"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Aggregate"
+            }
+          ],
+          [
+            {
+              "text": "MMLU, MMLU-Pro, AGIEval, BIG-Bench Hard"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "The base-model evaluation suite, grouped as in ",
+              "kind": "em"
+            },
+            {
+              "text": "Grattafiori et al., Table 8",
+              "kind": "link",
+              "href": "https://arxiv.org/html/2407.21783v3#S5.SS1"
+            },
+            {
+              "text": ". The report evaluates instruction-tuned models separately.",
+              "kind": "em"
+            }
+          ],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Evaluation also helped forecast performance before the flagship run. For ARC-Challenge, Meta first fitted a relationship between training compute and the "
+        },
+        {
+          "text": "normalized negative log-likelihood of the correct answer",
+          "kind": "strong"
+        },
+        {
+          "text": ". This measures how much probability the model assigns to the task's correct answers, rather than its average loss on general validation text. The fit used the compute-optimal models from the scaling experiments, trained with up to "
+        },
+        {
+          "kind": "math",
+          "text": "10^{22}"
+        },
+        {
+          "text": " FLOPs. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Next, the team fitted a sigmoid relationship between this measurement and task accuracy. Here it added Llama 2 models to supply evidence from higher-compute runs. Figure 4 shows the resulting ARC-Challenge forecast, with answer loss normalized per character and compute plotted on a logarithmic axis. "
+        },
+        {
+          "text": "Grattafiori et al., Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The forecast slightly underestimated the flagship's measured performance. The compute gap from "
+        },
+        {
+          "kind": "math",
+          "text": "10^{22}"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "3.8\\times10^{25}"
+        },
+        {
+          "text": " FLOPs is a factor of 3,800, described in the report as roughly four orders of magnitude. So the experiment supplied useful planning evidence for this task and training setup. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "using-annealing-for-data-evaluation",
+      "level": 2,
+      "title": "Using Annealing for Data Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A smaller continuation experiment helped assess candidate datasets. Starting from a half-trained 8B checkpoint, Meta linearly lowered the learning rate to zero over "
+        },
+        {
+          "text": "40B tokens",
+          "kind": "strong"
+        },
+        {
+          "text": ", using 30% candidate data and 70% default data. This let the team screen a source without building a new scaling-law study for every small dataset. "
+        },
+        {
+          "text": "Grattafiori et al., Section 3.1.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This 40B-token pilot is separate from both the final 40M-token phase and the benchmark-training-set experiment. The report does not specify that the latter used the same 40B-token protocol. Each experiment answers a different question, so its result belongs with its own setup."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "small-models-first",
+      "level": 2,
+      "title": "Small Models First"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These smaller experiments gave the team room to compare alternatives before committing the flagship budget. But the different 8B and 405B responses to benchmark-training-set annealing show why transfer still needed checking. A successful pilot narrowed the choices to test at scale, while its checkpoint, mixture, and evaluation suite defined what it had actually demonstrated."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lessons-and-takeaways",
+      "level": 1,
+      "title": "Lessons and Takeaways"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The main lesson is how the decisions depend on one another. Scaling experiments helped choose a model size, which shaped the memory and parallelism requirements. Extending the context required more GPUs per replica, leaving fewer replicas and fewer sequences in each global batch. Evaluation then checked whether the added training produced the intended capability."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The objectives differed across model sizes too. The flagship was chosen near the estimated optimum for its training budget, while the smaller models received extra training to improve quality at their serving size. A single model-to-token ratio would miss that difference."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And a familiar architecture still required a carefully designed training system. Utilization determined how efficiently useful work ran, while diagnosis and recovery determined how much time the system could spend doing it. Both mattered to completing the campaign."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The result is a base model. Turning it into an assistant adds further data, objectives, and evaluations, and can improve capabilities as well as behavior. The next section, "
+        },
+        {
+          "text": "Post-training",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ", follows that transition."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Grattafiori et al., The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2407.21783v3"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Meta, Llama 3.1 model card",
+                "kind": "link",
+                "href": "https://huggingface.co/meta-llama/Llama-3.1-8B"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Optional quiz"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Ready to check your understanding?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Take a short chapter quiz and review any concepts that need another look."
+        },
+        {
+          "text": "6 questions"
+        },
+        {
+          "text": "≈ 3 min"
+        },
+        {
+          "text": "7 sections are still unread."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Take chapter quiz",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/pre-training",
+          "lessonId": "llm-fundamentals/pre-training/chapter-quiz"
+        },
+        {
+          "text": " ",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/pre-training",
+          "lessonId": "llm-fundamentals/pre-training/chapter-quiz"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3040 @@
+{
+  "id": "llm-fundamentals/post-training/case-study-on-tulu-3",
+  "title": "Étude de cas sur Tulu 3",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons étudié "
+        },
+        {
+          "text": "Conseils d'administration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "optimisation des préférences",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "text": "utilisation et sécurité des outils",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ". Maintenant, nous pouvons nous demander comment une équipe combine ces choix en une recette, et comment elle décide si chaque changement a aidé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3",
+          "kind": "strong"
+        },
+        {
+          "text": " fournit un exemple documenté. Aia2 a publié ses modèles initiaux et le matériel post-formation en novembre 2024, puis a étendu la recette à un modèle 405B en janvier 2025. Nous allons suivre cette recette historique avant de regarder la famille de modèles OLMo 3 ultérieure et ses mises à jour. "
+        },
+        {
+          "text": "Ai2, sortie Tulu 3",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Aï2, Tulu 3 405B",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-405b"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, en suivant la recette, nous allons continuer à demander ce que chaque décision a été censée enseigner et ce que les mesures ont effectivement montré. Un résultat nous donne une expérience à examiner, plutôt qu'une garantie sur chaque modèle que nous pourrions former."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-design-philosophy",
+      "level": 1,
+      "title": "La philosophie du design"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour répondre à ces questions, il nous faut plus qu'un modèle final. Tulu 3 met plusieurs parties de la formation post-formation à disposition pour l'inspection, y compris les mélanges de données, le code de formation, les outils d'évaluation et les points de contrôle après différentes étapes de formation. "
+        },
+        {
+          "text": "Ai2, sortie Tulu 3",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3"
+        },
+        {
+          "text": " Cela change la façon dont nous pouvons lire le projet. Au lieu de regarder seulement la note finale, nous pouvons suivre un écart de compétences pour revenir à une expérience de mélange de données ou un choix de formation. Nous utiliserons ces comparaisons tout au long du présent chapitre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-open-post-training-matters",
+      "level": 2,
+      "title": "Pourquoi ouvrir les dossiers de post-formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais nous devrions être clairs sur la partie de l'histoire que nous pouvons inspecter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La récupération d'une recette post-entraînement est différente de la libération de toute l'histoire de son modèle de base. Tulu 3 commence par la Llama 3.1, et sa carte modèle conserve la licence Llama 3.1. Ses artefacts ouverts post-entraînement ne rendent pas le corpus pré-entraînement de Lama disponible. "
+        },
+        {
+          "text": "Ai2, carte modèle Tulu 3",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans cette histoire post-formation, les points de contrôle intermédiaires sont particulièrement utiles. Nous pouvons comparer le modèle SFT avec le modèle DPO et le modèle final RLVR dans une configuration d'évaluation déclarée. C'est une comparaison plus instructive que de traiter un classement de la version-temps comme une propriété permanente du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-four-stage-pipeline",
+      "level": 1,
+      "title": "Le pipeline à quatre étages"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons commencer par localiser ces points de contrôle dans la recette. Il relie la curation des données, SFT, DPO et RLVR, avec des évaluations de développement guidant les révisions. "
+        },
+        {
+          "text": "Lambert et al., 2024, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous passe par la recette en premier. Ensuite, sélectionnez une étape pour la suivre à votre propre rythme."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La recette Tulu 3. Des propositions ont été préparées pour un ensemble de compétences de base pour le SFT, DPO et RLVR à son tour. Les évaluations de développement vérifient chaque étape, et une suite non vue séparée vérifie le modèle final.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Lambert et al., 2024, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que la durée des données est comptée comme une étape ici, même si elle ne met pas elle-même à jour les poids du modèle. Donc, quatre étapes, décrit comment le projet organise son travail. Nous ne devrions pas le lire comme quatre algorithmes d'optimisation obligatoire."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-1-data-curation",
+      "level": 2,
+      "title": "Étape 1: Durée des données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous commençons donc par le comportement que nous voulons que les exemples enseignent, avant de choisir un objectif de formation. Le mélange libéré de Tulu combine conversation générale avec le matériel ciblé pour les mathématiques, code, instruction suivant, sécurité, utilisation multilingue, et d'autres compétences. "
+        },
+        {
+          "text": "Ai2, mélange Tulu 3 SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-prompt-collection-strategy",
+      "level": 2,
+      "title": "La stratégie de collecte rapide"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir comment ces compétences deviennent un ensemble de données, nous pouvons regarder le mélange SFT libéré. Sa carte de données rapporte "
+        },
+        {
+          "text": "93 9,344 échantillons",
+          "kind": "strong"
+        },
+        {
+          "text": ". Ceci est un compte d'exemples dans un mélange particulier, pas un nombre à réutiliser pour chaque étape. Le tableau source du papier enregistre séparément les invites disponibles et les sélections utilisées pour la formation SFT et préférences. "
+        },
+        {
+          "text": "Ai2, mélange Tulu 3 SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Catégorie"
+            }
+          ],
+          [
+            {
+              "text": "Ensemble de données rapide"
+            }
+          ],
+          [
+            {
+              "text": "Compte"
+            }
+          ],
+          [
+            {
+              "text": "Utilisé dans le SFT"
+            }
+          ],
+          [
+            {
+              "text": "Utilisé dans le DPO"
+            }
+          ],
+          [
+            {
+              "text": "Annexe"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Généralités"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Codage dur"
+            }
+          ],
+          [
+            {
+              "text": "24"
+            }
+          ],
+          [
+            {
+              "text": "240"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "nouvelle, mise en valeur"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Généralités"
+            }
+          ],
+          [
+            {
+              "text": "Ouvrir l'assistant"
+            }
+          ],
+          [
+            {
+              "text": "88,838"
+            }
+          ],
+          [
+            {
+              "text": "7,132"
+            }
+          ],
+          [
+            {
+              "text": "7,132"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Généralités"
+            }
+          ],
+          [
+            {
+              "text": "Pas de robots"
+            }
+          ],
+          [
+            {
+              "text": "9,500"
+            }
+          ],
+          [
+            {
+              "text": "9,500"
+            }
+          ],
+          [
+            {
+              "text": "9,500"
+            }
+          ],
+          []
+        ],
+        [
+          [
+            {
+              "text": "Généralités"
+            }
+          ],
+          [
+            {
+              "text": "WildChat (sous-ensemble GPT-4)"
+            }
+          ],
+          [
+            {
+              "text": "241,307"
+            }
+          ],
+          [
+            {
+              "text": "100,000"
+            }
+          ],
+          [
+            {
+              "text": "100,000"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Généralités"
+            }
+          ],
+          [
+            {
+              "text": "UltraFeedback"
+            }
+          ],
+          [
+            {
+              "text": "41,635"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "41,635"
+            }
+          ],
+          [
+            {
+              "text": "décontaminés"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Rappel des connaissances"
+            }
+          ],
+          [
+            {
+              "text": "FLAN v2"
+            }
+          ],
+          [
+            {
+              "text": "89,982"
+            }
+          ],
+          [
+            {
+              "text": "89,982"
+            }
+          ],
+          [
+            {
+              "text": "12,141"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Rappel des connaissances"
+            }
+          ],
+          [
+            {
+              "text": "SciRIFF"
+            }
+          ],
+          [
+            {
+              "text": "35,357"
+            }
+          ],
+          [
+            {
+              "text": "10,000"
+            }
+          ],
+          [
+            {
+              "text": "17,590"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Rappel des connaissances"
+            }
+          ],
+          [
+            {
+              "text": "TableauGPT"
+            }
+          ],
+          [
+            {
+              "text": "13,222"
+            }
+          ],
+          [
+            {
+              "text": "5,000"
+            }
+          ],
+          [
+            {
+              "text": "6,049"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Le raisonnement mathématique"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona MATH"
+            }
+          ],
+          [
+            {
+              "text": "149,960"
+            }
+          ],
+          [
+            {
+              "text": "149,960"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Le raisonnement mathématique"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona GSM"
+            }
+          ],
+          [
+            {
+              "text": "49,980"
+            }
+          ],
+          [
+            {
+              "text": "49,980"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Le raisonnement mathématique"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona Algebra"
+            }
+          ],
+          [
+            {
+              "text": "20,000"
+            }
+          ],
+          [
+            {
+              "text": "20,000"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Le raisonnement mathématique"
+            }
+          ],
+          [
+            {
+              "text": "OpenMathInstruire 2"
+            }
+          ],
+          [
+            {
+              "text": "21,972,791"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "26,356"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Le raisonnement mathématique"
+            }
+          ],
+          [
+            {
+              "text": "NuméroMath-TIR"
+            }
+          ],
+          [
+            {
+              "text": "64,312"
+            }
+          ],
+          [
+            {
+              "text": "64,312"
+            }
+          ],
+          [
+            {
+              "text": "8,677"
+            }
+          ],
+          [
+            {
+              "text": "décontaminés"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Codage"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona Python"
+            }
+          ],
+          [
+            {
+              "text": "34,999"
+            }
+          ],
+          [
+            {
+              "text": "34,999"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Codage"
+            }
+          ],
+          [
+            {
+              "text": "Code EvolAlpaca"
+            }
+          ],
+          [
+            {
+              "text": "107,276"
+            }
+          ],
+          [
+            {
+              "text": "107,276"
+            }
+          ],
+          [
+            {
+              "text": "14,200"
+            }
+          ],
+          [
+            {
+              "text": "décontaminés"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Sécurité et non-conformité"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 CoCoNon"
+            }
+          ],
+          [
+            {
+              "text": "10,983"
+            }
+          ],
+          [
+            {
+              "text": "10,983"
+            }
+          ],
+          [
+            {
+              "text": "10,983"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Sécurité et non-conformité"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Sauvage de la prison"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "26,356"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux, décontaminés, abaissements"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Sécurité et non-conformité"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 WildGuardMix"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "50,000"
+            }
+          ],
+          [
+            {
+              "text": "26,356"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux, décontaminés, abaissements"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Multilingue"
+            }
+          ],
+          [
+            {
+              "text": "Aya"
+            }
+          ],
+          [
+            {
+              "text": "202,285"
+            }
+          ],
+          [
+            {
+              "text": "100,000"
+            }
+          ],
+          [
+            {
+              "text": "32,210"
+            }
+          ],
+          [
+            {
+              "text": "dessèchement des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Instructions précises"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 Persona FI"
+            }
+          ],
+          [
+            {
+              "text": "29,980"
+            }
+          ],
+          [
+            {
+              "text": "29,980"
+            }
+          ],
+          [
+            {
+              "text": "19,890"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Instructions précises"
+            }
+          ],
+          [
+            {
+              "text": "Tulu 3 IF-augmenté"
+            }
+          ],
+          [
+            {
+              "text": "65,530"
+            }
+          ],
+          [
+            {
+              "text": "aucune"
+            }
+          ],
+          [
+            {
+              "text": "65,530"
+            }
+          ],
+          [
+            {
+              "text": "nouveaux"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Total général",
+              "kind": "strong"
+            }
+          ],
+          [],
+          [
+            {
+              "text": "23,327,961",
+              "kind": "strong"
+            }
+          ],
+          [
+            {
+              "text": "939,344",
+              "kind": "strong"
+            }
+          ],
+          [
+            {
+              "text": "425,145",
+              "kind": "strong"
+            }
+          ],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Depuis ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Lambert et al., 2024, Tableau 7",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ". Les « nouveaux » ensembles de données publiés avec Tulu 3 et les « décontaminés » indiquent les ensembles de données existants modifiés en raison du chevauchement des évaluations. La colonne DPO couvre les mélanges de préférences 8B et 70B, et non toutes les deux sont dans les deux. Ses lignes s'élèvent à 424 605 tandis que le document fait état de 425 145 et renvoie à son tableau 15 pour les mélanges exacts.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lire une ligne avant de comparer les totaux. Un grand bassin de sources ne signifie pas que l'équipe a utilisé tout cela. Et une source ascendante peut fournir des exemples répétés, de sorte que la taille du mélange et le nombre d'invites uniques sont des quantités différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La table nous indique combien de matériel a été sélectionné. Nous pouvons également demander d'où viennent les invites."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'ai2 décrit les appels collectés comme 57 % des ressources publiques et 43 % des ressources générées par la maison. Il s'agit d'une distinction de provenance. Les ensembles de données publics peuvent eux-mêmes contenir des matériaux synthétiques. "
+        },
+        {
+          "text": "Ai2, Tulu 3 aperçu technique",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, les paires de données de Persona Math ont généré des problèmes avec les réponses. Son utilité doit être évaluée par l'expérience de formation qui en résulte. Donner à un générateur des personas différentes ne mesure pas en soi la diversité ou la qualité de ses sorties. "
+        },
+        {
+          "text": "Ai2, Persona Maths ensemble de données",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-personas-math"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "response-generation",
+      "level": 2,
+      "title": "Génération de réponses"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la collecte d'une réponse rapide laisse ouverte une autre décision. Nous devons encore choisir la réponse qui deviendra la démonstration. Pour ses nouvelles données synthétiques SFT, Ai2 a utilisé les réponses GPT-4o et Claude 3.5 Sonnet pour le codage. "
+        },
+        {
+          "text": "Ai2, Tulu 3 aperçu technique",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela se connecte directement à "
+        },
+        {
+          "text": "Qualité par rapport à la quantité",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#quality-vs-quantity",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". Une prompte et sa réponse définissent conjointement un exemple de formation. Nous devrions inspecter les deux, puis mesurer ce que le mélange résultant enseigne."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "decontamination",
+      "level": 2,
+      "title": "Décontamination"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de mesurer ce que ce mélange enseigne, nous devons également vérifier sa relation avec les évaluations. L'équipe a vérifié l'évaluation en recoupant 8-grammes. Son rapport de 11,3% pour NuminaMath-TIR mesure la part de cet ensemble de données de formation supprimé. "
+        },
+        {
+          "text": "Lambert et al., 2024, section 3.2 et tableau 8",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre ce que couvre ce taux de suppression, nous pouvons inspecter les outils libérés. Ils indexent les messages de formation et interrogent ces indices avec des exemples d'évaluation. "
+        },
+        {
+          "text": "Ai2, outils de décontamination",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/tree/main/decontamination"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La décontamination est donc une vérification documentée avec une portée. Elle n'établit pas que chaque paraphrase a été trouvée ou supprime des exemples déjà observés lors de la préformation du modèle de base. Nous pouvons réutiliser la distinction de "
+        },
+        {
+          "text": "Contamination par des repères",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#benchmark-contamination",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " lors de l'interprétation des scores finaux."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-2-supervised-fine-tuning",
+      "level": 1,
+      "title": "Étape 2: Fine-tuning supervisé"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec les exemples préparés et vérifiés, l'équipe forme le point de contrôle SFT. L'objectif est familier avec "
+        },
+        {
+          "text": "Masque d'instruction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#instruction-masking",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". Nous pouvons donc nous concentrer sur les choix qui l'entourent, en particulier la façon dont l'équipe a choisi le mélange et ce qui a changé lorsque les pièces ont été retirées."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-iterative-approach",
+      "level": 2,
+      "title": "L'approche itérative"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour explorer ce mélange, Ai2 a d'abord construit des mélanges spécifiques aux compétences et des modèles spécialisés formés comme points de comparaison. Il a ensuite combiné des mélanges de données prometteuses et les a ajustés pour améliorer les compétences en retard.,Combined, ici se réfère aux données, non à la fusion des poids de ces modèles spécialisés. "
+        },
+        {
+          "text": "Ai2, Tulu 3 aperçu technique",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais un résultat d'un spécialiste ne règle pas comment combiner les données. Supposons qu'un mélange math-spotif améliore une évaluation mathématique. Nous devons encore le tester dans le mélange général, où il change l'équilibre des exemples de formation. Le résultat du spécialiste nous donne quelque chose à étudier, pas une limite mathématique supérieure sur les performances futures."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "key-findings-from-sft-ablations",
+      "level": 2,
+      "title": "Principales constatations des ablations de TSD"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une façon d'examiner la contribution d'un composant est de le supprimer et de comparer le résultat. Ces anomalies sélectionnées 8B comparent le mélange final avec des essais en supprimant un composant, en utilisant les paramètres d'évaluation du papier. "
+        },
+        {
+          "text": "Lambert et al., 2024, tableau 10",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Composante supprimée"
+            }
+          ],
+          [
+            {
+              "text": "métrique sélectionnée"
+            }
+          ],
+          [
+            {
+              "text": "Mélange complet"
+            }
+          ],
+          [
+            {
+              "text": "Sans composant"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Chat sauvage"
+            }
+          ],
+          [
+            {
+              "text": "Taux de gain de 2 AlpacaEval"
+            }
+          ],
+          [
+            {
+              "text": "12.4"
+            }
+          ],
+          [
+            {
+              "text": "7.5"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Données personnelles"
+            }
+          ],
+          [
+            {
+              "text": "IFEval"
+            }
+          ],
+          [
+            {
+              "text": "72.8"
+            }
+          ],
+          [
+            {
+              "text": "53.6"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Données mathématiques"
+            }
+          ],
+          [
+            {
+              "text": "GSM8K"
+            }
+          ],
+          [
+            {
+              "text": "76.2"
+            }
+          ],
+          [
+            {
+              "text": "64.1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Données de sécurité"
+            }
+          ],
+          [
+            {
+              "text": "Moyenne de sécurité des six tâches"
+            }
+          ],
+          [
+            {
+              "text": "93.1"
+            }
+          ],
+          [
+            {
+              "text": "74.7"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lire chaque ligne comme une comparaison dans ce mélange. Enlever un composant change la note sélectionnée, mais cela ne montre pas à lui seul comment chaque capacité a changé. Pour juger du compromis, nous avons besoin des autres résultats de la même course aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le mélange n'est qu'une partie de la configuration de formation, nous avons donc besoin de ses paramètres d'optimisation. La carte de modèle SFT publiée donne les paramètres ci-dessous. Les deux modèles utilisent un programme linéaire de taux d'apprentissage et deux époques. "
+        },
+        {
+          "text": "Ai2, carte modèle Tulu 3 SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-SFT"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Réglage"
+            }
+          ],
+          [
+            {
+              "text": "8B"
+            }
+          ],
+          [
+            {
+              "text": "70B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Taux d'apprentissage"
+            }
+          ],
+          [
+            {
+              "text": "5e-6",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "2e-6",
+              "kind": "code"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Taille effective du lot"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Longueur maximale de la séquence"
+            }
+          ],
+          [
+            {
+              "text": "4,096 jetons"
+            }
+          ],
+          [
+            {
+              "text": "4,096 jetons"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Taux de réchauffement"
+            }
+          ],
+          [
+            {
+              "text": "0.03"
+            }
+          ],
+          [
+            {
+              "text": "0.03"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons également passer de la table de mélange à un exemple d'entraînement individuel. L'extrait suivant utilise le paquet Hugging Face "
+        },
+        {
+          "text": "datasets",
+          "kind": "code"
+        },
+        {
+          "text": " et diffuse une révision de l'ensemble de données sur pied. Streaming nous permet de lire un exemple sans charger d'abord l'ensemble du mélange. "
+        },
+        {
+          "text": "Face de la hic, Stream",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/datasets/stream"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from datasets import load_dataset\n\ndataset = load_dataset(\n    \"allenai/tulu-3-sft-mixture\",\n    revision=\"b14afda60f1bbebe55d5d2fa1e4df5042f97f8be\",\n    split=\"train\",\n    streaming=True,\n)\nsample = next(iter(dataset))\nprint(sample[\"id\"])\nprint(sample[\"source\"])\nprint([message[\"role\"] for message in sample[\"messages\"]])",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque enregistrement a une "
+        },
+        {
+          "text": "id",
+          "kind": "code"
+        },
+        {
+          "text": ", une "
+        },
+        {
+          "text": "source",
+          "kind": "code"
+        },
+        {
+          "text": ", et une liste de messages marqués par un rôle. Le champ source relie l'exemple individuel au mélange. Nous pouvons regrouper des exemples par source lors de la conception des ablations, tout en maintenant la révision de l'ensemble de données fixé pour les comparaisons. "
+        },
+        {
+          "text": "Ai2, mélange Tulu 3 SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-3-preference-optimization",
+      "level": 1,
+      "title": "Étape 3. Optimisation de la préférence"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, les exemples de formation ont fourni des démonstrations. Le point de contrôle SFT devient maintenant la politique de départ pour la formation de préférence, où nous avons besoin de comparaisons entre les réponses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons déjà dérivé DPO dans "
+        },
+        {
+          "text": "Comment fonctionne le DPO",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization#how-dpo-works",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ". Ici, nous pouvons examiner comment Tulu construit ces paires et quelle version de cet objectif il utilise."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "building-the-preference-dataset",
+      "level": 2,
+      "title": "Construire l'ensemble de données de préférence"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour établir ces comparaisons, le pipeline de préférences génère des réponses des candidats, les scores avec GPT-4o, et construit des paires choisies/rejetées. Le juge juge note la serviabilité, l'instruction qui suit, l'honnêteté et la véracité. La réponse avec la cote moyenne la plus élevée devient la réponse choisie, jumelée à une alternative échantillonnée aléatoirement moins notée. "
+        },
+        {
+          "text": "Ai2, Tulu 3 aperçu technique",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Lambert et al., 2024, section 5.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": " Le visuel ci-dessous suit ce processus en premier. Ensuite, sélectionnez une étape pour inspecter les sources rapides, les générateurs de réponse, les cotes et la paire finale."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Comment Tulu 3 construit des paires de préférences. Les prompts viennent de sources SFT et de nouveaux sets. Le pool hors-politique a 22 modèles externes, avec une route Tulu 3 SFT séparée où inclus. GPT-4o taux quatre réponses par prompt de 1 à 5 sur l'utilité, l'instruction suivant, la véracité et l'honnêteté. La note moyenne la plus élevée devient la réponse choisie par rapport à une note inférieure échantillonnée au hasard.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Lambert et al., 2024, figure 7 et section 5.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les paires produites par ce procédé sont recueillies en mélanges qui diffèrent par la taille du modèle. Leurs cartes de données indiquent "
+        },
+        {
+          "text": "272,898 paires pour 8B",
+          "kind": "strong"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "337 186 pour 70B",
+          "kind": "strong"
+        },
+        {
+          "text": ". Ces deux nombres sont libérés, et non pas des nombres de nombres de réponses uniques ou de totaux pour le mélange SFT antérieur. "
+        },
+        {
+          "text": "A2, mélange de préférence 8B",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-8b-preference-mixture"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "A2, mélange de préférence 70B",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-70b-preference-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "on-policy-vs-off-policy-data",
+      "level": 2,
+      "title": "Données sur les politiques et hors politique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre ce qui se passe dans ces paires, nous devons aussi examiner quels modèles ont produit les réponses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le mélange 8B comprend les réponses du point de contrôle Tulu 3 SFT ainsi que les réponses d'autres modèles. C'est l'utilisation de la recette des données sur les politiques et hors-politiques. Les paires résultantes forment un ensemble de données fixes pour DPO. Elles ne sont pas régénérées après chaque mise à jour de politique. "
+        },
+        {
+          "text": "A2, mélange de préférence 8B",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-8b-preference-mixture"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Ai2, recette Tulu 3",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi le générateur de réponse fait partie de notre dossier d'expérience. Changer la distribution des candidats, même lorsque les invites restent les mêmes. Une paire peut comparer deux réponses plausibles ainsi que exposer une erreur, de sorte que les préférences sont plus larges qu'une collection des erreurs du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "algorithm-selection",
+      "level": 2,
+      "title": "Sélection Algorithm"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec les paires définies, nous pouvons nous tourner vers l'objectif qui en tire les leçons. Tulu utilise "
+        },
+        {
+          "text": "DPO normalisée par la longueur",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui remplace les probabilités de log de réponse résumées par des moyennes sur les jetons de réponse. Cela modifie l'échelle du score utilisé dans la perte. "
+        },
+        {
+          "text": "dpo_loss_type=dpo_norm",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "dpo_beta=5",
+          "kind": "code"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Ai2, recette Tulu 3",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La valeur de la bêta doit donc être lue avec l'objectif exact. Elle n'est pas directement comparable avec le même nombre dans le DPO ordinaire résumé-log-probabilité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En plus de cet objectif, les paramètres finals du DPO 8B utilisent un taux d'apprentissage de "
+        },
+        {
+          "text": "5e-7",
+          "kind": "code"
+        },
+        {
+          "text": ", une taille effective de 128, une longueur maximale de séquence de 2 048 et une époque. Ces paramètres décrivent l'exécution libérée plutôt qu'une configuration recommandée pour tout ensemble de données. "
+        },
+        {
+          "text": "Ai2, carte modèle Tulu 3 DPO",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-DPO"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "key-findings-from-dpo-ablations",
+      "level": 2,
+      "title": "Principales constatations des calculs du DPD"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons maintenant revenir à la façon dont l'équipe a comparé ces choix. Dans les expériences rapportées, DPO normalisée longueur a donné le plus fort résultat testé de préférence-tuning. Plus uniques invites, les invites non utilisés précédemment pour SFT, et les réponses modèle SFT ont également aidé dans les anomalies de données correspondantes. "
+        },
+        {
+          "text": "Ai2, Tulu 3 aperçu technique",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-technical"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il s'agit de comparaisons distinctes. Nous ne devrions pas les transformer en une règle qu'un algorithme gagne toujours, que plus de données aident toujours, ou que les invites utilisés pendant SFT doivent être jetés. Ils nous disent quels choix cette équipe a mesurés lors du développement de cette recette."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "stage-4-reinforcement-learning-with-verifiable-rewards",
+      "level": 1,
+      "title": "Étape 4. Renforcement de l'apprentissage avec des récompenses vérifiables"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à ce point, le signal de préférence est venu de comparaisons jugées. L'étape finale revient à "
+        },
+        {
+          "text": "RLVR",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization#grpo-and-the-rise-of-verifiable-rewards",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ", où les contrôles de tâches fournissent la récompense. Nous pouvons maintenant suivre ce que Tulu vérifie réellement, qui optimise utilise ce signal, et ce qui arrive au reste de la performance du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-core-idea",
+      "level": 2,
+      "title": "L'idée fondamentale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3 utilise "
+        },
+        {
+          "text": "PPO",
+          "kind": "strong"
+        },
+        {
+          "text": " pour cette étape. Son vérificateur de tâches fournit une récompense de 10 pour un contrôle passé et 0 autrement. Un terme KL distinct décourage l'écart par rapport à la politique de référence, et la configuration pénalise également les réponses qui omettent le jeton de fin de séquence. "
+        },
+        {
+          "text": "Mise en œuvre du Programme d'action de l'ONU pour la prévention des catastrophes",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/745bf58d321cf63a836167d7f9d333a9fe5a27ab/open_instruct/ppo_vllm_thread_ray_gtrl.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais changer la récompense de tâche ne supprime pas le reste de PPO. L'implémentation conserve un modèle de valeur formé, ou critique, initialisé à partir d'un contrôle de 8B modèle de récompense. Ce modèle estime la valeur de PPO. Son rôle est différent de fournir un score de l'utilité apprise comme récompense de tâche. "
+        },
+        {
+          "text": "Mise en œuvre du Programme d'action de l'ONU pour la prévention des catastrophes",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/745bf58d321cf63a836167d7f9d333a9fe5a27ab/open_instruct/ppo_vllm_thread_ray_gtrl.py"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Ai2, recette Tulu 3",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous devons donc distinguer la source de la récompense de tâche des modèles utilisés lors de l'optimisation. Remplacer cette récompense par un vérificateur laisse également des décisions sur l'analyse, les réponses acceptées, et quelles tâches entrent dans la formation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rlvr-training-domains",
+      "level": 2,
+      "title": "Domaines de formation RLVR"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons voir ce que ces vérifications couvrent dans le mélange RLVR libéré. Il combine les problèmes de formation GSM8K et MATH avec des exemples de suivi d'instructions qui portent des contraintes vérifiables. Une vérification de réponse mathématique évalue le résultat extrait. Une vérification de contrainte évalue la condition indiquée, comme un format de réponse requis. "
+        },
+        {
+          "text": "Ai2, ensemble de données RLVR mixtes",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/RLVR-GSM-MATH-IF-Mixed-Constraints"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais chaque vérification ne nous parle que de la condition qu'elle teste. Une réponse finale correcte ne vérifie pas chaque étape du raisonnement. Un mot ou un format requis n'établit pas qu'une réponse est utile. Le rapport de Tulu inclut une instruction-suivant une suroptimisation, où l'optimisation des contrôles d'entraînement n'a pas permis de livrer le comportement plus large souhaité. "
+        },
+        {
+          "text": "Lambert et al., 2024, appendice B.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cet écart entre un contrôle passé et le comportement que nous voulons fait partie du vérificateur de l'expérience. Nous devons inspecter ce qu'il accepte et comparer la récompense d'entraînement avec les performances tenues, comme nous l'avons discuté dans le chapitre précédent sur l'optimisation des préférences."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "infrastructure-requirements",
+      "level": 2,
+      "title": "Exigences en matière d'infrastructure"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À 405B, l'Ai2 signale utiliser 256 GPU, 16 pour l'inférence et 240 pour la formation, en plus d'un modèle de valeur 8B. Cette opération a utilisé MATH seul pour RLVR, contrairement à la recette mixte décrite ci-dessus. "
+        },
+        {
+          "text": "Aï2, Tulu 3 405B",
+          "kind": "link",
+          "href": "https://allenai.org/blog/tulu-3-405b"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la reproduction, la version de code compte aussi. La documentation actuelle Open Instruct qualifie ses commandes PPO d'historiques parce que le formateur ancien a été supprimé. Elle distingue également le vérificateur de l'instruction-suivant original d'une version incompatible plus récente. Utilisez le code, les données et le vérificateur correspondant lors de la reproduction d'une exécution historique. "
+        },
+        {
+          "text": "Ai2, recette Tulu 3",
+          "kind": "link",
+          "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir ce qui a changé d'une étape à l'autre, nous pouvons revenir aux petits points de contrôle. Les scores 8B sélectionnés ci-dessous comparent le point de contrôle DPO au point de contrôle final RLVR sous les paramètres de la carte modèle. "
+        },
+        {
+          "text": "Ai2, carte modèle Tulu 3",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "métrique"
+            }
+          ],
+          [
+            {
+              "text": "DPO"
+            }
+          ],
+          [
+            {
+              "text": "Après RLVR"
+            }
+          ],
+          [
+            {
+              "text": "Évolution des points"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GSM8K, chaîne de pensée à 8 coups"
+            }
+          ],
+          [
+            {
+              "text": "84.3"
+            }
+          ],
+          [
+            {
+              "text": "87.6"
+            }
+          ],
+          [
+            {
+              "text": "+3.3"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MATH, chaîne de pensée à 4 prises, extraction flexible"
+            }
+          ],
+          [
+            {
+              "text": "42.0"
+            }
+          ],
+          [
+            {
+              "text": "43.7"
+            }
+          ],
+          [
+            {
+              "text": "+1.7"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "IFEval, précision de niveau rapide"
+            }
+          ],
+          [
+            {
+              "text": "81.1"
+            }
+          ],
+          [
+            {
+              "text": "82.4"
+            }
+          ],
+          [
+            {
+              "text": "+1.3"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "TruthfulQA, 6-shot"
+            }
+          ],
+          [
+            {
+              "text": "56.1"
+            }
+          ],
+          [
+            {
+              "text": "55.0"
+            }
+          ],
+          [
+            {
+              "text": "-1.1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Sécurité, moyenne à six tâches"
+            }
+          ],
+          [
+            {
+              "text": "87.2"
+            }
+          ],
+          [
+            {
+              "text": "85.5"
+            }
+          ],
+          [
+            {
+              "text": "-1.7"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que les gains sont ciblés, tandis que d'autres scores diminuent. Ainsi, choisir le point de contrôle final signifie peser ces changements par rapport aux comportements et évaluations qui importent pour son utilisation prévue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats de la 405B doivent également être lus dans leur configuration indiquée. La taille du modèle, les données, les paramètres de formation et les parties du protocole d'évaluation diffèrent des plus petits essais. Ces comparaisons n'isolent pas une loi générale de graduation pour RLVR. "
+        },
+        {
+          "text": "Ai2, carte modèle Tulu 3",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "safety-training",
+      "level": 1,
+      "title": "Formation à la sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La diminution du score de sécurité nous donne une raison de revenir à cette partie de la recette. Des exemples de sécurité font déjà partie du mélange que nous avons examiné plus tôt. Nous pouvons donc voir quelles réponses ils enseignent et ce qui se passe quand ils sont retirés, sans traiter la sécurité comme une étape séparée ajoutée à la fin."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-safety-dataset-check",
+      "level": 2,
+      "title": "La vérification des données de sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour cela, nous devons d'abord identifier le matériau qui a effectivement entré le mélange. Les tailles complètes des ensembles de données et les quantités sélectionnées pour Tulu sont différentes. La carte de mélange SFT énumère environ 50 000 exemples chacun de WildJailbreak et WildGuardMix, ainsi que le matériau CoCoNot. Ces sélections ne doivent pas être remplacées par les tailles des rejets complets de la source. "
+        },
+        {
+          "text": "Ai2, mélange Tulu 3 SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Source"
+            }
+          ],
+          [
+            {
+              "text": "Distinction pertinente"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Sauvage"
+            }
+          ],
+          [
+            {
+              "text": "Comprend les demandes nocives et bénignes sous forme directe et contradictoire. "
+            },
+            {
+              "text": "Ai2, WildJailbreak",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/allenai/wildjailbreak"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "WildGuardMix"
+            }
+          ],
+          [
+            {
+              "text": "Sa libération complète soutient les tâches de modération, y compris la nocivité et la détection de refus. C'est différent de dire Tulu est formé comme ce classificateur de modération. "
+            },
+            {
+              "text": "Ai2, WildGuardMix",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/allenai/wildguardmix"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "CoCoNot"
+            }
+          ],
+          [
+            {
+              "text": "Couvre la non-conformité contextuelle, y compris les demandes incomplètes et non étayées, avec des contrastes qui doivent être répondu. Il est plus large qu'une collecte surréflexe seulement. "
+            },
+            {
+              "text": "CoCoNon",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/allenai/coconot"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Revenez maintenant à l'ablation antérieure de la TSD en gardant ces distinctions à l'esprit. Enlever les données de sécurité a réduit la moyenne de sécurité mesurée alors que beaucoup d'autres scores sont restés similaires. Elle n'établit pas que la sécurité et la capacité ne peuvent jamais être en conflit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et la comparaison finale RLVR montre pourquoi la sécurité doit être vérifiée après les étapes ultérieures aussi. Nous pouvons réutiliser les mesures distinctes de conformité nocive et de refus bénigne de "
+        },
+        {
+          "text": "Évaluation de la sécurité",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning#evaluating-safety",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ", plutôt que de traiter un agrégat comme preuve de comportement approprié partout."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-evaluation-framework",
+      "level": 1,
+      "title": "Le cadre d'évaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant utilisé plusieurs évaluations pour interpréter les choix de formation. Pour comprendre ce que ces résultats soutiennent, nous devons également savoir quelles mesures ont guidé le développement et qui ont été réservées pour vérifier les choix qui en résultent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "development-vs-unseen-splits",
+      "level": 2,
+      "title": "Développement vs fractions invisibles"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les évaluations de développement guident les choix de mélange et de formation, tandis qu'une suite invisible vérifie ces choix séparément, y compris les comparaisons des points de contrôle intermédiaires. "
+        },
+        {
+          "text": "Lambert et al., 2024, section 7",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2411.15124v5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un gain sur la suite de développement est donc une raison pour continuer à étudier. Un gain sur une suite séparée nous donne des preuves supplémentaires que le choix transfère. Ni transformer une suite finie de référence en une description complète du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "olmes-standardized-evaluation",
+      "level": 2,
+      "title": "OLMES: Évaluation normalisée"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Savoir quelle suite a été utilisée est un début. Nous devons aussi savoir comment elle a été exécutée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "OLMES",
+          "kind": "strong"
+        },
+        {
+          "text": " enregistre les implémentations de tâches et la configuration d'évaluation. Ses définitions de tâches comprennent la construction rapide, les réglages de quelques images, les options de génération et la mesure rapportée. Le même nom de référence peut donc être accompagné de suffisamment de détails pour comprendre ce qui a été mesuré. "
+        },
+        {
+          "text": "OLMES",
+          "kind": "link",
+          "href": "https://github.com/allenai/olmes"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque vous comparez les points de contrôle, gardez ces détails et la version de code visible. Un outil standardisé aide à contrôler l'expérience. Il ne garantit pas des résultats identiques pour les versions non précisées, les paramètres d'inférence ou les révisions de modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "benchmark-coverage",
+      "level": 2,
+      "title": "Couverture des repères"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois ces paramètres clairs, nous pouvons demander quels comportements les évaluations couvrent. Les résultats publiés couvrent les connaissances, les mathématiques, le codage, l'instruction suivant, le chat et la sécurité. Ils utilisent également différents types métriques, y compris les taux de codage des pas et les taux de succès de chat jugés. Les étiquettes de ligne dans la carte modèle font partie du résultat, et non pas du formatage accessoire. "
+        },
+        {
+          "text": "Ai2, carte modèle Tulu 3 DPO",
+          "kind": "link",
+          "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-DPO"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi nous avons examiné les gains et les régressions ci-dessus. Si un changement de formation améliore une catégorie, nous devrions toujours regarder le reste avant de choisir un point de contrôle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "olmo-3-the-fully-open-alternative",
+      "level": 1,
+      "title": "OLMo 3: L'alternative entièrement ouverte"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, nous avons suivi une recette ouverte après la formation tout en laissant l'histoire antérieure du modèle de base hors de notre vue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La version ultérieure "
+        },
+        {
+          "text": "OLMo 3",
+          "kind": "strong"
+        },
+        {
+          "text": " étend l'étude de cas à un pipeline de modèle de base documenté ainsi qu'à la formation post-entraînement. L'Ai2 l'a présentée le 20 novembre 2025. Ses chemins libérés incluent Think, Instruct et RL-Zero, nous permettant d'étudier différentes utilisations de la même fondation formée. "
+        },
+        {
+          "text": "A2, Olmo 3 sortie",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-model-flow",
+      "level": 2,
+      "title": "Le flux du modèle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comparer ces chemins, il faut d'abord voir comment leurs points de contrôle se connectent. Les "
+        },
+        {
+          "text": "débit du modèle",
+          "kind": "strong"
+        },
+        {
+          "text": " enregistrent les dépendances entre les étapes de formation. Dans la figure, Instruisez SFT commence par Think SFT, tandis que les branches RL-Zero de la base entraînée. Ce sont des itinéraires différents à travers les points de contrôle disponibles. "
+        },
+        {
+          "text": "Équipe Olmo, 2025, Figure 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sélectionnez Pensez, Instruisez ou RL-Zero ci-dessous pour mettre en évidence son itinéraire. Choisissez tous pour comparer les chemins ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le flux de modèle Olmo 3. Préformation, formation intermédiaire et formation en long contexte font Olmo 3 Base. Penser et Instruire chaque course SFT, DPO et RLVR, avec Instruit SFT à partir de Think SFT, tandis que RL-Zero applique RLVR directement à la base.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Équipe Olmo, 2025, Figure 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces connexions nous indiquent à quel point de contrôle chaque étape commence, permettant aux chercheurs de comparer les étapes et d'évaluer les interventions.Mais cette histoire n'identifie pas automatiquement quel document de formation a causé une réponse particulière. "
+        },
+        {
+          "text": "Liu et al., 2025, OLMoTrace, Limitations",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2504.07096v2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-training-pipeline",
+      "level": 2,
+      "title": "Le pipeline de formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons d'abord suivre la fondation partagée, avant que les chemins ne se séparent. Les mécanismes généraux de formation de base sont déjà couverts dans "
+        },
+        {
+          "text": "Objectifs avancés de préformation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ", donc nous n'avons besoin que d'une courte vue de leur rôle ici."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Préformation sur la DOM 3.",
+          "kind": "strong"
+        },
+        {
+          "text": " La version distingue un corpus d'environ 9,3 trillions de jetons du mélange pré-formation de 5,9 trillions de jetons choisi. Ici encore, un pool de sources et les jetons échantillonnés pour la formation sont des quantités différentes. "
+        },
+        {
+          "text": "A2, Olmo 3 sortie",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Entraînement à la mi-temps sur Dolmino.",
+          "kind": "strong"
+        },
+        {
+          "text": " La prochaine phase vise des compétences spécifiques et inclut déjà des éléments de raisonnement avant la formation RL-Zero. "
+        },
+        {
+          "text": "Équipe Olmo, 2025, sections 3 à 4 et 6.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Extension de long-contexte sur Longmino.",
+          "kind": "strong"
+        },
+        {
+          "text": " De là, l'OLMo 3 étend son contexte de 8,192 à 65536 jetons. Le rapport énumère différents budgets d'extension pour les lignes 7B et 32B, de sorte qu'un budget ne devrait pas être attribué aux deux. "
+        },
+        {
+          "text": "Équipe Olmo, 2025, Tableau 35",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après la formation avec Dolci.",
+          "kind": "strong"
+        },
+        {
+          "text": " Avec cette fondation préparée, Dolci fournit des mélanges séparés de SFT, de préférences et de RL. Le travail de RL comprend des tâches vérifiables et un modèle de langue pour le chat. Ainsi, la recette ultérieure combine des sources de récompense au lieu de réduire chaque comportement désiré à un contrôle binaire correct. "
+        },
+        {
+          "text": "Équipe Olmo, 2025, sections 4.4 et 5.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "three-post-training-variants",
+      "level": 2,
+      "title": "Trois variables post-formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces ressources de formation soutiennent différentes voies à travers le flux de modèle. "
+        },
+        {
+          "text": "Instruisez",
+          "kind": "strong"
+        },
+        {
+          "text": " cible la conversation et les outils. "
+        },
+        {
+          "text": "Réfléchis",
+          "kind": "strong"
+        },
+        {
+          "text": " cible raisonnement étendu. "
+        },
+        {
+          "text": "RL-Zero",
+          "kind": "strong"
+        },
+        {
+          "text": " applique l'apprentissage du renforcement directement à la base pré-entrainée et moyennement entraînée, sans intervenir dans le SFT. "
+        },
+        {
+          "text": "Équipe Olmo, 2025, sections 4 à 6",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2512.13961v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, lorsque nous lisons les sorties d'un modèle de raisonnement, nous devons garder une autre distinction en vue. Une trace de raisonnement visible est générée texte, pas un compte-rendu garanti du calcul qui a produit une réponse. "
+        },
+        {
+          "text": "Turpin et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.04388"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les chemins ont également continué à évoluer après la première sortie. La mise à jour de l'Ai2 du 12 décembre 2025 a introduit "
+        },
+        {
+          "text": "OLMo 3.1 Penser 32B",
+          "kind": "strong"
+        },
+        {
+          "text": " en poursuivant la course RL existante. Elle a également introduit un modèle 32B Instruct et mis à jour les points de contrôle de maths et de code RL-Zero. "
+        },
+        {
+          "text": "Mise à jour de l'article 3.1 de l'article 2 de la loi sur les transports aériens",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "efficiency-improvements",
+      "level": 2,
+      "title": "Améliorations de l'efficacité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après avoir suivi un parcours d'entraînement, il faut aussi comprendre le logiciel utilisé pour l'exécuter. Aia2 a signalé une amélioration de vitesse huit fois plus rapide après avoir déplacé cette étape vers Olmo-core. Il s'agit de mesures provenant de configurations d'entraînement particulières, de sorte qu'elles ne doivent pas être traitées comme une accélération indépendante du matériel ou une promesse que la recette complète convient à une petite machine. "
+        },
+        {
+          "text": "A2, Olmo 3 sortie",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmo3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La distinction entre un modèle et son logiciel de formation reste utile lors de la lecture des versions plus récentes. "
+        },
+        {
+          "text": "1er octobre 2026",
+          "kind": "strong"
+        },
+        {
+          "text": ",A2 annoncé "
+        },
+        {
+          "text": "Olmo-core 3",
+          "kind": "strong"
+        },
+        {
+          "text": ", un cadre remanié pour la formation de modèles de grands mélanges de experts. Il s'agit d'une infrastructure libérée, et non d'un autre point de contrôle dans la famille de modèles OLMo 3. "
+        },
+        {
+          "text": "A2, annonce d'Olmo-core 3",
+          "kind": "link",
+          "href": "https://allenai.org/blog/olmocore3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les mises à jour ci-dessus ont été vérifiées le 4 octobre 2026. Pour un projet de reproduction, choisissez d'abord une recette spécifique et la révision logicielle correspondante."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lessons-and-takeaways",
+      "level": 1,
+      "title": "Leçons et leçons à retenir"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons maintenant revenir à la question que nous avons commencée par. Quelle était chaque décision destinée à enseigner, et que les mesures ont montré? Pour nos propres expériences, cela signifie commencer par un comportement que nous voulons améliorer, identifier les données et l'objectif qui pourrait l'enseigner, et décider comment mesurer le changement avant la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un pool de sources, un exemple de TSD, une paire de préférences et une réponse RL échantillonnée décrivent différentes parties du processus. Leurs comptes ne peuvent pas être comparés comme s'ils étaient le même budget de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un ensemble de données peut aider un mélange particulier sans être nécessaire pour chaque modèle. Un point de contrôle final peut améliorer ses compétences cibles tout en perdant du terrain ailleurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour rendre ces comparaisons possibles, conservez les distinctions dans l'enregistrement d'expérience. Gardez ensemble le point de contrôle de départ, la révision des données, l'objectif, le vérificateur et les paramètres d'évaluation, afin qu'une autre course puisse tester la même question."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "conclusion",
+      "level": 1,
+      "title": "Conclusion"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons commencé cette section en demandant comment un modèle pré-formé devient assistant. Les chapitres ont introduit des démonstrations, préférences, récompenses de tâches, interactions d'outils et comportement de sécurité. Cette étude de cas a montré comment ces pièces deviennent des choix concrets de données et mesurent les parcours d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3 nous donne une recette documentée, tandis que les chemins OLMo suivants montrent comment le point de départ et la trajectoire d'entraînement peuvent changer. Nous pouvons garder les expériences et leurs preuves tout en changeant le modèle de départ, la source de récompense ou la trajectoire d'entraînement pour convenir à une tâche différente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour le lecteur, c'est le point à poursuivre. Comprendre ce que chaque étape est censée enseigner, vérifier ce qu'elle a réellement changé et choisir le modèle résultant avec ces mesures en vue."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tülu 3 ouvre le modèle de langue après la formation jusqu'à plus de tâches et plus de personnes",
+                "kind": "link",
+                "href": "https://allenai.org/blog/tulu-3"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Élargir les recettes de Tülu 3 après la formation pour surpasser la performance de DeepSeek V3",
+                "kind": "link",
+                "href": "https://allenai.org/blog/tulu-3-405b"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Llama-3.1-Tulu-3-8B carte modèle",
+                "kind": "link",
+                "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et al., Tülu 3: Pousser les frontières dans le modèle de langue ouverte après la formation",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2411.15124v5"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "A, Tulu 3 Mélange de TSD",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-mixture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tülu 3: La prochaine ère dans la post-formation ouverte",
+                "kind": "link",
+                "href": "https://allenai.org/blog/tulu-3-technical"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 SFT Persona Maths Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/tulu-3-sft-personas-math"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Outils de décontamination d'instructure ouverte",
+                "kind": "link",
+                "href": "https://github.com/allenai/open-instruct/tree/main/decontamination"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Llama-3.1-Tulu-3-8B-SFT Modèle de carte",
+                "kind": "link",
+                "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-SFT"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de la hic, Stream",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/datasets/stream"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "A, Tulu 3 8B Mélange de préférence",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-8b-preference-mixture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "A, Tulu 3 70B Mélange de préférence",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/llama-3.1-tulu-3-70b-preference-mixture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Tulu 3 Recipe de formation et notes de reproduction",
+                "kind": "link",
+                "href": "https://github.com/allenai/open-instruct/blob/main/docs/tulu3.md"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Llama-3.1-Tulu-3-8B-DPO carte modèle",
+                "kind": "link",
+                "href": "https://huggingface.co/allenai/Llama-3.1-Tulu-3-8B-DPO"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "AA2, Mise en œuvre de l'APB",
+                "kind": "link",
+                "href": "https://github.com/allenai/open-instruct/blob/745bf58d321cf63a836167d7f9d333a9fe5a27ab/open_instruct/ppo_vllm_thread_ray_gtrl.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, RLVR GSM, MATH et Instruction-suivant Ensemble de données mixtes",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/RLVR-GSM-MATH-IF-Mixed-Constraints"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Ensemble de données WildJailbreak",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/wildjailbreak"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, WildGuardMix Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/wildguardmix"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Carte CoCoNot Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/coconot"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "AA2, OLMES: Évaluations LLM reproductibles et flexibles",
+                "kind": "link",
+                "href": "https://github.com/allenai/olmes"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Olmo 3: Tracer un chemin à travers le flux du modèle pour diriger l'IA source ouverte",
+                "kind": "link",
+                "href": "https://allenai.org/blog/olmo3"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Équipe Olmo, Olmo 3",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2512.13961v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., OLMoTrace: Traçage des sorties du modèle de langue Retour aux essais des jetons d'entraînement",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2504.07096v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Turpin et coll., Les modèles de langue ne disent pas toujours ce qu'ils pensent : Explications imprudentes dans la chaîne de pensée",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.04388"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ai2, Présentation d'Olmo-core 3: Une infrastructure de formation ouverte et évolutive pour les grands ministères",
+                "kind": "link",
+                "href": "https://allenai.org/blog/olmocore3"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jeu facultatif"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Prêt à vérifier votre compréhension?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez un court chapitre quiz et de revoir tous les concepts qui ont besoin d'un autre regard.6 questions. 3 min4 sections sont encore en cours de lecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez le chapitre quiz ",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/post-training",
+          "lessonId": "llm-fundamentals/post-training/chapter-quiz"
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "a4a5af7a201b23ca99313a09fcb6b617b316e87b953caba4f58a345111dbe41a",
+  "translation": "machine"
+}

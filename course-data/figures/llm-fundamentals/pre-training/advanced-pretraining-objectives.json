@@ -1,0 +1,140 @@
+[
+  {
+    "id": "fig_curriculum",
+    "captured": true,
+    "graphics": [
+      "ff06bcecaa3e3d2d8c90d4cd92831a0715a29edb5b95f53bac2221fb53b35f5a.svg",
+      "6ef1fef8a9726e5d75400d03966a9cd613d9625771bf52995a55cdade3b984b4.svg",
+      "f3677598fdf526cdd45facbffca7aca72e2242e6cad501322c1e4a1377cd20d0.svg"
+    ],
+    "lines": [
+      "model",
+      "…",
+      "…",
+      "examples",
+      "…",
+      "…",
+      "eligible",
+      "subset",
+      "small, easy subset",
+      "…",
+      "larger, harder subset",
+      "…",
+      "whole training set",
+      "training",
+      "start",
+      "later",
+      "end",
+      "easy",
+      "harder",
+      "hardest",
+      "An easy-to-hard curriculum. Training starts on a small, easy subset, and harder examples join over time until the model samples from the whole training set."
+    ],
+    "controls": []
+  },
+  {
+    "id": "fig_pirange",
+    "captured": true,
+    "graphics": [
+      "99035ae64fdf7a4195cb1cf85eeb70860e1076f7a7628106a532bf69b0e9a63b.svg"
+    ],
+    "lines": [
+      "Position Interpolation",
+      "trained range",
+      "extend",
+      "compress",
+      "Start inside the trained coordinate range",
+      "0 ≤ p < 2,048",
+      "token position p",
+      "1,536 → 768",
+      "One RoPE coordinate with and without Position Interpolation. Positions past 2,048 are new to the model, so PI divides every position by two to keep all 4,096 in range.",
+      "1 of 3"
+    ],
+    "controls": [
+      "play",
+      "trained range",
+      "extend",
+      "compress",
+      "previous",
+      "next"
+    ]
+  },
+  {
+    "id": "fig_yarnmethods",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "RoPE",
+      "Position Interpolation",
+      "apply a ramp function over dimensions",
+      "NTK-aware interpolation",
+      "keep NTK's insight, scale dimensions differently",
+      "NTK-by-parts interpolation",
+      "temperature scaling of attention",
+      "YaRN",
+      "How YaRN grew out of earlier RoPE extensions. NTK-by-parts treats dimensions differently, as NTK-aware did, using a ramp. YaRN then adds an attention temperature."
+    ],
+    "controls": []
+  },
+  {
+    "id": "rope_extension",
+    "captured": true,
+    "graphics": [
+      "8b34132dc186e79f339f4644205420ec54ff3f0512d5ac8070a46b08e937a5a7.svg"
+    ],
+    "lines": [
+      "Stretching RoPE to a longer context",
+      "2×",
+      "4×",
+      "8×",
+      "16×",
+      "2,048",
+      "→",
+      "8,192",
+      "positions",
+      "Position Interpolation",
+      "NTK-by-parts, used by YaRN",
+      "Position Interpolation",
+      "4×",
+      "every one of the 64 pairs",
+      "NTK-by-parts",
+      "1× to 4×",
+      "17 kept, 24 blended, 23 slowed",
+      "YaRN attention scale",
+      "× 1.30",
+      "(0.1 ln s + 1)², on the logits",
+      "Extension factor 4, from 2048 to 8192 positions. Position Interpolation slows every pair by 4. NTK-by-parts keeps 17 fast pairs and slows 23 slow pairs by 4."
+    ],
+    "controls": [
+      "2×",
+      "4×",
+      "8×",
+      "16×"
+    ]
+  },
+  {
+    "id": "fig_bptctft",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "One possible training workflow",
+      "base",
+      "domain",
+      "task",
+      "Learn from broad pretraining text",
+      "base checkpoint",
+      "Base Pretraining",
+      "Continual Pretraining (domain)",
+      "Fine-tuning (task)",
+      "1 of 3"
+    ],
+    "controls": [
+      "play",
+      "base",
+      "domain",
+      "task",
+      "previous",
+      "next"
+    ]
+  }
+]

@@ -1,0 +1,2757 @@
+{
+  "id": "llm-fundamentals/architecture/attention",
+  "title": "Attention",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's take a step back to look at where we are. We are building a model that reads text and predicts the next token. So far, we have broken the input into tokens, looked up an embedding for each one, and explored how to supply position information."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the embedding lookup still gives the same token the same vector wherever it appears. Consider the word "
+        },
+        {
+          "text": "bank",
+          "kind": "em"
+        },
+        {
+          "text": " in these sentences."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"I deposited money at the bank.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The muddy river bank was steep.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"The plane had to bank left.\""
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For these examples, we'll treat each word as one token. The vector retrieved for "
+        },
+        {
+          "text": "bank",
+          "kind": "em"
+        },
+        {
+          "text": " is the same, but the words before it give us different clues about how it is being used."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Attention",
+          "kind": "strong"
+        },
+        {
+          "text": " provides a way to use those clues. It lets a token's representation gather information from other token positions. In the causal language model we are building, it can gather from earlier positions and from itself, but not from future positions. "
+        },
+        {
+          "text": "Vaswani et al., Sections 3.1 and 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the representation at "
+        },
+        {
+          "text": "bank",
+          "kind": "em"
+        },
+        {
+          "text": " can incorporate information from "
+        },
+        {
+          "text": "money",
+          "kind": "em"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "deposited",
+          "kind": "em"
+        },
+        {
+          "text": " in the first sentence, and from "
+        },
+        {
+          "text": "muddy",
+          "kind": "em"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "river",
+          "kind": "em"
+        },
+        {
+          "text": " in the second. It cannot use "
+        },
+        {
+          "text": "left",
+          "kind": "em"
+        },
+        {
+          "text": " in the third sentence at that position, because "
+        },
+        {
+          "text": "left",
+          "kind": "em"
+        },
+        {
+          "text": " comes later."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This process does not explicitly choose a dictionary definition. Instead, learned transformations and attention weights produce contextualized vectors that can help the model predict what comes next."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And this is useful even when a word is not ambiguous. When predicting what follows \"The cat sat on the\", the model uses the final position's representation. That representation starts from the token "
+        },
+        {
+          "text": "the",
+          "kind": "em"
+        },
+        {
+          "text": ", but attention lets it incorporate information from the preceding tokens. After the model's layers and output transformation, it is used to produce next-token probabilities. "
+        },
+        {
+          "text": "GPT-2 model implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The final representation is not a literal summary of everything that came before. It is a learned state that can contain information useful for the prediction. The question is how the model decides which information to gather."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-attention-actually-works",
+      "level": 1,
+      "title": "How Attention Actually Works"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let us see the mechanism behind this information flow. We will use \"The cat sat on the mat\" and focus on how "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": " gathers context. Its visible positions are "
+        },
+        {
+          "text": "The",
+          "kind": "em"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": " itself."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We'll start with the additive position setup from "
+        },
+        {
+          "text": "The Embedding Layer",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "Positional Encoding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". Each input vector combines a token embedding with a position vector. In later layers, attention receives representations that have already been updated by earlier layers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the calculations here, we will use a small model with four input coordinates. For "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": " at position 2, the illustrative addition is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "[0.2,-0.5,0.8,0.1]+[0.1,0.2,-0.1,0.05]\n=[0.3,-0.3,0.7,0.15]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We'll call the result "
+        },
+        {
+          "kind": "math",
+          "text": "x_{\\text{sat}}"
+        },
+        {
+          "text": ". Together with the inputs for "
+        },
+        {
+          "text": "The",
+          "kind": "em"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": ", it forms the input matrix "
+        },
+        {
+          "kind": "math",
+          "text": "X"
+        },
+        {
+          "text": " we will use throughout."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The input for sat is its token vector plus a made-up position vector. Stacked with The and cat, the three rows form X.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "All the vectors and weights in this worked example are illustrative, not measurements from a trained language model. We will isolate the attention calculation, leaving out biases, normalization, and dropout for now."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "creating-the-query",
+      "level": 2,
+      "title": "Creating the Query"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One useful way to think about a "
+        },
+        {
+          "text": "query",
+          "kind": "strong"
+        },
+        {
+          "text": " is as a description of what information a position is looking for. For "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", we might imagine a question such as \"Who or what is doing the sitting?\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is an analogy for the query's role. Keep in mind, the model does not generate an English question or receive a hand-written instruction to find a subject. It computes a vector using a learned matrix "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our four-coordinate input and a two-coordinate query, "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "4\\times2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_q=\n\\begin{bmatrix}\n0.7&0.3\\\\\n0.1&0.9\\\\\n-0.2&0.4\\\\\n0.5&0.2\n\\end{bmatrix},\\qquad\nq_{\\text{sat}}=x_{\\text{sat}}W_q."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Multiplying the input by each matrix column gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nq_{\\text{sat},1}&=(0.3\\times0.7)+(-0.3\\times0.1)+(0.7\\times-0.2)+(0.15\\times0.5)=0.115,\\\\\nq_{\\text{sat},2}&=(0.3\\times0.3)+(-0.3\\times0.9)+(0.7\\times0.4)+(0.15\\times0.2)=0.130.\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So "
+        },
+        {
+          "kind": "math",
+          "text": "q_{\\text{sat}}=[0.115,0.130]"
+        },
+        {
+          "text": ". We will keep this precision through the calculation rather than rounding the query before using it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " is applied to every token position within this attention head. Different input vectors can therefore produce different queries using the same learned transformation."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The same query matrix turns every input row into a query. The row for sat is highlighted.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Stacking the resulting row vectors gives the query matrix "
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "Q=\n\\begin{bmatrix}\n0.420&0.360\\\\\n0.390&0.470\\\\\n0.115&0.130\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During training, the model updates "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " along with its other parameters to improve the training objective. The matrix is shared across positions, rather than having separate query weights for each word. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "creating-the-key",
+      "level": 2,
+      "title": "Creating the Key"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A query needs something to compare against. Each position therefore also produces a "
+        },
+        {
+          "text": "key",
+          "kind": "strong"
+        },
+        {
+          "text": ", which provides the features used in that comparison."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We start from the same input vector but apply a different learned matrix, "
+        },
+        {
+          "kind": "math",
+          "text": "W_k"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_k=\n\\begin{bmatrix}\n0.4&0.6\\\\\n0.8&0.2\\\\\n0.3&0.5\\\\\n0.1&0.7\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", this gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nk_{\\text{sat},1}&=(0.3\\times0.4)+(-0.3\\times0.8)+(0.7\\times0.3)+(0.15\\times0.1)=0.105,\\\\\nk_{\\text{sat},2}&=(0.3\\times0.6)+(-0.3\\times0.2)+(0.7\\times0.5)+(0.15\\times0.7)=0.575.\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So "
+        },
+        {
+          "kind": "math",
+          "text": "k_{\\text{sat}}=[0.105,0.575]"
+        },
+        {
+          "text": ". Applying the same matrix to all three inputs gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "K=\n\\begin{bmatrix}\n0.360&0.560\\\\\n0.450&0.490\\\\\n0.105&0.575\n\\end{bmatrix}."
+    },
+    {
+      "kind": "embed",
+      "title": "The same key matrix turns every input row into a key.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Queries and keys must have the same number of coordinates for the dot product we are about to compute. Here, that number is "
+        },
+        {
+          "kind": "math",
+          "text": "d_k=2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "matching-queries-with-keys",
+      "level": 2,
+      "title": "Matching Queries with Keys"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To compare "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": "'s query with "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": "'s key, we calculate their "
+        },
+        {
+          "text": "dot product",
+          "kind": "strong"
+        },
+        {
+          "text": ". We multiply corresponding coordinates and add the results."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "s_{\\text{sat},\\text{cat}}\n=q_{\\text{sat}}\\cdot k_{\\text{cat}}\n=(0.115\\times0.450)+(0.130\\times0.490)\n=0.11545."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is a learned compatibility score. Geometrically, a dot product depends on both the directions and the lengths of the vectors. It is not the same as cosine similarity, the direction comparison from "
+        },
+        {
+          "text": "The Embedding Layer",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ", which removes the effect of their lengths."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A larger score within a query's row will receive more weight after softmax. But zero does not mean \"irrelevant\", and a positive score does not by itself establish a grammatical relationship. The other scores in that row matter too."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can compute all the pairwise scores at once with matrix multiplication."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "S=QK^\\top."
+    },
+    {
+      "kind": "embed",
+      "title": "Each score is one query row times one key column. sat's query times cat's key gives 0.11545.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the figure, the key vectors are arranged as columns, so that middle matrix is "
+        },
+        {
+          "kind": "math",
+          "text": "K^\\top"
+        },
+        {
+          "text": ". Each query row is compared with each key column. For our inputs, the result is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "S=\n\\begin{bmatrix}\n0.3528&0.3654&0.2511\\\\\n0.4036&0.4058&0.3112\\\\\n0.1142&0.11545&0.086825\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Both axes follow the order "
+        },
+        {
+          "text": "The",
+          "kind": "em"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ". These are raw scores, not attention weights yet. In particular, the upper-right entries will be blocked by the causal mask. Computing a score does not mean the model is allowed to use that position's information."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-scores-to-probabilities",
+      "level": 2,
+      "title": "From Scores to Probabilities"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now we need to turn each row into weights for combining information. Softmax, which we first used in the "
+        },
+        {
+          "text": "introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", gives us nonnegative weights that sum to 1, so we can read them as a distribution over the visible positions. They are not the probabilities of the next vocabulary token."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 1. Scale the scores",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Before applying softmax, we divide the scores by "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{d_k}"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why that particular factor? A dot product adds "
+        },
+        {
+          "kind": "math",
+          "text": "d_k"
+        },
+        {
+          "text": " products. If the query and key coordinates are independent, have mean zero, and have variance one, the dot product has variance "
+        },
+        {
+          "kind": "math",
+          "text": "d_k"
+        },
+        {
+          "text": ". Its standard deviation therefore grows as "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{d_k}"
+        },
+        {
+          "text": ". Dividing by that quantity counteracts this growth. These assumptions explain the scaling choice, rather than asserting that trained vectors always follow them. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.2.1 and its footnote",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Without scaling, large differences between scores can make softmax extremely concentrated. That can leave very small gradients for learning. Scaling helps control this effect, but it does not guarantee evenly spread attention."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", we divide by "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{[0.1142,\\ 0.11545,\\ 0.086825]}{\\sqrt2}\n\\approx[0.080752,\\ 0.081635,\\ 0.061395]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step 2. Apply softmax",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " For a row of scaled scores "
+        },
+        {
+          "kind": "math",
+          "text": "\\ell_j"
+        },
+        {
+          "text": ", softmax assigns weight"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\alpha_j=\\frac{\\exp(\\ell_j)}{\\sum_r\\exp(\\ell_r)}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we exponentiate each score, add the exponentials, and divide each one by that total. For "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", all three positions are visible, and the weights are approximately"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "[0.335378,\\ 0.335674,\\ 0.328948]."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is about "
+        },
+        {
+          "kind": "math",
+          "text": "33.54\\%"
+        },
+        {
+          "text": " for "
+        },
+        {
+          "text": "The",
+          "kind": "em"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "33.57\\%"
+        },
+        {
+          "text": " for "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "32.89\\%"
+        },
+        {
+          "text": " for "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ". The weights are almost uniform. Our illustrative numbers therefore do not show a head strongly selecting the subject, even though "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": " has the largest weight."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why not just divide the raw scores by their sum?",
+          "kind": "em"
+        },
+        {
+          "text": " Scores can be negative, and their sum can be zero. Exponentials give positive quantities that can be normalized into a distribution. They also turn score differences into weight ratios. A score difference of 1 corresponds to a weight ratio of "
+        },
+        {
+          "kind": "math",
+          "text": "e^1\\approx2.72"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For comparison, a separate row of scaled scores "
+        },
+        {
+          "kind": "math",
+          "text": "[-1,2,0]"
+        },
+        {
+          "text": " would produce weights of approximately "
+        },
+        {
+          "kind": "math",
+          "text": "[0.0420,0.8438,0.1142]"
+        },
+        {
+          "text": ". Softmax can therefore put most of the weight on one position. It does not prevent one weight from dominating."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "preventing-future-leakage-with-masking",
+      "level": 2,
+      "title": "Preventing Future Leakage with Masking"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The preceding calculation used the final row of \"The cat sat\", where all three positions are allowed. Earlier rows need an additional restriction before softmax."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As we discussed in "
+        },
+        {
+          "text": "Introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", a causal next-token predictor must not use future tokens. At position "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", it can use positions "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": " through "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " to predict token "
+        },
+        {
+          "kind": "math",
+          "text": "i+1"
+        },
+        {
+          "text": ". So "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": " at position 1 may attend to "
+        },
+        {
+          "text": "The",
+          "kind": "em"
+        },
+        {
+          "text": " and itself, but not to "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", which is its next-token target."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We enforce this by setting future-position scores to "
+        },
+        {
+          "kind": "math",
+          "text": "-\\infty"
+        },
+        {
+          "text": " before softmax. Since "
+        },
+        {
+          "kind": "math",
+          "text": "\\exp(-\\infty)=0"
+        },
+        {
+          "text": ", those positions receive zero weight. The remaining entries are still normalized across the row. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our three positions, the additive mask is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "M=\n\\begin{bmatrix}\n0&-\\infty&-\\infty\\\\\n0&0&-\\infty\\\\\n0&0&0\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Applying row-wise softmax to "
+        },
+        {
+          "kind": "math",
+          "text": "S/\\sqrt2+M"
+        },
+        {
+          "text": " gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "A\\approx\n\\begin{bmatrix}\n1&0&0\\\\\n0.499611&0.500389&0\\\\\n0.335378&0.335674&0.328948\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice the first row. With only one allowed position, it receives weight 1, regardless of its finite raw score. Every row sums to 1, and all future positions receive zero."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The conceptual score grid has "
+        },
+        {
+          "kind": "math",
+          "text": "N^2"
+        },
+        {
+          "text": " entries for a sequence of "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " tokens. A causal mask leaves "
+        },
+        {
+          "kind": "math",
+          "text": "N(N+1)/2"
+        },
+        {
+          "text": " allowed pairs, which still grows quadratically. At 100,000 tokens, the full grid would have 10 billion entries per head."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below shows the mask for the whole sentence. It steps down the rows by itself first. Then change the number of tokens, click a row to see what that position may use, or switch the mask off to compare."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The score grid for The cat sat on the mat, with the causal mask blocking every position after the row's own",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the mask on, each row keeps itself and everything before it, which leaves "
+        },
+        {
+          "kind": "math",
+          "text": "N(N+1)/2"
+        },
+        {
+          "text": " of the "
+        },
+        {
+          "kind": "math",
+          "text": "N^2"
+        },
+        {
+          "text": " scores. Switching it off lets every position use every other one, the bidirectional pattern BERT's attention follows. "
+        },
+        {
+          "text": "Devlin et al., BERT, Section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1423.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "However, the model does not have to store that entire grid at once. FlashAttention computes exact attention in blocks to reduce memory use. It does not remove the quadratic arithmetic cost of dense attention across the full sequence. That cost is one constraint on long-context processing, not the only reason a model has a particular context limit. "
+        },
+        {
+          "text": "Dao et al., FlashAttention",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will return to that scaling problem in "
+        },
+        {
+          "text": "Linear Attention",
+          "kind": "link",
+          "href": "/en/advanced/attention/linear-attention"
+        },
+        {
+          "text": ". For now, we have the weights. We still need the information they will combine."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "creating-values",
+      "level": 2,
+      "title": "Creating Values"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Queries and keys determine the weights, but "
+        },
+        {
+          "text": "values",
+          "kind": "strong"
+        },
+        {
+          "text": " provide the vectors that get mixed together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each position creates a value from its input using another learned matrix, "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_v=\n\\begin{bmatrix}\n0.3&0.1\\\\\n0.6&0.4\\\\\n0.2&0.7\\\\\n0.5&0.3\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", the calculation is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nv_{\\text{sat},1}&=(0.3\\times0.3)+(-0.3\\times0.6)+(0.7\\times0.2)+(0.15\\times0.5)=0.125,\\\\\nv_{\\text{sat},2}&=(0.3\\times0.1)+(-0.3\\times0.4)+(0.7\\times0.7)+(0.15\\times0.3)=0.445.\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "![[visualizations/attn_value.html|The same value matrix turns every input row into a value. sat's value is [0.125, 0.445].]]"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For all three inputs, the value matrix is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "V=\n\\begin{bmatrix}\n0.350&0.290\\\\\n0.420&0.290\\\\\n0.125&0.445\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Using a separate value projection lets the model learn what information to transmit separately from the features used to choose the weights. The value vector at a source position is shared by all the queries in that head. Each query gets a different mixture through its attention weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Values have width "
+        },
+        {
+          "kind": "math",
+          "text": "d_v"
+        },
+        {
+          "text": ". We use "
+        },
+        {
+          "kind": "math",
+          "text": "d_v=d_k=2"
+        },
+        {
+          "text": " here, but attention does not require values to have the same width as queries and keys. It requires the query and key widths to match, and one value vector for each key position. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-weighted-sum",
+      "level": 2,
+      "title": "The Weighted Sum"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now we can combine the values using "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": "'s attention weights."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nz_{\\text{sat}}\n&=\\alpha_{\\text{sat},\\text{The}}v_{\\text{The}}\n+\\alpha_{\\text{sat},\\text{cat}}v_{\\text{cat}}\n+\\alpha_{\\text{sat},\\text{sat}}v_{\\text{sat}}\\\\\n&\\approx0.335378[0.350,0.290]\n+0.335674[0.420,0.290]\n+0.328948[0.125,0.445]\\\\\n&\\approx[0.299484,0.340987].\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the head's output at "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", sometimes called a "
+        },
+        {
+          "text": "context vector",
+          "kind": "strong"
+        },
+        {
+          "text": ". It is a weighted mixture of the three value vectors. The calculation shows how information is combined, without assigning a human meaning to either resulting coordinate."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For every query position together, the same operation is the matrix multiplication "
+        },
+        {
+          "kind": "math",
+          "text": "Z=AV"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below puts softmax and the weighted sum together for "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ". Drag the scores and watch the weights and the blended output move. The second preset is the comparison row from the softmax section. The multiplier scales every score at once and is not part of the attention formula."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "sat's three scaled scores on sliders, their softmax weights, and the output as a point inside the triangle of the three value vectors",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Softmax keeps every weight positive and makes the weights sum to 1. So the output always lands inside the triangle formed by the three value vectors, and wider gaps between the scores push it toward one corner."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "updating-the-token-representation",
+      "level": 2,
+      "title": "Updating the Token Representation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Our head output has two coordinates, while the input has four. Before adding an attention update to the input, we need to bring it to the input's width."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For this single-head example, we can use a learned "
+        },
+        {
+          "text": "output projection",
+          "kind": "strong"
+        },
+        {
+          "text": " "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": " with shape "
+        },
+        {
+          "kind": "math",
+          "text": "2\\times4"
+        },
+        {
+          "text": ". An illustrative choice is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W_O=\n\\begin{bmatrix}\n0.2&0.1&0&-0.1\\\\\n0.1&0.3&0.2&0\n\\end{bmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then the update and the residual addition are"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}\nu_{\\text{sat}}&=z_{\\text{sat}}W_O\n\\approx[0.093995,0.132244,0.068197,-0.029948],\\\\\nx'_{\\text{sat}}&=x_{\\text{sat}}+u_{\\text{sat}}\n\\approx[0.393995,-0.167756,0.768197,0.120052].\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This updates the token representation used in this forward pass. It does not change the embedding lookup table."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The addition is a "
+        },
+        {
+          "text": "residual connection",
+          "kind": "strong"
+        },
+        {
+          "text": ", which we will look at more closely in "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-residual-connection",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". It gives the input a direct path through the block while the attention branch contributes an update. It does not mean the vector now contains a literal dictionary definition plus a separately readable piece of context."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In multi-head attention, which comes next, we concatenate the head outputs before applying one output projection. Normalization and the rest of the Transformer block will be covered in "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Vaswani et al., Sections 3.1 and 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-complete-picture-for-one-attention-head",
+      "level": 2,
+      "title": "The Complete Picture for One Attention Head"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The three learned projections have distinct roles. "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "W_k"
+        },
+        {
+          "text": " create the vectors used to calculate compatibility scores. "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": " creates the vectors combined using the resulting weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The familiar unmasked attention formula is shown below."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{Attention}(Q,K,V)\n=\\operatorname{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right)V."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our causal model, we include the mask explicitly."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{Attention}(Q,K,V)\n=\\operatorname{softmax}\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}+M\\right)V."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, softmax operates separately on each row. "
+        },
+        {
+          "kind": "math",
+          "text": "QK^\\top"
+        },
+        {
+          "text": " creates the scores, scaling controls their size, the mask blocks future positions, and multiplication by "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " produces the weighted mixtures. This formula gives the head outputs before output projection and residual addition."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because the queries, keys, and values all come from the same sequence, this is "
+        },
+        {
+          "text": "self-attention",
+          "kind": "strong"
+        },
+        {
+          "text": ". Its weights depend on the input. The learned projection matrices stay fixed during an ordinary forward pass, but changing the input can change the queries, keys, values, and attention weights."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "multiple-attention-heads-mha",
+      "level": 1,
+      "title": "Multiple Attention Heads (MHA)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One head produces one weighted mixture for each query position. That mixture can contain several kinds of information, but it uses one distribution of weights over the source positions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What if different features would benefit from different mixtures? "
+        },
+        {
+          "text": "Multi-head attention",
+          "kind": "strong"
+        },
+        {
+          "text": " gives the model several learned projections and attention patterns in parallel. Each head can gather information differently before the outputs are combined. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Multi-head attention. Queries, keys and values each pass through h linear projections, h scaled dot-product attention heads run in parallel, and their outputs are concatenated and projected.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This diagram shows the generic multi-head operation. For self-attention, the three inputs at the bottom come from the same representation matrix "
+        },
+        {
+          "kind": "math",
+          "text": "X"
+        },
+        {
+          "text": ". Each head applies its own query, key, and value projections to that input."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It can help to imagine one head emphasizing a nearby token while another gathers information from a more distant position. Some learned heads also exhibit patterns associated with syntax or coreference. But we do not assign a fixed grammatical job to each head, and different heads can learn similar patterns. "
+        },
+        {
+          "text": "Clark et al., What Does BERT Look at?",
+          "kind": "link",
+          "href": "https://aclanthology.org/W19-4828/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "All heads in our causal model obey the same visibility restriction. At "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", none can retrieve "
+        },
+        {
+          "text": "on",
+          "kind": "em"
+        },
+        {
+          "text": " or "
+        },
+        {
+          "text": "mat",
+          "kind": "em"
+        },
+        {
+          "text": " from the future. At the final "
+        },
+        {
+          "text": "mat",
+          "kind": "em"
+        },
+        {
+          "text": " position, earlier tokens such as "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "on",
+          "kind": "em"
+        },
+        {
+          "text": " are all available. Multiple heads change how information is gathered, not which future positions are permitted."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-scale-of-multi-head-attention",
+      "level": 2,
+      "title": "The Scale of Multi-Head Attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The number of heads depends on the model configuration. Some examples, per layer, are"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Configuration"
+            }
+          ],
+          [
+            {
+              "text": "Model width"
+            }
+          ],
+          [
+            {
+              "text": "Heads"
+            }
+          ],
+          [
+            {
+              "text": "Query/key width per head"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GPT-2 small, default configuration"
+            }
+          ],
+          [
+            {
+              "text": "768"
+            }
+          ],
+          [
+            {
+              "text": "12"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "BERT Base"
+            }
+          ],
+          [
+            {
+              "text": "768"
+            }
+          ],
+          [
+            {
+              "text": "12"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GPT-3 175B"
+            }
+          ],
+          [
+            {
+              "text": "12,288"
+            }
+          ],
+          [
+            {
+              "text": "96"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These counts describe specific configurations, not every model in each family. BERT also uses bidirectional attention, so its visibility pattern differs from our causal example. "
+        },
+        {
+          "text": "GPT-2 implementation and default configuration",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Devlin et al., BERT, Section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1423.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Brown et al., GPT-3, Table 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In GPT-3 175B, one head's query projection has shape "
+        },
+        {
+          "kind": "math",
+          "text": "12288\\times128"
+        },
+        {
+          "text": ", containing "
+        },
+        {
+          "kind": "math",
+          "text": "1,572,864"
+        },
+        {
+          "text": " matrix entries. There are 96 such query projections per layer in this multi-head formulation, along with key and value projections. Implementations can pack these projections into larger matrices to compute them efficiently."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Using a smaller vector per head makes multiple parallel projections affordable. It does not force each one to discover a particular semantic relationship."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "combining-all-the-heads",
+      "level": 2,
+      "title": "Combining All the Heads"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After the heads compute their outputs, we "
+        },
+        {
+          "text": "concatenate",
+          "kind": "strong"
+        },
+        {
+          "text": " them, placing their coordinates side by side. We then apply the output projection "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " heads, the operation is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{MultiHead}(X)\n=\\operatorname{Concat}(Z_1,\\ldots,Z_h)W_O."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each "
+        },
+        {
+          "kind": "math",
+          "text": "Z_r"
+        },
+        {
+          "text": " has one output row per token, with "
+        },
+        {
+          "kind": "math",
+          "text": "d_v"
+        },
+        {
+          "text": " coordinates in that row. Concatenation gives "
+        },
+        {
+          "kind": "math",
+          "text": "hd_v"
+        },
+        {
+          "text": " coordinates per token, so "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "hd_v\\times d_{\\text{model}}"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With two heads of width 2 and a model width of 4, the concatenated vector has four coordinates and "
+        },
+        {
+          "kind": "math",
+          "text": "W_O"
+        },
+        {
+          "text": " is "
+        },
+        {
+          "kind": "math",
+          "text": "4\\times4"
+        },
+        {
+          "text": ". In GPT-3 175B, "
+        },
+        {
+          "kind": "math",
+          "text": "96\\times128=12288"
+        },
+        {
+          "text": ", so the output projection is "
+        },
+        {
+          "kind": "math",
+          "text": "12288\\times12288"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even when the input and output widths are equal, the projection still does useful work. It learns how to mix coordinates from the different head outputs into an update. The residual connection then adds that update to the incoming representation. "
+        },
+        {
+          "text": "Vaswani et al., Section 3.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "tracing-through-the-complete-flow",
+      "level": 1,
+      "title": "Tracing Through the Complete Flow"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's connect the operations through their shapes. Suppose we extend our small model to two heads, each with two query, key, and value coordinates. The visual below follows the three-token sequence through every stage, with the chapter's numbers for the first head and the shape of each matrix. It plays through the stages by itself first. Then click a stage or step through them, and switch to one head to carry the numbers all the way to the updated representation."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The worked example for The cat sat traced through each stage of attention, with the matrices at every stage and blanks for the second head",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This extends the single-head calculation we worked through earlier. Each head has its own weights, so a second head would require its own numerical calculation. The same input sequence supplies all the heads, and the same causal mask restricts each one."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sharing-keys-and-values",
+      "level": 1,
+      "title": "Sharing Keys and Values"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a complete multi-head attention calculation. Let's see what happens when we use it to generate text one token at a time."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose our model has processed \"The cat\" and generated "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ". To predict what comes next, we could process the whole sequence \"The cat sat\" again. But that would repeat work for "
+        },
+        {
+          "text": "The",
+          "kind": "em"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "cat",
+          "kind": "em"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The causal mask gives us a way to avoid this. Earlier positions cannot attend to "
+        },
+        {
+          "text": "sat",
+          "kind": "em"
+        },
+        {
+          "text": ", so adding it does not change their inputs at any layer. During inference, with the model weights and earlier token positions unchanged, we can reuse their keys and values. These saved vectors form the "
+        },
+        {
+          "text": "KV cache",
+          "kind": "strong"
+        },
+        {
+          "text": ", which stores data computed from the current sequence. "
+        },
+        {
+          "text": "OpenAI, GPT-2 attention implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L69-L112"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At each layer, we now compute the query, key, and value for the new position. Its query compares against the cached keys and its own key, then combines the corresponding values. We keep the new key and value for the next step. Earlier queries are no longer needed for this next-token calculation. "
+        },
+        {
+          "text": "OpenAI, GPT-2 generation loop",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py#L50-L71"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below follows one layer with eight heads while the model generates the rest of \"The cat sat on the mat\". The prompt \"The cat\" is processed first, and the rest of the sentence then arrives by itself, one token at a time. After that, press start again and add the tokens yourself with next token."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The KV cache of one layer with eight heads, growing by one row of keys and values for each generated token",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Only the new token's row is computed, and the rows above it are read from the cache. With eight heads, that adds 16 vectors to this layer's cache for every token."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This saves repeated computation, but the cache grows as we generate more tokens. Reading the cached keys and values can become a bottleneck, especially with many heads. So could we keep several query heads while giving them fewer sets of keys and values? "
+        },
+        {
+          "text": "Shazeer, Section 2.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1911.02150v1#S2.SS4"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "multi-query-attention",
+      "level": 2,
+      "title": "Multi-Query Attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Multi-query attention (MQA)",
+          "kind": "strong"
+        },
+        {
+          "text": " does this by sharing one key projection and one value projection across all query heads. Each head still has its own query projection, but every head compares its query against the same keys and mixes the same values. "
+        },
+        {
+          "text": "Shazeer, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1911.02150v1#S3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because the queries can differ, they can give different scores to the same keys. So sharing K/V does not force identical attention weights or outputs. We still concatenate the head outputs and apply the output projection."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But every head must now use the same key and value projections. This can affect model quality, which motivates an intermediate arrangement. "
+        },
+        {
+          "text": "Shazeer, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1911.02150v1#S4.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "grouped-query-attention",
+      "level": 2,
+      "title": "Grouped-Query Attention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Grouped-query attention (GQA)",
+          "kind": "strong"
+        },
+        {
+          "text": " divides the query heads into groups. Each group shares one key projection and one value projection, while different groups have their own. We can therefore choose how much sharing to introduce. The quality and speed tradeoff depends on the model, training, and configuration. "
+        },
+        {
+          "text": "Ainslie et al., Sections 2.2 and 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/2023.emnlp-main.298.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For an illustrative model with eight query heads, the arrangements could be"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Arrangement"
+            }
+          ],
+          [
+            {
+              "text": "Query heads"
+            }
+          ],
+          [
+            {
+              "text": "Key/value heads"
+            }
+          ],
+          [
+            {
+              "text": "Sharing"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MHA"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Each query head has its own K/V head"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MQA"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "All eight query heads share one K/V head"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "GQA"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "Each group of four query heads shares one K/V head"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, one K/V head supplies one key vector and one value vector per token. For the same sequence length, vector widths, and numerical precision, this GQA example stores "
+        },
+        {
+          "kind": "math",
+          "text": "2/8=1/4"
+        },
+        {
+          "text": " as much K/V data per layer as MHA, while MQA stores "
+        },
+        {
+          "kind": "math",
+          "text": "1/8"
+        },
+        {
+          "text": ". These are storage ratios for the illustrative configuration, not measurements of total memory use or generation speed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below compares the three arrangements for one layer with eight query heads. It shows the three in turn by itself first. Then pick an arrangement and click a query head to see which key and value head it reads."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Eight query heads connected to eight, two or one key and value heads, with the number of key and value vectors each arrangement stores per token",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The bars count the key and value vectors stored per token in one layer, 16 for MHA, 4 for GQA and 2 for MQA. Those are the same 1/4 and 1/8 ratios as in the table."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These variants still use query-key scores, softmax, and weighted sums. Sharing K/V heads does not itself change the causal mask or remove the quadratic number of comparisons across a full sequence. Unlike caching, which reuses existing results, MQA and GQA change the model's learned projections. "
+        },
+        {
+          "text": "Ainslie et al., Section 2",
+          "kind": "link",
+          "href": "https://aclanthology.org/2023.emnlp-main.298.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "try-it-yourself",
+      "level": 1,
+      "title": "Try It Yourself"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "GPT-2 from Scratch",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch#try-your-own-experiment",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ", we will put this attention mechanism into a model we can train. Once the baseline is working, try changing "
+        },
+        {
+          "text": "n_head",
+          "kind": "code"
+        },
+        {
+          "text": " from 4 to 2 in "
+        },
+        {
+          "text": "story_config",
+          "kind": "code"
+        },
+        {
+          "text": ", keeping "
+        },
+        {
+          "text": "n_embd=128",
+          "kind": "code"
+        },
+        {
+          "text": ". Before running it, work out how many coordinates each head will now have."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then follow that chapter's comparison steps and see what happens to validation loss and the generated text. Keep the causal mask in place so the model still predicts each token using only the permitted context. Share your settings and results in the Discord channel, including what you expected the change to do and what you actually observed."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-we-ve-built",
+      "level": 1,
+      "title": "What We've Built"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We started with a limitation of the embedding lookup. It gave each token a vector without adapting that vector to the current context. Attention provides a way for representations to exchange information through learned, input-dependent weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That gives us a contextual update, but not a complete Transformer block. There are still other operations that transform the representation at each position, and multiple blocks let later attention layers work with representations built by earlier ones."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, a later layer can retrieve information from an earlier position whose representation has already incorporated its own preceding context. The causal restriction remains in every layer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the advanced section, we will build on these ideas to explore further developments in attention, including sparse and "
+        },
+        {
+          "text": "linear attention",
+          "kind": "link",
+          "href": "/en/advanced/attention/linear-attention"
+        },
+        {
+          "text": ". We will examine how these approaches reduce the cost of processing longer sequences, why they work, and what tradeoffs they introduce."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For now, we will continue with the multi-head attention used by GPT-2. In "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", we'll put attention together with feed-forward networks, residual connections, and normalization, then see how these blocks are stacked."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GPT-2 model implementation",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://aclanthology.org/N19-1423/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Clark et al., What Does BERT Look at?",
+                "kind": "link",
+                "href": "https://aclanthology.org/W19-4828/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et al., FlashAttention",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, Fast Transformer Decoding",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.02150"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ainslie et al., GQA",
+                "kind": "link",
+                "href": "https://aclanthology.org/2023.emnlp-main.298/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GPT-2 generation implementation",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The following resources provide further explanations."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Annotated Transformer",
+                "kind": "link",
+                "href": "https://nlp.seas.harvard.edu/annotated-transformer/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "3Blue1Brown, Attention in Transformers, Visually Explained",
+                "kind": "link",
+                "href": "https://www.youtube.com/watch?v=eMlx5fFNoYc"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DataCamp, Attention Mechanism in LLMs",
+                "kind": "link",
+                "href": "https://www.datacamp.com/blog/attention-mechanism-in-llms-intuition"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

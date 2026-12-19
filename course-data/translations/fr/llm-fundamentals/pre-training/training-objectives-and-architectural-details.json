@@ -1,0 +1,2798 @@
+{
+  "id": "llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+  "title": "Objectifs de la formation et détails architecturaux",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans l'aperçu, nous avons suivi la façon dont les chercheurs ont appris à réutiliser des modèles pré-formés. En chemin, deux choses ont continué de changer. L'une était la tâche de prédiction sur laquelle un modèle est formé. L'autre était un ensemble de petits changements à l'intérieur du bloc du transformateur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils sonnent comme des sujets séparés, mais ils ont quelque chose en commun. Les deux décident ce qu'une recette de formation demande réellement du modèle, et les deux sont faciles à brouiller quand on lit un papier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous commencerons donc par les objectifs, où la question est ce que le modèle voit et sur quoi il est noté. Ensuite, nous retournerons au bloc que nous avons construit dans les fondations et regarderons quatre changements, ROPE, RMSNorm, SwiGLU et FlashAttention. Chacun touche une partie différente de ce modèle familier."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-objectives",
+      "level": 1,
+      "title": "Objectifs de formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quel est donc exactement un objectif de formation?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est un problème de prédiction, plus une façon de marquer la réponse. Et pour les modèles de langue, trois questions l'épinglent. Quel texte peut le modèle voir? Quels jetons doit-il prévoir? Et lequel de ces prédictions compte réellement vers la perte?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez chaque objectif ci-dessous, depuis sa contribution aux objectifs qui contribuent à la perte."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Trois objectifs sur les exemples de ce chapitre, montrant ce que le modèle lit et quelles prévisions sont notées.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois objectifs ci-dessous répondent différemment à ces questions. La modélisation de langue causale note une prédiction de la prochaine ligne à chaque position. La modélisation de langue masquée ne note que quelques jetons originaux sélectionnés. Et la corruption de span T5 marque une séquence de sortie séparée qui tient les spans manquants."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais les trois peuvent utiliser la même perte, l'entropie croisée que nous avons rencontrée dans "
+        },
+        {
+          "text": "Entraînement de la pile",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Les exemples traitent chaque mot comme un jeton, afin que nous puissions voir la structure. Un vrai jeton peut les diviser différemment, et nous laissons des jetons spéciaux et des rembourrages à moins qu'ils comptent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "causal-language-modelling-next-token-prediction",
+      "level": 2,
+      "title": "Modélisation de la langue causale (prédiction de la prochaine ligne)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'objectif que nous avons déjà mis en œuvre dans le chapitre GPT-2. Nous décalons une séquence par une position, donc chaque position d'entrée prédit le jeton qui la suit."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Input positions:    The   cat   sat   on    the\nPrediction targets: cat   sat   on    the   mat\nScored by the loss:  yes   yes   yes   yes   yes",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au poste de maintien "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", le modèle peut utiliser "
+        },
+        {
+          "text": "The",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " à prévoir "
+        },
+        {
+          "text": "sat",
+          "kind": "code"
+        },
+        {
+          "text": ". Il ne peut pas utiliser "
+        },
+        {
+          "text": "sat",
+          "kind": "code"
+        },
+        {
+          "text": " Le masque d'attention causale impose que, même si toutes ces prédictions sont calculées ensemble en un seul pas. "
+        },
+        {
+          "text": "Radford et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une séquence nous donne donc un signal d'apprentissage à chaque position valide. Obtenir ces prédictions peut s'appuyer sur la grammaire, les associations factuelles, le style et les relations dans tout le texte. Mais une suite correcte d'une phrase familière ne prouve pas que le modèle a appris une procédure de raisonnement fiable. Cela nécessite des évaluations propres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au moment de la génération, nous choisissons un jeton à partir de la distribution de sortie du modèle, l'ajoutons au contexte et prévoyons à nouveau. C'est la même boucle des fondations. La limite de contexte et une règle d'arrêt s'appliquent toujours, donc le modèle ne génère jamais une séquence illimitée en une seule fois. Il y a aussi une restriction délibérée ici. Dans, Elle est allée à la rive par la rivière, la représentation à "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " ne peut pas utiliser le mot plus tard "
+        },
+        {
+          "text": "river",
+          "kind": "code"
+        },
+        {
+          "text": ". Une position plus tard peut cependant utiliser les deux,."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'attention causale limite donc ce qu'une position peut voir. Elle n'empêche pas le modèle de combiner ces deux mots."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "masked-language-modeling-mlm",
+      "level": 2,
+      "title": "Modélisation de la langue masquée (MLM)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si nous voulons que la représentation d'un jeton utilise le texte des deux côtés?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si chaque position peut voir l'entrée entière et est appelée à prédire son propre jeton visible, le modèle peut simplement le copier. La réponse de BERT était de cacher la cible. Il sélectionne certains jetons originaux comme cibles de prédiction et modifie ce qui apparaît à ces positions d'entrée. "
+        },
+        {
+          "text": "Devlin et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Original:       The   cat      sat   on   the   mat\nModel input:    The   [MASK]   sat   on   the   mat\nMLM target:           cat\nScored position:      yes",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La position sélectionnée peut maintenant utiliser le contexte visible des deux côtés pour prédire "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": "Dans la recette originale du BERT, 15 % des jetons d'entrée admissibles ont été choisis pour la prévision. "
+        },
+        {
+          "text": "[MASK]",
+          "kind": "code"
+        },
+        {
+          "text": ", 10% avec un jeton aléatoire et 10% étaient restés inchangés. "
+        },
+        {
+          "text": "Devlin et al., 2018, section 3.1 et appendice C.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez par les trois entrées possibles ci-dessous et comparez-les avec la cible."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une position sélectionnée est montrée comme MASK, un jeton aléatoire ou lui-même, mais sa cible est toujours le mot original.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la cible était toujours le jeton original. "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " reste la cible si l'entrée affiche "
+        },
+        {
+          "text": "[MASK]",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "dog",
+          "kind": "code"
+        },
+        {
+          "text": " ou "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ". La perte ne demande jamais au modèle de classer un jeton comme corrompu."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces pourcentages décrivent une recette, et non une loi. Le taux de masquage se tracasse par rapport au nombre de prédictions qui fournissent un signal d'apprentissage, et des expériences ultérieures ont révélé que des taux plus élevés pourraient fonctionner mieux dans d'autres conditions. "
+        },
+        {
+          "text": "Wettig et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2202.08005"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et BERT n'est pas formé avec la boucle de génération gauche-droite que GPT utilise. Cela rend sa configuration standard de pré-formation différente. Cela ne signifie pas qu'un système basé sur BERT ne peut pas faire partie de la réponse aux questions ou d'un chatbot. La distinction est la tâche de prédiction sur laquelle le modèle lui-même a été formé."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "span-corruption",
+      "level": 2,
+      "title": "Corruption dans l'échelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "T5 a pris une troisième voie. Son objectif de spread-corruption supprime les séries de jetons et remplace chaque course par son propre jeton sentinel. Le décodeur prédit alors les travées manquantes comme une séquence cible séparée. "
+        },
+        {
+          "text": "Raffel et coll., 2020, section 3.1.4",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Original:      The cat sat on the mat and ate some food\nEncoder input: The cat <X> mat and <Y> food\nDecoder target: <X> sat on the <Y> ate some <Z>",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici. "
+        },
+        {
+          "text": "<X>",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "<Y>",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "<Z>",
+          "kind": "code"
+        },
+        {
+          "text": " Ce petit exemple montre le format, et non le taux de corruption utilisé dans la formation réelle. Passez par les positions cibles ci-dessous pour inspecter les entrées de décodeurs que chaque prédiction peut utiliser."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le codeur lit l'entrée corrompue. Le décodeur lit la cible déplacée de droite par une et prédit chaque prochaine cible jeton.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le codeur peut utiliser l'entrée corrompue entière. Le décodeur utilise cette sortie encodeur plus les jetons cibles qui viennent avant le courant. Pendant la formation, ces premiers jetons cibles viennent de la séquence correcte, tout comme le forçage enseignant dans notre implémentation GPT-2. Et le décodeur ne voit jamais de cibles futures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ainsi, un modèle de décodeur-encodeur génère automatiquement aussi. Son encodeur et décodeur ont juste des règles de visibilité différentes. Et prédire les travées manquantes ne signifie pas prédire chaque jeton d'une travée en une seule étape."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La recette finale de T5 utilisait une densité sonore de 15 % et une longueur moyenne de trois jetons. Remplacer chaque portée par un sentinel raccourcit l'entrée du codeur et ne prévoit que le matériau enlevé maintient la cible du décodeur plus courte que le texte complet."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont des choix concrets d'efficacité. Ce ne sont pas des preuves que les modèles de langage masqué ne peuvent pas apprendre les phrases. "
+        },
+        {
+          "text": "Raffel et al., 2020, sections 3.3 et 3.7",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Qu'est-ce qui contribue à la perte?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois exemples peuvent partager la même règle de notation. "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " soit l'ensemble des postes de prévision notés, "
+        },
+        {
+          "kind": "math",
+          "text": "t_i"
+        },
+        {
+          "text": " la cible correcte en position "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "p_i(t_i)"
+        },
+        {
+          "text": " la probabilité attribuée à cette cible compte tenu du contexte autorisé."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L=-\\frac{1}{|S|}\\sum_{i\\in S}\\log p_i(t_i)."
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Objectif"
+            }
+          ],
+          [
+            {
+              "text": "Contexte disponible pour une prévision"
+            }
+          ],
+          [
+            {
+              "text": "Ce qui est marqué"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ML causal"
+            }
+          ],
+          [
+            {
+              "text": "Jetons avant la cible"
+            }
+          ],
+          [
+            {
+              "text": "Valide les cibles de la prochaine ligne dans la séquence décalée"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "MLM de style BERT"
+            }
+          ],
+          [
+            {
+              "text": "L'entrée corrompue, avec contexte des deux côtés"
+            }
+          ],
+          [
+            {
+              "text": "Jetons originaux à des positions de prédiction sélectionnées"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "La corruption de type T5"
+            }
+          ],
+          [
+            {
+              "text": "Encodeur corrompu en entrée et cibles de décodeur précédent"
+            }
+          ],
+          [
+            {
+              "text": "La séquence de décodeur, y compris ses sensels"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc le mot, mask, couvre trois choses différentes, et cela aide à les séparer. "
+        },
+        {
+          "text": "masque d'attention",
+          "kind": "strong"
+        },
+        {
+          "text": " contrôle les positions qui peuvent échanger des informations. "
+        },
+        {
+          "text": "masque de perte",
+          "kind": "strong"
+        },
+        {
+          "text": " les contrôles qui indiquent la somme. "
+        },
+        {
+          "text": "[MASK]",
+          "kind": "code"
+        },
+        {
+          "text": " est un jeton utilisé dans une procédure de corruption."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Aussi, un poste qui n'est pas noté peut encore aider à prédire un autre poste. Ainsi, sa représentation reçoit toujours des gradients par cette prédiction.,Pas noté directement, ne signifie pas, impossible à apprendre.,"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-decoder-only-models",
+      "level": 1,
+      "title": "Pourquoi les modèles décoder seulement?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi le reste de cette section se concentrera-t-il sur les modèles décodeurs seulement?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Surtout parce qu'un décodeur causal nous donne un format de séquence pour tout, pré-formation, appel et génération. Nous pouvons mettre une description de tâche, quelques exemples et une nouvelle question dans le contexte, puis simplement continuer avec une réponse. Modèles publiés tels que GPT-3 et Llama fonctionnent ainsi. "
+        },
+        {
+          "text": "Brown et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Touvron et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est un design utile. Mais ce n'est pas la preuve que d'autres architectures ne peuvent pas générer de texte ou apprendre dans le contexte. Dans une comparaison contrôlée, Wang et ses collègues ont trouvé que les décodeurs causaux ont fait le meilleur dans leur réglage zéro-shot juste après auto-supervisé pré-formation. Après un tunning à plusieurs tâches, les plus forts résultats sont cependant obtenus par une combinaison différente de visibilité et d'objectif de dénigrement. Ainsi, la phase de formation et la configuration d'évaluation ont changé la conclusion. "
+        },
+        {
+          "text": "Wang et al., 2022",
+          "kind": "link",
+          "href": "https://proceedings.mlr.press/v162/wang22u.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il est donc avantageux de garder l'architecture, l'objectif et l'utilisation prévue séparément. Un modèle de décodeur seul est au centre de notre recette travaillée, tandis que les modèles de décodeur seul et de décodeur-décodeur restent des alternatives utiles."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "changes-inside-the-block",
+      "level": 1,
+      "title": "Modifications à l'intérieur du bloc"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre modèle GPT-2 a déjà eu l'attention, les connexions résiduelles, la normalisation et un réseau de flux. Donc la question est maintenant ce qui change à l'intérieur de cette structure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La recette originale de LLaMA est une référence pratique, car elle énonce ses changements explicitement. Elle se normalise avant chaque sous-couche avec RMSNorme, utilise SwiGLU dans le réseau d'alimentation en avant et remplace les emboîtements absolus par des engrenages rotatifs. "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "positional-embeddings",
+      "level": 2,
+      "title": "Embedages de position"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "Encodage positionnel",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ", nous avons ajouté des vecteurs de position aux embarquations de jeton. Les encodages sinusoïdaux ont donné une fonction fixe de position, tandis que notre implémentation GPT-2 a appris une table finie de vecteurs de position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces modèles fournissent des informations de position de différentes manières. Une table apprise n'a que des entrées pour ses positions configurées. Une fonction sinusoïdale peut être évaluée au-delà de la gamme d'entraînement, mais être calculable là ne garantit pas un comportement utile là-bas."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et le masque causal porte quelques informations de commande à lui seul. Ainsi, il serait trop fort pour dire qu'un modèle causal ne sait rien sur l'ordre sans vecteurs de position. RoPE adopte une approche différente. Il ajoute des informations de position dans le calcul de l'attention, juste après la requête et les projections clés."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rope",
+      "level": 3,
+      "title": "ROPE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une tête d'attention, prenez une requête ou un vecteur clé de largeur égale "
+        },
+        {
+          "kind": "math",
+          "text": "d_h"
+        },
+        {
+          "text": " et groupe ses coordonnées en paires. "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", à partir de zéro, utiliser une fréquence angulaire"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\theta_i=b^{-2i/d_h}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici "
+        },
+        {
+          "kind": "math",
+          "text": "b>1"
+        },
+        {
+          "text": " est la base de RoPE. En position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", nous tournons cette paire par l'angle "
+        },
+        {
+          "kind": "math",
+          "text": "p\\theta_i"
+        },
+        {
+          "text": ", donc les paires avec des indices plus grands tournent plus lentement. Et ces paires sont des coordonnées dans la requête et les vecteurs clés, pas des positions de mots différentes. "
+        },
+        {
+          "text": "Su et al., 2021, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une paire "
+        },
+        {
+          "kind": "math",
+          "text": "(x,y)"
+        },
+        {
+          "text": ", la rotation est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{pmatrix}x'\\\\y'\\end{pmatrix}\n=\n\\begin{pmatrix}\n\\cos(p\\theta_i)&-\\sin(p\\theta_i)\\\\\n\\sin(p\\theta_i)&\\cos(p\\theta_i)\n\\end{pmatrix}\n\\begin{pmatrix}x\\\\y\\end{pmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors pourquoi faire tourner la requête et la clé?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La propriété utile apparaît lorsque l'attention compare une requête tournée avec une clé tournante. "
+        },
+        {
+          "kind": "math",
+          "text": "R(p)"
+        },
+        {
+          "text": " pour toutes les rotations par paires en position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", et laisse "
+        },
+        {
+          "kind": "math",
+          "text": "q_m"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "k_n"
+        },
+        {
+          "text": " être la requête et la clé non roquées aux positions "
+        },
+        {
+          "kind": "math",
+          "text": "m"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": ". En utilisant des vecteurs de colonnes, nous avons"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "(R(m)q_m)^\\top(R(n)k_n)=q_m^\\top R(n-m)k_n."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partie positionnelle de la comparaison dépend donc seulement du déplacement "
+        },
+        {
+          "kind": "math",
+          "text": "n-m"
+        },
+        {
+          "text": ". Pour les requêtes fixes et le contenu de la clé, le déplacement des deux positions par la même quantité laisse le produit point inchangé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Différents jetons peuvent encore marquer différemment au même déplacement, cependant, parce que leurs vecteurs de contenu diffèrent. "
+        },
+        {
+          "text": "Su et al., 2021, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir pourquoi cela compte, on peut le comparer avec l'addition sinusoïdale de "
+        },
+        {
+          "text": "Encodage positionnel",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". Les deux visuels ci-dessous partagent une configuration de jouet. La tête a quatre coordonnées en deux paires, avec des fréquences de 1 et 0,1 radians par position. Le contenu du jeton reste fixe, et la requête et les projections clés sont laissées pour que les vecteurs restent faciles à lire. Les scores sont des produits à point cru, avant l'écrasage, le masquage ou la softmax."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le premier visuel, un vecteur de position est ajouté à chaque jeton. Jouez les déplacements ci-dessous, ou choisissez une requête et une position clé avec les curseurs et appuyez sur les deux. Pendant un déplacement partagé, leur distance et leur contenu restent identiques."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les vecteurs de position sinusoïdale ajoutés à une requête fixe et à une clé, une paire de coordonnées à la fois, avec la note brute pour les deux paires",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partition change au fur et à mesure que la paire se déplace. Sans les projections, la requête est "
+        },
+        {
+          "kind": "math",
+          "text": "x+p_m"
+        },
+        {
+          "text": " et la clé est "
+        },
+        {
+          "kind": "math",
+          "text": "y+p_n"
+        },
+        {
+          "text": ", donc la partition se divise en quatre termes"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "(x+p_m)\\cdot(y+p_n)=x\\cdot y+p_m\\cdot p_n+x\\cdot p_n+p_m\\cdot y."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le terme de contenu "
+        },
+        {
+          "kind": "math",
+          "text": "x\\cdot y"
+        },
+        {
+          "text": " ignore la position. Le terme de position ne dépend déjà que de la distance, car pour une paire "
+        },
+        {
+          "kind": "math",
+          "text": "p_m\\cdot p_n=\\sin(m\\theta)\\sin(n\\theta)+\\cos(m\\theta)\\cos(n\\theta)=\\cos((n-m)\\theta)"
+        },
+        {
+          "text": ". Mais les deux termes mixtes combinent le contenu d'un jeton avec la position de l'autre jeton, et ils changent généralement lorsque les deux positions se déplacent. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le second visuel utilise le même contenu et les mêmes positions avec RoPE à la place. Jouer les décalages ou appuyez sur déplacer les deux, et comparer le changement de score avec le premier visuel."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "RoPE tournant une requête fixe et la clé en deux paires de coordonnées, avec la note brute et un graphique de la façon dont les scores des deux méthodes changent lorsque les positions se déplacent ensemble",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette fois, les deux vecteurs dans une paire tourner par le même angle supplémentaire, de sorte que leurs longueurs, l'angle entre eux et la partition restent tous les mêmes. Le graphique sous les cadrans exécute le déplacement sur toute la gamme. La partition sinusoïdale monte et tombe, tandis que la partition RoPE reste exactement là où elle a commencé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un modèle réel, la requête et la clé proviennent d'états cachés dépendants du contexte. Donc, c'est une propriété de la comparaison de la clé de requête, pas du modèle entier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une mise en garde sur l'image de l'horloge, cependant. Une paire tournante n'a pas de mémoire du nombre de tours complets qu'elle a fait. Après une révolution complète, il est de retour aux mêmes coordonnées. L'utilisation de nombreuses fréquences donne un schéma de position plus riche."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple NumPy ci-dessous fait tourner une requête ou un vecteur clé en utilisant des paires de coordonnées adjacentes. Il illustre le calcul plutôt que la mise en œuvre d'une couche d'attention complète par lots."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef rope(q_or_k, position, base=10000.0):\n    x = np.asarray(q_or_k, dtype=np.float64)\n    \n    if x.ndim != 1 or x.size == 0 or x.size % 2:\n        raise ValueError(\"Use one nonempty vector with an even width.\")\n    \n    frequencies = base ** (-np.arange(0, x.size, 2) / x.size)\n    angles = position * frequencies\n    cos, sin = np.cos(angles), np.sin(angles)\n    rotated = np.empty_like(x)\n    \n    rotated[0::2] = x[0::2] * cos - x[1::2] * sin\n    rotated[1::2] = x[0::2] * sin + x[1::2] * cos\n    \n    return rotated",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous l'appliquons aux requêtes et aux clés, chacune avec sa propre position. Dans la construction habituelle, les vecteurs de valeur ne sont pas pivotés. Et les implémentations complètes peuvent organiser les paires de coordonnées différemment, de sorte que leurs conventions de projection et d'appariement doivent être d'accord."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "practical-impact",
+      "level": 3,
+      "title": "Incidence pratique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoPE n'a pas besoin de nouvelles entrées de table apprises pour de nouveaux indices de position. Mais le modèle a encore appris son comportement d'attention sur une gamme particulière de positions et de distances. Donc, l'exécuter directement sur des entrées plus longues peut échouer, même si chaque rotation est mathématiquement définie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des méthodes telles que l'interpolation de position changent la façon dont les positions plus longues se plantent dans le calcul rotatif, puis forment le modèle pour utiliser le contexte étendu. Nous allons regarder ces choix dans "
+        },
+        {
+          "text": "le chapitre sur les étapes ultérieures de la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". Pour l'instant, il est utile de garder la computabilité et la généralisation séparées. "
+        },
+        {
+          "text": "Chen et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "normalization",
+      "level": 2,
+      "title": "Normalisation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons introduit LayerNorm dans "
+        },
+        {
+          "text": "Couches de compréhension",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Ici, il y a deux décisions distinctes à revoir. Quelles sont les statistiques utilisées pour normaliser le vecteur d'un jeton? Et où cette opération se situe-t-elle par rapport à l'addition résiduelle?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "layer-normalization",
+      "level": 3,
+      "title": "Normalisation des couches"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un vecteur de jeton "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " de largeur "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ", LayerNorm soustrait la moyenne "
+        },
+        {
+          "kind": "math",
+          "text": "\\mu"
+        },
+        {
+          "text": " de ses coordonnées et divise par leur écart type, avec un petit stabilisateur "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": ". Ensuite, il applique une échelle apprise et un déplacement à chaque coordonnée. }], le système de caloriaque et de d'écaillements (lecéphalisation."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{LayerNorm}(x)_i\n=\\gamma_i\\frac{x_i-\\mu}{\\sqrt{\\sigma^2+\\epsilon}}+\\beta_i."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mesure médiane normalisée est approximativement centrée sur la variance de l'unité. La sortie finale n'a pas besoin de garder l'une ou l'autre propriété, car "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " Et l'opération fonctionne à travers les caractéristiques de chaque jeton, pas à travers les jetons dans une séquence. "
+        },
+        {
+          "text": "Ba et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1607.06450"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rmsnorm",
+      "level": 3,
+      "title": "RMSNorm"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RMSNOrm pose une question simple : avons-nous réellement besoin de la soustraction moyenne?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il baisse cette étape, divise par la racine moyenne carré plutôt, et ensuite applique une échelle apprise. En utilisant la convention stabilisateur trouvée dans des implémentations comme celle de Llama, nous avons"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{RMSNorm}(x)_i\n=\\gamma_i\\frac{x_i}{\\sqrt{\\frac1d\\sum_{j=1}^{d}x_j^2+\\epsilon}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il n'y a donc pas de soustraction de "
+        },
+        {
+          "kind": "math",
+          "text": "\\mu"
+        },
+        {
+          "text": ", et aucun changement d'additif appris dans cette forme. "
+        },
+        {
+          "text": "Zhang et Sennrich, 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.07467"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Mise en œuvre de la référence de la lama",
+          "kind": "link",
+          "href": "https://github.com/meta-llama/llama/blob/main/llama/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, prenez "
+        },
+        {
+          "kind": "math",
+          "text": "x=(3,4)"
+        },
+        {
+          "text": " et une échelle d'unité. Ignorant le petit stabilisateur, son RMS est "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{(9+16)/2}=\\sqrt{12.5}"
+        },
+        {
+          "text": ", donc la sortie est approximativement "
+        },
+        {
+          "kind": "math",
+          "text": "(0.849,1.131)"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Son ampleur est normalisée, mais elle n'a pas été centrée autour de zéro. Et les échelles apprises peuvent ensuite changer le RMS de la sortie aussi bien."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef rms_norm(x, gamma, epsilon=1e-5):\n    x = np.asarray(x, dtype=np.float64)\n    mean_square = np.mean(x * x, axis=-1, keepdims=True)\n    return np.asarray(gamma) * x / np.sqrt(mean_square + epsilon)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce petit calcul de référence utilise flot64 pour la clarté. Une implémentation de formation choisit délibérément son accumulation et ses dtypes de sortie, et utilise normalement son propre opérateur de normalisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RMSNorm utilise une statistique plus simple et son papier mesure les gains d'efficacité sur les modèles qu'il a testés. Mais cela ne promet pas une économie fixe pour chaque course d'entraînement. Les noyaux matériels peuvent fuser les opérations, et la normalisation n'est qu'une partie du calcul du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pre-norm-vs-post-norm",
+      "level": 3,
+      "title": "Pré-Norm vs post-Norm"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'autre décision est le placement. Pour une sous-couche résiduelle "
+        },
+        {
+          "kind": "math",
+          "text": "f"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "après la date de l'accident",
+          "kind": "strong"
+        },
+        {
+          "text": " calcule"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y=\\operatorname{Norm}(x+f(x))."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pré-norme",
+          "kind": "strong"
+        },
+        {
+          "text": " calcule plutôt"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y=x+f(\\operatorname{Norm}(x))."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez les deux routes ci-dessous pour comparer quand l'addition résiduelle et la normalisation se produisent."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une sous-couche résiduelle dans chaque arrangement. Après la normalisation de la branche après l'ajout, la pré-norme ne normalise que l'entrée de la branche.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le transformateur original utilisait la post-norme. GPT-2 et Lama utilisent la pré-norme, qui est également l'ordre dans notre implémentation de Fondations. Ces équations décrivent une sous-couche résiduelle, et un bloc complet a deux, un pour l'attention et un pour le réseau de flux. "
+        },
+        {
+          "text": "Vaswani et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quelle différence le placement fait-il?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la pré-norme, l'addition résiduelle maintient une voie d'identité directe "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": ". Dans l'après-norme, la normalisation agit également sur ce chemin. Cela change comment les gradients se comportent, et comment la formation sensible est à l'initialisation et les horaires d'apprentissage-taux. C'est une bonne raison d'étudier le placement. "
+        },
+        {
+          "text": "Xiong et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.04745"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-a-small-saving-is-worth",
+      "level": 3,
+      "title": "Quelle petite économie vaut la peine"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une petite économie répétée sur de nombreux calques et mises à jour peut s'additionner. Mais son effet sur la pleine exécution dépend du temps que l'opération a pris pour commencer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour illustrer, supposons que la normalisation prend 5% de l'autonomie et qu'un remplacement réduit cette partie de 20%. Le temps total d'autonomie diminue alors de 1%, si tout reste inchangé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le même soin s'applique aux allégations de stabilité. Changer une couche de normalisation interagit aussi avec l'initialisation, l'échelle résiduelle, la précision et l'optimisation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "normalization-is-still-an-open-problem",
+      "level": 3,
+      "title": "La normalisation reste un problème ouvert"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les exemples ci-dessous sont des orientations de recherche facultatives, et vous n'avez pas besoin de mémoriser pour suivre le reste de la section. Leur leçon commune est que le placement, l'échelle résiduelle et l'initialisation peuvent être conçus ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "CogView utilise Sandwich LayerNorm, qui ajoute la normalisation à la fin d'une branche résiduelle, avant que son résultat soit ajouté au flux résiduel. C'était une partie de la recette de stabilité de ce modèle. "
+        },
+        {
+          "text": "Ding et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2105.13290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DeepNet a introduit DeepNorm, qui combine l'échelle résiduelle avec une initialisation assortie. Ses résultats montrent que les modèles modifiés après la norme peuvent s'entraîner à une profondeur substantielle, de sorte qu'une limite de profondeur fixe pour la post-norme serait trompeuse. "
+        },
+        {
+          "text": "Wang et al., 2022, DeepNet",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.00555"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Magneto a introduit Sub-LayerNorm, qui ajoute la normalisation dans les sous-couches d'attention et de flux, ainsi qu'une initialisation dérivée. Ainsi, il change là où se produit la normalisation, plutôt que juste à quel point chaque partie est normalisée. "
+        },
+        {
+          "text": "Wang et al., 2022, Magneto",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2210.06423"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La recherche sur la stabilité de la formation a également étudié des couches de normalisation ajoutées, la normalisation des requêtes et des clés, et le contrôle des logits d'attention. "
+        },
+        {
+          "text": "Rybakov et consorts, 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2410.16682"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mix-LN utilise post-norm dans les couches antérieures et pré-norm dans les couches ultérieures. Lorsqu'il interrupteurs est un choix de conception dans la méthode, pas une règle fixe pour tous les transformateurs. "
+        },
+        {
+          "text": "Li et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2412.13795"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et BranchNorm change l'échelle de la branche non résiduelle au cours de la formation. Ses expériences de traduction explorent encore une autre façon d'équilibrer le flux résiduel par rapport à la branche transformée. "
+        },
+        {
+          "text": "Liu et al., 2024",
+          "kind": "link",
+          "href": "https://aclanthology.org/2024.findings-acl.695/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rehabilitating-post-norm",
+      "level": 3,
+      "title": "Réhabilitation après le départ"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc la conclusion utile est que pré-norm et post-norm sont des choix d'optimisation différents, pas un bon et un mauvais."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si "
+        },
+        {
+          "kind": "math",
+          "text": "f(x)=0"
+        },
+        {
+          "text": ", le bloc peut encore afficher "
+        },
+        {
+          "kind": "math",
+          "text": "\\operatorname{Norm}(x)"
+        },
+        {
+          "text": ". Et un chemin d'identité dans pré-norm ne prouve pas que les couches ultérieures seront sous-utilisées non plus. house"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour notre chemin principal, rappelez-vous les deux décisions que nous avons séparées plus tôt. RMSNorm change les statistiques de normalisation, pré-norm change son emplacement, et un modèle peut choisir les deux, comme Llama le fait."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "activation-functions-non-linearity",
+      "level": 2,
+      "title": "Fonctions d'activation et non-linéarité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les fondations, notre réseau de flux a élargi un vecteur symbolique, appliqué une activation et projeté de nouveau à la largeur du modèle. Sans cette activation, les deux cartes linéaires s'effondreraient en une seule carte linéaire. Le transformateur dans son ensemble aurait encore d'autres étapes non linéaires, comme la softmax de l'attention. Mais le réseau de transmission perdrait son propre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous nous souviendrons brièvement de ReLU et GELU, puis passerons notre temps sur la nouvelle idée, une couche de feed-fore fermée. La marche plus complète des activations est dans "
+        },
+        {
+          "text": "Couches de compréhension",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#inside-the-feed-forward-network",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "relu",
+      "level": 3,
+      "title": "ReLU"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ReLU maintient les entrées positives et les cartes négatives à zéro, "
+        },
+        {
+          "kind": "math",
+          "text": "\\operatorname{ReLU}(z)=\\max(0,z)"
+        },
+        {
+          "text": ". Sa dérivée est zéro du côté négatif, ce qui peut laisser une unité inactive pour les entrées qu'elle reçoit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais une sortie zéro ne signifie pas que l'unité est définitivement morte. Et le signe d'une coordonnée cachée n'a pas de sens fixe, comme un sentiment négatif ou un mot nié."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gelu",
+      "level": 3,
+      "title": "GÉLU"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GELU calcule sans heurts son entrée par la fonction de distribution cumulative normale "
+        },
+        {
+          "kind": "math",
+          "text": "\\Phi"
+        },
+        {
+          "text": ","
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{GELU}(z)=z\\Phi(z)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il peut donc produire de petites sorties négatives, et il approche "
+        },
+        {
+          "kind": "math",
+          "text": "z"
+        },
+        {
+          "text": " pour les grandes entrées positives. C'est l'activation dans notre implémentation GPT-2, où nous avons utilisé une approximation tangh, donc nous ne répéterons pas ce code ici. "
+        },
+        {
+          "text": "Hendrycks et Gimpel, 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1606.08415"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-activations-to-gating",
+      "level": 3,
+      "title": "Des activations à la gant"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez maintenant faire deux projections apprises du même vecteur de jeton. L'une produit des caractéristiques candidates, et l'autre décide de la quantité de chaque fonctionnalité passe avant que nous projetions de nouveau à la largeur du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est l'idée derrière un "
+        },
+        {
+          "text": "unité linéaire fermée",
+          "kind": "strong"
+        },
+        {
+          "text": ". Il multiplie une branche linéaire, coordonnée par coordination, avec une seconde branche passant par un sigmid. Et parce que la porte dépend de l'entrée, la modulation change de jeton à jeton. "
+        },
+        {
+          "text": "Dauphin et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1612.08083"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez les deux branches ci-dessous pour voir où le sigmid est appliqué et où les valeurs sont multipliées."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une unité linéaire fermée. Deux projections de la même entrée sont multipliées par la coordonnée, après qu'un sigmid squashe la porte.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela ajoute une interaction entre deux ensembles de fonctionnalités apprises. Il ne transforme pas le modèle en une collection de règles littérales hors jeu, et il n'exige pas que chaque fonctionnalité cachée ait un sens lisible par l'homme."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "silu-swish",
+      "level": 3,
+      "title": "SiLU/sucre"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SwiGLU utilise SiLU dans sa branche porte. Pour un scalaire "
+        },
+        {
+          "kind": "math",
+          "text": "z"
+        },
+        {
+          "text": ","
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{SiLU}(z)=z\\sigma(z)=\\frac{z}{1+e^{-z}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ceci est aussi appelé Swish, avec son paramètre de pente fixé à un. Les grandes entrées positives passent par presque inchangé, tandis que les grandes entrées négatives approchent zéro de dessous. Et près de zéro, la sortie est environ "
+        },
+        {
+          "kind": "math",
+          "text": "z/2"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Ramachandran et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1710.05941"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Utilisez le curseur ou appuyez sur le jeu pour comparer les trois sorties à la même entrée."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "ReLU, GELU et SiLU sur les mêmes axes. GELU et SiLU plongent légèrement en dessous de zéro avant de monter.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que SiLU n'est pas une probabilité. Contrairement à une porte sigmoud, sa sortie peut être négative ou plus grande qu'une. Ainsi, en multipliant par elle peut supprimer une fonctionnalité, l'amplifier, ou retourner son signe."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "swiglu",
+      "level": 3,
+      "title": "SwiGLU"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Laissez "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " être un vecteur de ligne de la largeur du modèle "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ", et laisse "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " être la largeur intermédiaire. "
+        },
+        {
+          "kind": "math",
+          "text": "d\\times h"
+        },
+        {
+          "text": " Les années 90, "
+        },
+        {
+          "kind": "math",
+          "text": "W_{\\mathrm{gate}}"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "W_{\\mathrm{value}}"
+        },
+        {
+          "text": "et une "
+        },
+        {
+          "kind": "math",
+          "text": "h\\times d"
+        },
+        {
+          "text": " matrice de sortie "
+        },
+        {
+          "kind": "math",
+          "text": "W_{\\mathrm{out}}"
+        },
+        {
+          "text": ". En laissant les biais, la sous-couche complète de l'alimentation avant est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{FFN}_{\\mathrm{SwiGLU}}(x)\n=\\left[\\operatorname{SiLU}(xW_{\\mathrm{gate}})\n\\odot(xW_{\\mathrm{value}})\\right]W_{\\mathrm{out}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le symbole "
+        },
+        {
+          "kind": "math",
+          "text": "\\odot"
+        },
+        {
+          "text": " signifie les multiplicateurs entre les coordonnées correspondantes. Ainsi, nous formons les deux projections, les multiplions et mapons le résultat de nouveau à la largeur "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Shazeer, 2020, section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef swiglu(x, W_gate, W_value, W_out):\n    gate_input = x @ W_gate\n    # exp(-log(1 + exp(-z))) computes sigmoid(z) stably.\n    sigmoid_gate = np.exp(-np.logaddexp(0.0, -gate_input))\n    gate = gate_input * sigmoid_gate\n    value = x @ W_value\n    hidden = gate * value\n    return hidden @ W_out",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivez les deux branches dans le produit ci-dessous, puis par la projection retour à la largeur du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "SwiGLU dans ce chapitre's, de la largeur d à h à travers deux branches et retour à d à travers W_out.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La branche de valeur est une projection linéaire apprise. L'appelant la branche de valeur décrit son rôle dans le produit, pas une promesse qu'il garde chaque détail de l'entrée. Et les deux branches sont apprises ensemble par la même perte d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les expériences de Shazeer ont trouvé des améliorations à partir de variantes fermées, y compris SwiGLU, sous des paramètres approximativement appariés et des budgets de calcul. C'est un bon support empirique pour essayer la conception. Mais il ne montre pas que le ging double expressivité, garantit la stabilité, ou a un avantage fixe sur chaque tâche. "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La comparaison budgétaire vaut la peine d'être effectuée, car une troisième matrice n'est pas libre. "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " et de retour, pour "
+        },
+        {
+          "kind": "math",
+          "text": "2dh"
+        },
+        {
+          "text": " poids. SwiGLU a trois, pour "
+        },
+        {
+          "kind": "math",
+          "text": "3dh"
+        },
+        {
+          "text": ". Donc à la même largeur intermédiaire, la version fermée fait plus de travail de matrice."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais on peut réduire sa largeur intermédiaire. Pour correspondre à une couche conventionnelle avec "
+        },
+        {
+          "kind": "math",
+          "text": "h=4d"
+        },
+        {
+          "text": ", on résout"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "3dh_{\\mathrm{gated}}=2d(4d),\n\\qquad h_{\\mathrm{gated}}=\\frac{8d}{3}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un exemple "
+        },
+        {
+          "kind": "math",
+          "text": "d=12"
+        },
+        {
+          "text": ", la largeur conventionnelle est 48 et la largeur fermée est 32 et les deux ont des poids de matrices 1.152. Leur travail principal de multiplication matricielle est également comparable, bien que les opérations par éléments et l'efficacité matérielle peuvent différer. "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le code ci-dessus est un petit calcul de référence. Dans un modèle de formation, nous utiliserions l'opération SiLU du framework et le schéma d'initialisation choisi pour l'ensemble du modèle. La grille et la valeur des années 1990 devraient être initialisées indépendamment, mais elles n'ont pas besoin de distributions d'initialisation différentes simplement parce qu'elles sont situées dans différentes branches."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et nous ne devrions pas rendre SiLU, stable, en remplaçant chaque entrée en dessous de quelques seuils arbitraires par zéro. Cela change la fonction et ses gradients. Il est préférable d'utiliser une mise en œuvre numériquement saine de la fonction prévue, puis juger la stabilité comme faisant partie de la recette de formation complète."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "flashattention",
+      "level": 2,
+      "title": "Attention aux éclairs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoPE, normalisation et SwiGLU tous les calculs de changement à l'intérieur du modèle. FlashAttention s'attaque à un problème différent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Peut-on calculer exactement le même résultat d'attention tout en déplaçant et en stockant les données intermédiaires?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une largeur de tête "
+        },
+        {
+          "kind": "math",
+          "text": "d_h"
+        },
+        {
+          "text": ", la règle d'attention est toujours"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "O=\\operatorname{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_h}}+M\\right)V,"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où softmax agit sur les touches pour chaque requête, et pour l'attention causale "
+        },
+        {
+          "kind": "math",
+          "text": "M"
+        },
+        {
+          "text": " masque les futures touches."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": ",attention exacte, se réfère à cette règle mathématique. Différents ordres d'évaluation en point flottant n'ont pas besoin de donner des résultats bit-identiques, cependant. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, un GPU a une mémoire de grand appareil et beaucoup plus petits espaces de travail sur puce. Déplacement des tenseurs intermédiaires entre les deux coûts temps ainsi que l'espace, et FlashAttention est organisé autour de ce trafic de mémoire."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Mémoire GPU sur l'A100 décrite dans le papier FlashAttention, une grande mémoire principale et beaucoup de petits, beaucoup plus rapides sur les espaces de travail sur puce.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur l'A100 utilisé dans le papier FlashAttention, la mémoire principale contient 40 à 80 Go environ 1,5 à 2,0 To/s. Chacune de ses 108 unités de traitement n'a que 192 Ko de mémoire sur puce, avec une largeur de bande estimée d'environ 19 To/s."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces espaces de travail rapides sont donc répartis dans les unités de traitement du GPU. Ce ne sont pas une piscine commune qu'une tuile peut remplir avec la capacité totale du GPU sur puce. La taille de la tuile correcte dépend du matériel et du noyau, et si une opération est limitée par l'arithmétique ou par le mouvement de la mémoire dépend aussi de la charge de travail. "
+        },
+        {
+          "text": "Dao et al., 2022, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-standard-attention-spends-memory",
+      "level": 3,
+      "title": "Où la mémoire standard de l'attention Spend"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une mise en œuvre simple se matérialise d'abord la matrice de scores "
+        },
+        {
+          "kind": "math",
+          "text": "QK^\\top"
+        },
+        {
+          "text": ", puis applique le masque et le softmax, puis multiplie les probabilités résultantes par "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ça devient très rapide, pour une séquence et une tête d'attention avec "
+        },
+        {
+          "kind": "math",
+          "text": "N=16{,}384"
+        },
+        {
+          "text": ", la matrice de scores complète a "
+        },
+        {
+          "kind": "math",
+          "text": "N^2=268{,}435{,}456"
+        },
+        {
+          "text": " En effet, à quatre octets par entrée, c'est exactement 1 GiB pour cette matrice. Et la taille du lot, le nombre de têtes, le dtype et les tenseurs enregistrés pour les arriérés ajoutent tous à la mémoire réelle requise."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le problème est cette stratégie de matérialisation, pas l'attention elle-même. La règle mathématique ne nous oblige pas à garder toute la matrice dans la mémoire des appareils."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FlashAttention fonctionne à travers des blocs de requêtes, des clés et des valeurs à la place. Il calcule les scores d'une tuile, les utilise pour mettre à jour la sortie et certaines statistiques de normalisation, puis se déplace sans jamais enregistrer la matrice de score ou de probabilité complète. "
+        },
+        {
+          "text": "Dao et al., 2022, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors pourquoi chaque carreau ne peut pas faire sa propre softmax?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Parce que softmax normalise sur toutes les touches à la fois. Supposons qu'une requête ait deux scores égaux, à la fois zéro, et les valeurs correspondantes sont 1 et 3. La pleine softmax donne des poids de "
+        },
+        {
+          "kind": "math",
+          "text": "1/2"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "1/2"
+        },
+        {
+          "text": ", donc la sortie est 2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si nous maximisons chaque tuile à un élément séparément, chaque tuile obtient du poids 1, et l'ajout des deux sorties donne "
+        },
+        {
+          "kind": "math",
+          "text": "1+3=4"
+        },
+        {
+          "text": ". C'est une réponse différente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez par les deux tuiles ci-dessous et comparez les softmaxs séparés avec le numérateur et le dénominateur en cours d'exécution."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Normaliser chaque carreau séparément donne 4. Un numérateur partagé et le dénominateur donnent 2, la même que le softmax sur les deux touches.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour bien combiner les carreaux, nous conservons un dénominateur partagé et un numérateur pondéré. Dans cet exemple, les deux carreaux contribuent 1 et 1 au dénominateur, et 1 et 3 au numérateur. Le résultat final est donc "
+        },
+        {
+          "kind": "math",
+          "text": "(1+3)/(1+1)=2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les scores généraux, l'algorithme maintient également un maximum de fonctionnement et redimensionne les contributions plus tôt chaque fois que cela change le maximum. Cela donne un softmax numériquement stable sur toutes les clés visibles. Et c'est pourquoi une implémentation carrelée a besoin de plus de,softmax chaque bloc et ajouter les réponses., "
+        },
+        {
+          "text": "Dao et al., 2022, section 3.1 et Algorithm 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le rétro-insit a besoin d'informations sur les probabilités d'attention. Au lieu de garder la matrice complète du post-insit, FlashAttention recompense les tuiles à partir des entrées et des statistiques de normalisation enregistrées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il fait donc un calcul supplémentaire pour éviter le trafic de mémoire coûteux, qui peut être un bon commerce. "
+        },
+        {
+          "text": "Dao et al., 2022, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela réduit le stockage nécessaire pour les intermédiaires d'attention. Mais l'attention dense effectue encore un nombre quasi-queratic de comparaisons de la clé de requête à mesure que la séquence augmente. Et la mémoire totale du modèle inclut également les paramètres, gradients, état optimiseur et autres activations, que nous allons expliquer dans "
+        },
+        {
+          "text": "Infrastructure et systèmes de formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "flashattention-2",
+      "level": 3,
+      "title": "Attention aux éclairs 2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FlashAttention-2 améliore la partition et la parallélisation du travail, et il coupe le travail qui n'est pas matrix multi. Son objectif général est le même, calculant l'attention exacte efficacement. Et ses accélérations signalées appartiennent à des matériels, des formes et des lignes de base particulières, de sorte qu'ils ne sont pas un multiplicateur fixe pour chaque modèle. "
+        },
+        {
+          "text": "Dao, 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.08691"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "beyond-flashattention",
+      "level": 3,
+      "title": "Au-delà de l'attention du flash"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il aide à garder les idées voisines à part. FlashAttention change la façon dont l'attention est exécutée. "
+        },
+        {
+          "text": "Attention linéaire",
+          "kind": "link",
+          "href": "/en/advanced/attention/linear-attention"
+        },
+        {
+          "text": " regarde les mécanismes qui changent la façon dont l'information est combinée, pour éviter le calcul quadratique lui-même."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Formation distribuée",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " demande comment diviser le travail entre les appareils. Et "
+        },
+        {
+          "text": "la discussion de cache KV dans les fondations",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#sharing-keys-and-values",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " explique comment la génération peut réutiliser les clés et les valeurs antérieures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces idées peuvent interagir, mais elles ne résolvent pas le même problème."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "La mettre ensemble"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons donc lire une recette plus précisément. L'objectif décide quelles prévisions sont faites et quel contexte chacun peut utiliser. RoPE ajoute des rotations dépendant de la position aux comparaisons de la clé de requête. RMSNorme modifie une statistique de normalisation, tandis que pré-norm change où il se trouve. SwiGLU change le calcul de flux avant. Et FlashAttention change la façon dont l'attention est exécutée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces distinctions nous disent également ce qui doit être mesuré. Une nouvelle architecture peut changer la qualité du modèle ou le comportement d'optimisation. Un noyau d'attention exacte devrait garder le calcul prévu tout en changeant l'utilisation de l'exécution et de la mémoire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il n'existe pas de moyen solide de multiplier une collection de résultats papier non liés en une économie de temps de formation promise pour un nouveau modèle. Pour cela, nous avons besoin d'une configuration complète, d'une base et de mesures dans des conditions comparables."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En vue de ces choix, nous pouvons poser la prochaine question pratique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Compte tenu d'un budget fixe, combien devrions-nous dépenser pour la taille du modèle et combien pour les jetons de formation?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est le point de départ pour "
+        },
+        {
+          "text": "Élargissement des lois et optimisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Améliorer la compréhension linguistique par une formation pré-générative",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1810.04805"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wettig et al., Devriez-vous masquer 15 % de votre temps dans la modélisation de la langue masquée?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2202.08005"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Raffel et coll., Explorer les limites de l'apprentissage par transfert avec un transformateur de texte à texte unifié",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et coll., Quel est le meilleur modèle linguistique et l'objectif de préformation pour la généralisation zéro-shot?",
+                "kind": "link",
+                "href": "https://proceedings.mlr.press/v162/wang22u.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et coll., Élargissement de la fenêtre contextuelle des modèles de langue élargie par interpolation positionnelle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.15595"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ba et al., Normalisation des couches",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1607.06450"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et Sennrich, normalisation de la couche carrée moyenne des racines",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.07467"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Meta, mise en œuvre de la référence de Llama",
+                "kind": "link",
+                "href": "https://github.com/meta-llama/llama/blob/main/llama/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., L'attention est tout ce dont vous avez besoin",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Les modèles linguistiques sont des apprenants multitâches non supervisés",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., Normalisation des couches dans l'architecture du transformateur",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.04745"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ding et al., CogView",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2105.13290"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et al., DeepNet",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.00555"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et al., Fondation Transformers",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2210.06423"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rybakov et al., Méthodes d'amélioration de la stabilité de l'entraînement à la LLM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2410.16682"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Li et al., Mix-LN",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2412.13795"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., BranchNorm",
+                "kind": "link",
+                "href": "https://aclanthology.org/2024.findings-acl.695/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Unités linéaires d'erreur Hendrycks et Gimpel, Gunyan",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1606.08415"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dauphin et coll., Modélisation linguistique avec les réseaux convolutionnels à base de gé",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1612.08083"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ramachandran et al., Recherche de fonctions d'activation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1710.05941"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, GLU Variants Améliorateur",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.05202"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et coll., FlashAttention",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao, FlashAttention-2",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.08691"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "2c82de063f42fa03f0fe28edfff20278023faf9144c532b9c9c033e35348bbcc",
+  "translation": "machine"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "advanced/reinforcement-learning/chapter-quiz",
+  "title": "Chapter quiz",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "What must be true of a state in a Markov decision process?",
+      "choices": [
+        "It determines one mandatory action for the agent",
+        "It guarantees the agent already knows every future reward",
+        "It contains the information needed to model the next outcome without the full past",
+        "It must store every action and observation since the episode began"
+      ],
+      "expected": 6
+    }
+  ]
+}

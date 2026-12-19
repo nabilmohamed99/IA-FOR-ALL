@@ -1,0 +1,2283 @@
+{
+  "id": "vlm/foundations/introduction",
+  "title": "Présentation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Montrez à un jeune homme de cinq ans une photo d'un chien brun et demandez quelle est la couleur du chien. Elle le regardera et dira \"brun\" sans réfléchir deux fois."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant essayons d'expliquer comment elle fait."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quelque part entre la lumière frappant ses yeux et le mot qui sort de sa bouche, une grille de points colorés est devenue "
+        },
+        {
+          "text": "un chien",
+          "kind": "em"
+        },
+        {
+          "text": ". Une chaîne de sons est devenue "
+        },
+        {
+          "text": "une question sur le chien",
+          "kind": "em"
+        },
+        {
+          "text": "Elle pourrait rassembler les deux et vous donner une réponse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais comment obtenir un ordinateur pour faire quelque chose de semblable? Pendant longtemps les ordinateurs ne pouvaient pas vraiment "
+        },
+        {
+          "text": "Voir",
+          "kind": "em"
+        },
+        {
+          "text": " . Beaucoup de systèmes de vision informatique plus tôt reposaient fortement sur des fonctionnalités conçues par les gens, tels que les bords, les coins et les textures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si vous avez suivi notre cours de LLM Fundamentals, vous pouvez vous rappeler du "
+        },
+        {
+          "text": "Présentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#brief-history",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " que les réseaux neuraux nous permettent d'apprendre des fonctionnalités utiles à partir des images elles-mêmes. Dans des systèmes comme AlexNet, ces fonctionnalités ont émergé lors de la formation sur de grandes collections d'images étiquetées, aidant le modèle à reconnaître ce que les images contenaient. "
+        },
+        {
+          "text": "Krizhevsky et al., 2012",
+          "kind": "link",
+          "href": "https://papers.nips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Du côté de la langue, nous avons des modèles qui "
+        },
+        {
+          "text": "générer un jeton à la fois",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#how-text-generation-works",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " . Que se passe-t-il si nous donnons à l'un de ces modèles une façon d'utiliser ce qu'un encodeur d'image voit?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous obtenons une sorte de "
+        },
+        {
+          "text": "modèle de langage de vision",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou "
+        },
+        {
+          "text": "VLM",
+          "kind": "strong"
+        },
+        {
+          "text": " . Dans ce cours, nous allons construire PaliGemme, un modèle qui peut prendre une image et une question à son sujet et générer une réponse en langage clair. "
+        },
+        {
+          "text": "Beyer et al., section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.07726v1#S3.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "0d5638740a6be490b23745df573d51fe3743bc22f5db3c277d18668492a02c3a.png",
+      "alt": "Figure 1 de Beyer et al. (2024), architecture de PaliGemma. Une photo de plage prise à partir d'un hamac passe par SigLIP, un modèle de vision de 400M fait d'un encodeur de vision contrastée et d'une projection linéaire. La question \"Où est le photographe se reposant?\" passe par un tokeniseur SentencePiece. Les vecteurs d'image et les jetons de texte forment une séquence pour Gemma, un modèle de langue 2B construit sur un décodeur Transformer, qui répond \"Dans un hamac sous un arbre sur une plage tropicale\"."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir comment PaliGemma répond à la question sur le chien, nous pouvons suivre l'image à travers trois composants. Un encodeur de vision traite l'image, un modèle de langue génère du texte, et un petit pont les connecte."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une photo et une question passent par un processeur, un encodeur de vision, un projecteur et un modèle de langue. La photo devient des valeurs de pixel, puis 256 patchs et vecteurs. La question devient des jetons, et une séquence de 266 positions produit la réponse brune.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'était tout le voyage en un coup d'œil, d'une photo et d'une question à une réponse. Maintenant, laissez passer ce que nous venons de voir. Les quelques paragraphes suivants regardent de plus près ces composants, alors n'hésitez pas à retourner au visuel chaque fois qu'une étape a besoin d'un second regard."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous commençons par une photo, que l'ordinateur reçoit comme une grille de valeurs de pixel, et rien dans ces valeurs ne dit \"chien\". "
+        },
+        {
+          "text": "encodeur de vision",
+          "kind": "strong"
+        },
+        {
+          "text": " coupe l'image en petits morceaux carrés, la façon dont vous pouvez couper une photographie en carreaux. Un morceau de fourrure brune peut appartenir à un chien, un ours ou un tapis. Mais le patch avec l'oreille peut recueillir des informations du patch avec le museau. Le mécanisme qui rend cela possible est appelé "
+        },
+        {
+          "text": "attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#how-attention-actually-works",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". Nous allons le construire nous-mêmes dans un chapitre ultérieur. "
+        },
+        {
+          "text": "Dosovitskiy et al., section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/2010.11929#page=4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais voir n'est que la moitié du travail. Le modèle doit aussi lire la question. Comment mettre une image "
+        },
+        {
+          "text": "à l'intérieur",
+          "kind": "em"
+        },
+        {
+          "text": " une phrase?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant même que l'encodeur de vision ne tourne, un "
+        },
+        {
+          "text": "processeur",
+          "kind": "strong"
+        },
+        {
+          "text": " prépare l'image et l'invite, laissant de la place à l'image dans la séquence d'entrée. Ensuite, un "
+        },
+        {
+          "text": "projecteur",
+          "kind": "strong"
+        },
+        {
+          "text": " masque chaque vecteur de l'encodeur de vision à la même largeur qu'un texte encastré. Les vecteurs d'image remplissent les positions réservées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enfin, le modèle doit répondre (à \""
+        },
+        {
+          "text": "parler",
+          "kind": "em"
+        },
+        {
+          "text": "\"). Pour cela, nous utilisons un "
+        },
+        {
+          "text": "modèle de langue",
+          "kind": "strong"
+        },
+        {
+          "text": " Il lit la séquence combinée et génère sa réponse un jeton à la fois. Chaque jeton dépend de l'image, de la question et de la réponse jusqu'à présent. Une fois que nous avons construit le modèle, nous chargerons les poids pré-entraînement et écrirons le "
+        },
+        {
+          "text": "boucle d'inférence",
+          "kind": "strong"
+        },
+        {
+          "text": " qui génère ces jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il aide à savoir ce que fait une couche de réseau neuronal et comment une perte guide l'entraînement. Si une idée se sent inconnue, le "
+        },
+        {
+          "text": "exemple de classement de films dans LLM Fundals",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " marche à travers une prédiction et une mise à jour de poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quand vous travaillez à travers un chapitre, essayez de le fermer et d'écrire le code vous-même. Quand vous êtes coincé, revenir à l'étape que vous ne pouviez pas expliquer. Que fait cette pièce, et que se passerait-il si vous l'enlevez?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "turning-data-into-numbers",
+      "level": 1,
+      "title": "Transformer les données en chiffres"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une machine ne voit pas ou ne lit pas la façon dont nous le faisons. Elle traite en nombres. Une fois qu'une image et une phrase sont toutes deux représentées en nombres, nous pouvons poser une question simple. "
+        },
+        {
+          "text": "Quelle devrait être la proximité de leurs représentations lorsque la phrase décrit l'image?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous voulons finalement un encodeur de vision dont la sortie peut être utilisée par un modèle de langue. Pour l'instant, prenez la photo du chien et les mots \"un chien brun\". Nous voulons que cette légende marque plus que la légende d'une pizza."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons exploré cette idée dans "
+        },
+        {
+          "text": "Le calque d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": " , une partie de notre cours de LLM fondamentaux. Si vous l'avez suivi, cette section sera un rafraîchissement. Si vous ne l'avez pas, ne vous inquiétez pas. Nous allons couvrir les concepts nécessaires au fur et à mesure que nous allons."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "embedding-vectors",
+      "level": 2,
+      "title": "Embauche des vecteurs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une intégration est une liste de nombres qui représente quelque chose, comme un mot, une phrase ou une image. Une liste de nombres comme celle-ci s'appelle un "
+        },
+        {
+          "text": "vecteur",
+          "kind": "strong"
+        },
+        {
+          "text": " . Nous avons vu "
+        },
+        {
+          "text": "les embases denses",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer#dense-embeddings",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": " quand nous avons donné à chaque jeton un vecteur. Ici, nous voulons des vecteurs pour toute une image et une légende entière, et nous voulons une paire correspondante pour pointer dans des directions similaires."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une façon de comparer deux vecteurs est le "
+        },
+        {
+          "text": "Produit à point",
+          "kind": "strong"
+        },
+        {
+          "text": " . Vous multipliez la position des nombres par position et les additionnez."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mathbf{a} \\cdot \\mathbf{b} = \\sum_{i=1}^{n} a_i b_i"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "a_i"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "b_i"
+        },
+        {
+          "text": " sont les "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "-ème nombre de "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbf{a}"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbf{b}"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " est le nombre de nombres que chaque vecteur détient."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le produit à point est également égal à "
+        },
+        {
+          "kind": "math",
+          "text": "\\|\\mathbf{a}\\|\\,\\|\\mathbf{b}\\|\\cos\\theta"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "\\theta"
+        },
+        {
+          "text": " est l'angle entre les vecteurs. Sa valeur dépend de la durée des vecteurs et de leur façon de pointer. Pour mesurer la direction seule, nous divisons chaque vecteur non zéro par sa longueur. Les deux vecteurs ont maintenant la longueur 1, de sorte que leur produit point devient exactement "
+        },
+        {
+          "kind": "math",
+          "text": "\\cos\\theta"
+        },
+        {
+          "text": ", les "
+        },
+        {
+          "text": "similarité avec la corsine",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si les deux vecteurs unitaires pointent de la même façon, le produit à point est "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": ". S'ils sont perpendiculaires (orthogonaux), il est "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": ", et si elles pointent dans des directions opposées, c'est "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons utiliser un petit exemple fait à la main, avec deux axes appelés \"chien\" et \"brun\" et des valeurs que nous nous sommes choisi. Le visuel ci-dessous compare une photo avec trois légendes."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un plan maquillé avec un vecteur photo et trois vecteurs de légende de longueur 1. La légende un chien brun pointe dans une direction similaire, une voiture brune est perpendiculaire, et une voiture verte pointe dans la direction opposée, avec des similitudes de cosinus de 0,96, 0 et -1.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La légende \"un chien brun\" pointe près de la photo, avec une similarité cosine de "
+        },
+        {
+          "kind": "math",
+          "text": "0.96"
+        },
+        {
+          "text": ". La légende \"une voiture brune\" est d'accord avec la photo sur un axe et est en désaccord sur l'autre, donc ses deux produits annulent et le résultat est "
+        },
+        {
+          "kind": "math",
+          "text": "0"
+        },
+        {
+          "text": ". Et \"une voiture verte\" pointe exactement en face du vecteur photo, donnant une similitude cosine de "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ceci est juste pour vous montrer visuellement comment le produit dot fonctionne. Un encodeur formé apprend ses propres valeurs, et ses vecteurs détiennent beaucoup plus de deux nombres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "CLIP, abrégé pour la préformation à la langue contrastive-Image, normalise ainsi ses vecteurs d'image et de légende avant de les comparer. (Nous verrons comment il utilise ces scores plus tard dans ce chapitre.)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici comment l'article écrit le noyau de CLIP en quelques lignes de pseudocode NumPy. Les deux lignes "
+        },
+        {
+          "text": "l2_normalize",
+          "kind": "code"
+        },
+        {
+          "text": " sont la normalisation que nous venons de décrire, et nous allons travailler à travers le reste de ce chapitre."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "a980fa58bee90460523a936a997fcd915975b270c1fe0536b1096427e48be60a.png",
+      "alt": "Figure 3 de Radford et al. (2021), pseudocode semblable à NumPy pour le noyau de CLIP. Il code les images et les textes, projette chacun dans un assemblage et le normalise avec l2_normalize, écaille les similitudes cosines par paire exp(t), et fait la moyenne d'une perte entrophique croisée prise le long de chaque axe."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, nous avons besoin de données qui indiquent aux encodeurs quelles images et quels mots appartiennent ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "a-pile-of-pictures",
+      "level": 2,
+      "title": "Un tas de photos"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez que vous avez un énorme tas de photos, et chaque photo est accompagnée d'une brève description. Une photo d'un chien pourrait avoir la légende \"un chien brun sur l'herbe\". Les légendes existent déjà, donc nous pouvons les utiliser comme signaux d'entraînement. Collecte et filtrage des paires prend encore du travail."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "87bd0e5f766fa2aca3febc7f11a27136cbdb44d87699724a83003ecd4f91224e.svg",
+      "alt": "Trois paires image-légende montrent un chien brun sur l’herbe, une pizza au pepperoni et une plage ensoleillée.",
+      "animated": true,
+      "localizedAsset": "92c0b697c8e6b64d12d385ada1d6188fb2d9a8f9d1bb2c40639885fdc2f423db.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour cette tâche de correspondance image-caption, nous construisons deux encodeurs. Un encodeur image transforme une image en vecteur. Un encodeur texte transforme une légende en vecteur. Pour comparer leurs sorties, nous passons chaque encodeur à travers une projection linéaire dans un espace partagé de la même dimension "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " , de sorte que les deux vecteurs ont le même nombre d'entrées et nous pouvons prendre leur produit point. Les deux sont ensuite normalisées à la longueur 1."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, prenez un lot de "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " et leurs "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " Encodant les sous-titres, on les a tous sous-titrés. "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " les vecteurs d'image et "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " vectoriels texte. Si nous calculons le produit point de chaque vecteur image avec chaque vecteur de légende, nous obtenons une table "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " avec "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " lignes et "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " colonnes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce tableau, ligne "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " correspond à l'image "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " et colonne "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": " correspond à la légende "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": ". L'entrée "
+        },
+        {
+          "kind": "math",
+          "text": "S_{ij}"
+        },
+        {
+          "text": " (la cellule à la ligne "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " colonne "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": ") nous dit donc comment le modèle pense image "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " et légende "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": " Oui."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "689bbf3bb2ed8fb9cdec824d8bc3dc696b5b852104875b2a192af924249e1531.svg",
+      "alt": "Quatre vecteurs d’image forment les lignes et quatre vecteurs de légende les colonnes. Les paires image-légende correspondantes sont sur la diagonale.",
+      "animated": true,
+      "localizedAsset": "a4b0eae3e8a1a4e85e0d1579df8d21405828f78eee33efcaf487960c4f9e96b4.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous gardons les légendes dans le même ordre que leurs photos jumelées, donc image "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " va avec la légende "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ". Les paires correspondantes sont donc les entrées diagonales, "
+        },
+        {
+          "kind": "math",
+          "text": "S_{ii}"
+        },
+        {
+          "text": ". Ensuite, pour la formation, nous traitons les autres entrées, "
+        },
+        {
+          "kind": "math",
+          "text": "S_{ij}"
+        },
+        {
+          "text": " avec "
+        },
+        {
+          "kind": "math",
+          "text": "i \\neq j"
+        },
+        {
+          "text": "Comme des paires mal jumelées. "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " paires correspondantes et "
+        },
+        {
+          "kind": "math",
+          "text": "N^2-N"
+        },
+        {
+          "text": " combinaisons hors-diagonale comme négatifs pendant l'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le diagramme, chaque image a quatre légendes de candidat. "
+        },
+        {
+          "kind": "math",
+          "text": "4"
+        },
+        {
+          "text": " paires correspondantes sur la diagonale et "
+        },
+        {
+          "kind": "math",
+          "text": "4^2-4=12"
+        },
+        {
+          "text": " autres combinaisons. "
+        },
+        {
+          "text": "Nous formons les deux encodeurs pour donner aux paires correspondantes des scores plus élevés que les autres combinaisons. C'est une forme d'apprentissage contrasté, où le modèle apprend en contrasteant les paires correspondantes et mal appariées.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "CLIP a formé les deux encodeurs à partir de zéro. Au début, la diagonale n'a aucune raison de marquer plus haut que les autres cellules. Le modèle doit apprendre ce modèle à travers les lots."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour guider la mise à jour, nous avons besoin d'un seul nombre qui mesure la façon dont les scores sélectionnent les paires fournies. Ce nombre est le "
+        },
+        {
+          "text": "perte",
+          "kind": "strong"
+        },
+        {
+          "text": " . La rétropropagation donne à l'optimiseur un gradient pour chaque poids qu'il doit ajuster."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-clip-turns-this-into-a-loss",
+      "level": 2,
+      "title": "Comment CLIP transforme cela en perte"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "CLIP utilise la même idée que vous pouvez savoir en prédisant le prochain jeton. Commençons par une prédiction et puis revenons à notre table."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle de langue lit \"la tour de\" et doit deviner le jeton suivant. Dans cet exemple, supposons que \"Pisa\" est un jeton. Le modèle produit un score pour chaque jeton dans son vocabulaire. "
+        },
+        {
+          "text": "logits",
+          "kind": "strong"
+        },
+        {
+          "text": ", et nous les écrivons comme "
+        },
+        {
+          "kind": "math",
+          "text": "z_1, z_2, \\dots, z_V"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " Nous voulons que le score pour \"Pisa\" soit élevé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comparer les scores avec une réponse correcte, nous transformons d'abord les scores en une distribution de probabilité avec une fonction appelée "
+        },
+        {
+          "text": "softmax",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#from-scores-to-probabilities",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " . Pour chaque score, il calcule l'exponentielle et divise ensuite par la somme des exponentielles de tous les scores. Les résultats sont tous positifs et additionnent jusqu'à 1, "
+        },
+        {
+          "kind": "math",
+          "text": "\\sum_k p_k = 1"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "p_k = \\text{softmax}(z)_k = \\frac{e^{z_k}}{\\sum_{j=1}^{V} e^{z_j}}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "p_k"
+        },
+        {
+          "text": " est la probabilité que le modèle donne à jeton "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "kind": "math",
+          "text": "z_k"
+        },
+        {
+          "text": " est que jeton logit, et "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": " est un compteur qui passe sur tous les jetons "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les "
+        },
+        {
+          "text": "perte d'entropie croisée",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#measuring-a-prediction",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": " examine la probabilité attribuée à la cible et augmente lorsque cette probabilité est faible. "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": " est l'index du jeton cible. Supposons que \"Pisa\" soit le jeton 72 dans notre vocabulaire de jouet. "
+        },
+        {
+          "kind": "math",
+          "text": "y=72"
+        },
+        {
+          "text": " et la perte est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mathcal{L} = -\\log p_y"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "p_y"
+        },
+        {
+          "text": " est la probabilité attribuée au jeton cible, et le logarithme est le log naturel."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si le modèle donne à la cible une probabilité proche de 1, la perte est presque nulle, puisque "
+        },
+        {
+          "kind": "math",
+          "text": "\\log 1=0"
+        },
+        {
+          "text": " . Si elle donne à la cible une probabilité minuscule, le logarithme est un nombre négatif important et la perte est importante. "
+        },
+        {
+          "text": "PyTorch, CrossEntropyLoss",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, regardez en arrière notre tableau "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " . L'image 0 est comparée aux légendes "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": ", et la légende 0 est sa cible. Cela nous donne le même type de problème de prédiction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez la ligne 0. Il tient la similitude de l'image 0 avec chaque légende, "
+        },
+        {
+          "kind": "math",
+          "text": "S_{0,0}, S_{0,1}, \\dots, S_{0,N-1}"
+        },
+        {
+          "text": ". Traitez ceux "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " nombres comme scores sur "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " classes. La classe cible est la légende 0, donc l'étiquette est 0. Pour la ligne 1, l'étiquette est 1. "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " l'étiquette est "
+        },
+        {
+          "kind": "math",
+          "text": "y_i = i"
+        },
+        {
+          "text": ". Donc les étiquettes pour toutes les lignes sont simplement "
+        },
+        {
+          "kind": "math",
+          "text": "0, 1, 2, \\dots, N-1"
+        },
+        {
+          "text": ", qui est exactement ce "
+        },
+        {
+          "text": "np.arange(n)",
+          "kind": "code"
+        },
+        {
+          "text": " produit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "CLIP le fait une fois le long des lignes, qui demande à chaque image de choisir sa légende, et une fois le long des colonnes, qui demande à chaque légende de choisir son image. La perte finale est la moyenne des deux."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mathcal{L} = \\frac{1}{2}\\left(\\mathcal{L}_{\\text{img}} + \\mathcal{L}_{\\text{txt}}\\right)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathcal{L}_{\\text{img}}"
+        },
+        {
+          "text": " est la moyenne de l'entropie croisée sur la "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " lignes (chaque image cueillant sa légende) et "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathcal{L}_{\\text{txt}}"
+        },
+        {
+          "text": " est la même moyenne que celle de l'année précédente. "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " colonnes (chaque légende cueillissant son image)."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais il y a un problème quand le lot est grand. "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": ", donc la légende de la cible peut battre n'importe quel autre par au plus 2. Supposons qu'une ligne donne à la cible un score de "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": " et toutes les autres légendes une partition de "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": ". Même dans ce meilleur cas pour la rangée, avec le lot de CLIP "
+        },
+        {
+          "kind": "math",
+          "text": "N=32{,}768"
+        },
+        {
+          "text": ", la cible obtient la probabilité"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "p = \\frac{e^{1}}{e^{1} + 32{,}767 \\cdot e^{-1}} \\approx 0.00023"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela donne une perte d'environ "
+        },
+        {
+          "kind": "math",
+          "text": "8.4"
+        },
+        {
+          "text": " . Même si l'image choisit correctement sa légende, les scores non étalonnés laissent presque toute la probabilité répartie entre les autres légendes."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "dc8971fac14050772af4bdef2e88a409b2f9e7d197167daececa6e65b411471a.png",
+      "alt": "Un passage de la section 2.5 de Radford et al. (2021), avec ses deux dernières phrases, a été mis en évidence. La température apprise a été initialisée à l'équivalent de 0,07 et clippée de sorte qu'il n'équilibre jamais les logits de plus de 100, et la taille de la minibatch est 32 768."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour faire le compte de l'écart, le PICL multiplie chaque similarité par une échelle positive apprise "
+        },
+        {
+          "kind": "math",
+          "text": "e^t"
+        },
+        {
+          "text": ". C'est la température inverse, avec "
+        },
+        {
+          "kind": "math",
+          "text": "t"
+        },
+        {
+          "text": " Les logit sont maintenant "
+        },
+        {
+          "kind": "math",
+          "text": "z_{ij}=e^t S_{ij}"
+        },
+        {
+          "text": ". Augmenter l'échelle aiguise la distribution de softmax, de sorte qu'une légende qui a déjà le score le plus élevé peut prendre une part plus grande de la probabilité."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "bc385f7cf192b848f078c933cad7b4a8767938e9c97f153d134bb569707d167a.svg",
+      "alt": "La table applique un softmax à chaque ligne, puis un softmax distinct à chaque colonne des scores d’origine. La moyenne des deux pertes vaut environ 0,38.",
+      "animated": true,
+      "localizedAsset": "c779eebf39899b537c9fc683a7d92f4aa00c6c0ba4b1ad5dc095941b6a362eca.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le lot illustré de quatre paires, lire la diagonale après chaque softmax. La moyenne des logs négatifs de ces probabilités donne une perte de rang d'environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.37"
+        },
+        {
+          "text": " et une perte de colonne de environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.39"
+        },
+        {
+          "text": ". Leur moyenne est environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.38"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici le même calcul dans le pseudocode de style NumPy. "
+        },
+        {
+          "text": "I_e",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "T_e",
+          "kind": "code"
+        },
+        {
+          "text": " Chacun a une forme "
+        },
+        {
+          "kind": "math",
+          "text": "[N,d]"
+        },
+        {
+          "text": ", avec une image normalisée ou un vecteur de légende par rangée. L'assistant calcule l'entropie croisée le long de l'axe choisi et en moyenne les résultats."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "n = I_e.shape[0]\nlogits = np.dot(I_e, T_e.T) * np.exp(t)     # the N x N table, scaled by exp(t)\nlabels = np.arange(n)                       # row i should pick column i\nloss_t = cross_entropy_loss(logits, labels, axis=0) # softmax across column, each caption picks its image \nloss_i = cross_entropy_loss(logits, labels, axis=1) # softmax across row, each image picks its caption\nloss = (loss_i + loss_t) / 2",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le passage de la section 2.5 ci-dessus, le CLIP commence l'échelle à "
+        },
+        {
+          "kind": "math",
+          "text": "1/0.07 \\approx 14.3"
+        },
+        {
+          "text": " et le plafonne à "
+        },
+        {
+          "kind": "math",
+          "text": "100"
+        },
+        {
+          "text": ". Une logit à échelle peut alors être aussi grande que "
+        },
+        {
+          "kind": "math",
+          "text": "100"
+        },
+        {
+          "text": ", et softmax l'exposent. Peut-on le format de nombre que nous utilisons hold "
+        },
+        {
+          "kind": "math",
+          "text": "e^{100}"
+        },
+        {
+          "text": "?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-softmax-can-overflow",
+      "level": 2,
+      "title": "Pourquoi Softmax peut-il dépasser"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le flotteur exponentiel grandit très rapidement. "
+        },
+        {
+          "kind": "math",
+          "text": "e^{100}"
+        },
+        {
+          "text": " est environ "
+        },
+        {
+          "kind": "math",
+          "text": "2.69 \\times 10^{43}"
+        },
+        {
+          "text": ". Un flotteur 16 bits au format FP16 peut tenir au plus "
+        },
+        {
+          "kind": "math",
+          "text": "65{,}504"
+        },
+        {
+          "text": " , et même "
+        },
+        {
+          "kind": "math",
+          "text": "e^{12}"
+        },
+        {
+          "text": " est plus grand que cela. Un exponentiel débordant peut devenir infini. Diviser l'infini par infiniment donne alors NaN, ce qui signifie --pas un nombre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Blanchard, Higham et Higham ont étudié comment calculer softmax avec précision, et leur tableau énumère le plus grand nombre fini, "
+        },
+        {
+          "kind": "math",
+          "text": "r_{\\max}"
+        },
+        {
+          "text": ", pour chaque format. Même fp32 s'arrête à environ "
+        },
+        {
+          "kind": "math",
+          "text": "3.40 \\times 10^{38}"
+        },
+        {
+          "text": "Donc "
+        },
+        {
+          "kind": "math",
+          "text": "e^{100}"
+        },
+        {
+          "text": " Je me suis dit que je serais là aussi."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "e5b451d246f7f92350d4987f131fd1c64a135ea6fb3555c9c7959a5074b768b8.png",
+      "alt": "Tableau 1.1 de Blanchard et al. (2019), le nombre de points arrondis unitaires, le plus petit nombre sous-normal, le plus petit nombre normalisé et le plus grand nombre fini pour bfloat16, fp16, fp32 et fp64. Les plus grands nombres finis sont 3,39 × 10^38, 6,55 × 10^4, 3,40 × 10^38 et 1,80 × 10^308."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons garder les mêmes probabilités. Notez que softmax est une fraction, et multiplier le haut et le bas d'une fraction par le même nombre ne change pas. "
+        },
+        {
+          "kind": "math",
+          "text": "e^{-c}"
+        },
+        {
+          "text": " pour une certaine constante "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": ". Parce que "
+        },
+        {
+          "kind": "math",
+          "text": "e^{z_k} \\cdot e^{-c} = e^{z_k - c}"
+        },
+        {
+          "text": ", c'est la même chose que soustraction "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": " de chaque score avant l'exponentielle."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{e^{z_k}}{\\sum_j e^{z_j}} = \\frac{e^{-c} e^{z_k}}{e^{-c}\\sum_j e^{z_j}} = \\frac{e^{z_k - c}}{\\sum_j e^{z_j - c}}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le facteur s'annule, donc en arithmétique exacte nous obtenons les mêmes probabilités."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "89591e7e8270ad3ace91d186dbfd1431d3e45e799d8ab6ca7d7f2caf0673c698.svg",
+      "alt": "Cinq scores de 85 à 100 débordent après exponentiation en FP16. Soustraire d’abord 100 maintient chaque exponentielle à 1 ou moins.",
+      "animated": true,
+      "localizedAsset": "f16b993473fe08d2f2bb1440d72d83fae447a4159fe9384a895170027c27daf8.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisir "
+        },
+        {
+          "kind": "math",
+          "text": "c"
+        },
+        {
+          "text": " pour être le plus grand score, "
+        },
+        {
+          "kind": "math",
+          "text": "c=\\max_j z_j"
+        },
+        {
+          "text": ". Avec des entrées finies, le plus grand score décalé est maintenant zéro, donc son exponentiel est "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": ". Tous les autres sont au plus "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": " Cela empêche le débordement dans les exponentielles. Dans le diagramme, les deux plus petites probabilités "
+        },
+        {
+          "kind": "math",
+          "text": "0.0000"
+        },
+        {
+          "text": " à la précision indiquée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le code utilise des scores autour de 1000 afin que le calcul naïf déborde même avec des flotteurs 64 bits."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef naive_softmax(x):\n    e = np.exp(x)\n    return e / e.sum()\n    \ndef stable_softmax(x):\n    z = x - x.max()          # the largest score becomes 0\n    e = np.exp(z)            # every value is now at most 1\n    return e / e.sum()\n\nx = np.array([1000.0, 999.0, 998.0])\nwith np.errstate(over=\"ignore\", invalid=\"ignore\"):\n    print(\"naive  \", naive_softmax(x))\nprint(\"stable \", stable_softmax(x))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Produit",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "naive  [nan nan nan]\nstable [0.66524096 0.24472847 0.09003057]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons donc calculer softmax pour ces scores. Mais chaque probabilité a encore besoin d'un dénominateur construit à partir de la ligne entière. Cette dépendance importe quand nous calculons la perte pour les lots de grande capture d'images."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-problem-with-clip-at-scale",
+      "level": 2,
+      "title": "Le problème avec le CLIP à l'échelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les grandes séries donnent à chaque image plus de légendes pour comparer et à chaque légende plus d'images. CLIP utilisé "
+        },
+        {
+          "kind": "math",
+          "text": "N=32{,}768"
+        },
+        {
+          "text": " paires par lot. Avec "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " paires il y a "
+        },
+        {
+          "kind": "math",
+          "text": "N^2-N"
+        },
+        {
+          "text": " combinaisons hors-diagonal, donc doubler un grand lot environ quadruples le nombre de négatifs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, regardez le calcul softmax stable. Que "
+        },
+        {
+          "kind": "math",
+          "text": "z_{ij} = e^t S_{ij}"
+        },
+        {
+          "text": " soit le score à l'échelle pour l'image "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " et la légende "
+        },
+        {
+          "kind": "math",
+          "text": "j"
+        },
+        {
+          "text": " . Pour la ligne "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " , nous utilisons son score maximum et la somme de ses exponentiels décalés."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "c_i = \\max_j z_{ij},  \n\\qquad  \nD_i = \\sum_{j=0}^{N-1} e^{z_{ij}-c_i}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque probabilité dans cette ligne utilise le même dénominateur "
+        },
+        {
+          "kind": "math",
+          "text": "D_i"
+        },
+        {
+          "text": " . CLIP applique également la perte le long des colonnes, où chaque légende est comparée à toutes les images."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons calculer ces quantités en blocs, de sorte que la table entière n'a pas à s'intégrer en mémoire à la fois. Mais lorsqu'une ligne ou une colonne est divisée entre les appareils, ces appareils doivent combiner leurs résultats partiels pour terminer la normalisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le coût provient donc à la fois du nombre croissant de comparaisons et de la coordination nécessaire à la normalisation. La probabilité de softmax de chaque paire dépend des scores concurrents dans sa ligne ou colonne. "
+        },
+        {
+          "text": "Zhai et al., 2023, sections 3.1 et 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/2303.15343"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais les cellules ont-elles vraiment besoin de rivaliser ? Et si nous demandions à chaque paire de son propre chef, "
+        },
+        {
+          "text": "C'est une correspondance ?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-sigmoid-loss",
+      "level": 2,
+      "title": "La perte sigmoïde"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle ultérieur, SigLIP, prend cette approche. Son "
+        },
+        {
+          "text": "perte sigmoïde",
+          "kind": "strong"
+        },
+        {
+          "text": " traite chaque cellule comme sa propre question oui ou non. Cette image correspond-elle à cette légende?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est une tâche de classification binaire, et la fonction sigmoïde nous donne une façon de transformer un score en prédiction entre 0 et 1."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\sigma(s) = \\frac{1}{1 + e^{-s}}"
+    },
+    {
+      "kind": "image",
+      "asset": "a317cf6c6c7512db0bcb0c9512c1065bc8267cf82f15e5ae6f38de5021ee2b96.svg",
+      "alt": "La sigmoïde vaut 0,5 pour un score nul, tend vers 0 à gauche et vers 1 à droite.",
+      "animated": true,
+      "localizedAsset": "569a5982e529a05aeac53979dfd928e369164376fd099a5281560fb25f75f64d.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "\\sigma"
+        },
+        {
+          "text": " (sigma) est le sigmoïde et "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " C'est le score. "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " donne une valeur proche de 1, une grande négative "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " donne une valeur proche de 0, et "
+        },
+        {
+          "kind": "math",
+          "text": "s=0"
+        },
+        {
+          "text": " donne exactement "
+        },
+        {
+          "kind": "math",
+          "text": "0.5"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour chaque paire, SigLIP utilise une similitude à échelles plus un biais appris, "
+        },
+        {
+          "kind": "math",
+          "text": "s_{ij}=e^t S_{ij}+b"
+        },
+        {
+          "text": ". En commençant par un biais négatif aide parce que la plupart des cellules sont négatives. Il permet au modèle de commencer avec une faible probabilité de correspondance pour la plupart des paires. "
+        },
+        {
+          "kind": "math",
+          "text": "y_{ij}"
+        },
+        {
+          "text": " c'est 1 sur la diagonale et 0 partout ailleurs."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y_{ij} = \\begin{cases}\n1, & \\text{if } i=j \\\\\n0, & \\text{if } i\\ne j\n\\end{cases}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous poussons "
+        },
+        {
+          "kind": "math",
+          "text": "\\sigma(s_{ij})"
+        },
+        {
+          "text": " vers 1 pour la diagonale et vers 0 pour les autres cellules, en utilisant une entropie croisée binaire pour chaque paire."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mathcal{L}_{ij} = -\\Big[y_{ij}\\log \\sigma(s_{ij}) + (1 - y_{ij})\\log\\big(1 - \\sigma(s_{ij})\\big) \\Big]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un seul terme contribue pour une paire donnée. "
+        },
+        {
+          "kind": "math",
+          "text": "y_{ij} = 1"
+        },
+        {
+          "text": ", le second terme disparaît et la perte est "
+        },
+        {
+          "kind": "math",
+          "text": "-\\log \\sigma(s_{ij})"
+        },
+        {
+          "text": ", qui est petit seulement lorsque "
+        },
+        {
+          "kind": "math",
+          "text": "\\sigma(s_{ij})"
+        },
+        {
+          "text": " est proche de 1. "
+        },
+        {
+          "kind": "math",
+          "text": "y_{ij} = 0"
+        },
+        {
+          "text": ", le premier terme disparaît et la perte est "
+        },
+        {
+          "kind": "math",
+          "text": "-\\log\\big(1 - \\sigma(s_{ij})\\big)"
+        },
+        {
+          "text": ", qui est petit seulement lorsque "
+        },
+        {
+          "kind": "math",
+          "text": "\\sigma(s_{ij})"
+        },
+        {
+          "text": " est proche de 0."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour obtenir la perte de lot dans le papier SigLIP, nous résumons tous "
+        },
+        {
+          "kind": "math",
+          "text": "N^2"
+        },
+        {
+          "text": " perte de couple et diviser par "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": ", le nombre de paires de captures d'images fournies. équivalent, nous additionnons les cellules dans chaque ligne et prenons ensuite la moyenne de ces sommes de lignes."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "7115f53093fbfcd7b38ba26a01cd0246e0179e4cf1137569a23d8e7efce660e1.png",
+      "alt": "La perte sigmoïde de la section 3.2 de Zhai et al. (2023). Elle est moins une fois sur la taille du lot la somme sur toutes les paires i et j du log de 1 sur 1 plus e à la puissance z_ij fois (moins t x_i · y_j plus b), et chaque terme est étiqueté L_ij."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le papier écrit la taille du lot comme "
+        },
+        {
+          "kind": "math",
+          "text": "|\\mathcal{B}|"
+        },
+        {
+          "text": " , qui est notre "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " , et son "
+        },
+        {
+          "kind": "math",
+          "text": "t"
+        },
+        {
+          "text": " est l'échelle elle-même, que nous avons écrite comme "
+        },
+        {
+          "kind": "math",
+          "text": "e^t"
+        },
+        {
+          "text": " . Son étiquette "
+        },
+        {
+          "kind": "math",
+          "text": "z_{ij}"
+        },
+        {
+          "text": " est "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": " pour une paire correspondante et "
+        },
+        {
+          "kind": "math",
+          "text": "-1"
+        },
+        {
+          "text": " autrement. Avec des étiquettes de "
+        },
+        {
+          "kind": "math",
+          "text": "\\pm 1"
+        },
+        {
+          "text": " , nos deux termes binaires en cross-entropie se replient en un, parce que "
+        },
+        {
+          "kind": "math",
+          "text": "1 - \\sigma(s) = \\sigma(-s)"
+        },
+        {
+          "text": " ."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un signe diffère cependant. Dans l'exposant le papier ajoute "
+        },
+        {
+          "kind": "math",
+          "text": "b"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "-t\\,\\mathbf{x}_i \\cdot \\mathbf{y}_j"
+        },
+        {
+          "text": ", qui soustrait le biais du score. L'algorithme 1 du papier ajoute le biais au score à l'échelle, comme nous le faisons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un lot de 4 images et 4 légendes donne un tableau de "
+        },
+        {
+          "kind": "math",
+          "text": "4^2=16"
+        },
+        {
+          "text": " Les 4 rubriques diagonales portent l ' étiquette 1 et l ' autre "
+        },
+        {
+          "kind": "math",
+          "text": "16-4=12"
+        },
+        {
+          "text": " les combinaisons sont traitées comme des négatifs avec l'étiquette 0. "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " paires donne "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " positifs et "
+        },
+        {
+          "kind": "math",
+          "text": "N^2-N"
+        },
+        {
+          "text": " négatif."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les lots importants, les négatifs sont beaucoup plus nombreux que les positifs. Le biais appris aide le modèle à ajuster ses prédictions à ce déséquilibre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voyons comment la perte se comporte en utilisant des vecteurs d'intégration construits. Nous allons comparer les vecteurs de légende aléatoire avec un second cas où chaque légende reçoit exactement le même vecteur que son image appariée. Nous utilisons une graine aléatoire fixe pour que nous puissions répéter la comparaison. Les valeurs de "
+        },
+        {
+          "kind": "math",
+          "text": "t"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "b"
+        },
+        {
+          "text": " ci-dessous sont choisis pour cet exemple."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nimport torch.nn.functional as F\n\ndef sigmoid_loss(img_emb, txt_emb, t, b):\n    logits = img_emb @ txt_emb.T * t.exp() + b   # [N, N]\n    n = logits.size(0)              # batch size N\n    labels = torch.eye(n)           # 1 on the diagonal, 0 elsewhere\n\n    return F.binary_cross_entropy_with_logits(logits, labels, reduction=\"sum\")/n # sum pair losses and divide by the batch size\n\n# toy batch\ntorch.manual_seed(0)\nN, d = 4, 8\nimg = F.normalize(torch.randn(N, d), dim=-1)\ntxt_random = F.normalize(torch.randn(N, d), dim=-1)\ntxt_matching = img.clone()                     # constructed matching vectors\nt, b = torch.tensor(2.3), torch.tensor(-3.0)\n\nprint(\"positives\", N, \"| negatives\", N * N - N)\nprint(\"loss with random captions:\", f\"{sigmoid_loss(img, txt_random, t, b).item():.6f}\")\nprint(\"loss with matching captions:\", f\"{sigmoid_loss(img, txt_matching, t, b).item():.6f}\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Produit",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "positives 4 | negatives 12\nloss with random captions: 4.866990\nloss with matching captions: 3.541807",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les vecteurs correspondants donnent une perte inférieure dans cet exemple. Mais copier les vecteurs ne rend pas chaque partie de la table idéal. Différents vecteurs d'image peuvent toujours pointer dans des directions similaires, donnant quelques paires négatives de scores élevés aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le changement utile est que "
+        },
+        {
+          "text": "La perte de chaque paire peut être calculée à partir de son propre logit et étiquette",
+          "kind": "strong"
+        },
+        {
+          "text": " . Il n'y a pas de dénominateur impliquant les autres paires. Nous pouvons donc calculer les pertes en blocs et combiner leurs contributions. Les pertes et les gradients doivent encore être agrégés pendant la formation, mais nous n'avons plus besoin de normalisation des scores de similitude à l'échelle de la ligne ou de la colonne."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "efb80ac5713ae7173b20bba0380eae6b0635e0a021a8f0190fca77dc28faee57.svg",
+      "alt": "Quatre appareils calculent chacun les scores d’un bloc de quatre paires. La figure additionne les pertes de bloc et divise par 16 pour obtenir la moyenne par cellule.",
+      "animated": true,
+      "localizedAsset": "ba09b17049c93781319001b16da9701f62cd6c12673086bd7870048f617695b2.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le diagramme utilise quatre blocs de quatre cellules et des moyennes sur les 16 cellules individuelles. Cela donne environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.17"
+        },
+        {
+          "text": " par cellule. Le papier et le code ci-dessus divisent le même total par les 4 paires image-caption, donnant environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.7"
+        },
+        {
+          "text": " pour les valeurs du diagramme. Chaque cellule contribue à la même perte dans l'un ou l'autre des calculs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs ont testé des lots allant jusqu'à un million de paires d'expériences qui ont maintenu l'encodeur d'image fixé. Les lots les plus importants ont montré des rendements décroissants, de sorte que le résultat démontre l'évolutivité sans impliquer que les lots plus importants améliorent toujours le modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La deuxième figure de l'article montre ces résultats. La trace gauche, SigLiT, est la configuration avec l'encodeur d'image maintenu fixe, et là les deux pertes se situent à environ 32k paires."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "a878fbf2d35b161f95e73519680b96c77552d9db6e342ca11986a97edddc9c60.png",
+      "alt": "Figure 2 de Zhai et al. (2023), trois parcelles de résultats contre la taille de lot en milliers, pour les pertes sigmoïdes et softmax. Dans la parcelle SigLiT, où l'encodeur d'image reste fixe, sigmoïde est devant à petits lots, les deux se rencontrent à plus grands, et les deux niveaux hors d'environ 32k, avec sigmoïde formé jusqu'à environ un million. Dans les parcelles SigLIP et mSigLIP, les résultats sont à nouveau à la baisse dans les lots les plus importants."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, reculons et regardons ce que nous avons fait jusqu'à présent. Nous avons entrepris de construire un modèle qui peut utiliser une image pour répondre à une question. Nous avons maintenant vu comment deux encodeurs peuvent être formés ensemble pour connecter des images avec du texte. Que conservons-nous réellement?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PaliGemma garde l'encodeur d'image pré-formé de SigLIP. L'encodeur de texte qui a aidé à la formation a fait son travail. Gemma, un modèle de langue séparé, générera les réponses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi commencer par un encodeur d'images formé sur les légendes? L'appariement des images à leurs légendes encourage l'encodeur à apprendre les caractéristiques visuelles que les légendes décrivent. Ces caractéristiques nous donnent un point de départ pour connecter ce qui est dans une image avec la langue. Et les descriptions viennent souvent avec les images déjà, par exemple comme texte alte. Certains de ces appariements sont bruyants, mais à grande échelle ils peuvent encore fournir un signal d'entraînement utile."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "19278aa77c7933f219a6d4e9795b1bc1ccc71e3ccc83b370918f6e84a29e3bb7.svg",
+      "alt": "Les encodeurs d’images et de texte s’entraînent ensemble sur quatre paires image-légende. Seul l’encodeur d’images est conservé pour PaliGemma.",
+      "animated": true,
+      "localizedAsset": "b4fb4c86fb5cc02b60da2f184d3f7e490810389ca4c2cda17ae65c0a862719a2.svg"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la tâche correspondante, un vecteur représente l'image entière. PaliGemme utilise la séquence de vecteurs patch de l'encodeur pour que le modèle de langue puisse utiliser des informations provenant de différentes parties de l'image. Dans le chapitre suivant, Transformateur de vision, nous allons suivre la photographie à travers l'encodeur et voir d'où proviennent ces vecteurs patch."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Krizhevsky, Sutskever et Hinton (2012), Classification ImageNet avec réseaux neuronaux convolutionnels profonds",
+                "kind": "link",
+                "href": "https://papers.nips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Beyer et al. (2024), PaliGemma: Un VLM 3B polyvalent pour le transfert",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.07726"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dosovitskiy et al. (2021), Une image est digne 16x16 mots: Transformateurs pour la reconnaissance d'image à l'échelle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2010.11929"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al. (2021), Apprendre des modèles visuels transférables de la supervision des langues naturelles",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2103.00020"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Blanchard, Higham et Higham (2019), calcul précis des fonctions Log-Sum-Exp et Softmax",
+                "kind": "link",
+                "href": "https://eprints.maths.manchester.ac.uk/2728/1/paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhai et al. (2023), Perte de sigmoïde pour la préformation des images linguistiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2303.15343"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "de5926968657ed96801e3fdd293ca0a61ea6dfd162d6ea5a27975a9387b825ec",
+  "translation": "machine"
+}

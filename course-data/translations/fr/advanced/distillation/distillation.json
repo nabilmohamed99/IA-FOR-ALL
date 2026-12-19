@@ -1,0 +1,2707 @@
+{
+  "id": "advanced/distillation/distillation",
+  "title": "Distillation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "heading",
+      "id": "why-distillation-matters",
+      "level": 1,
+      "title": "Pourquoi la distillation est importante"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles de langage moderne sont formés à une échelle difficile à imaginer il y a quelques années seulement. Les modèles avec des dizaines de milliards de paramètres peuvent écrire un code de haute qualité, résoudre des problèmes mathématiques complexes et produire des explications scientifiques détaillées. Ces capacités découlent de grands ensembles de données et d'une grande capacité de modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, la même échelle qui produit ces capacités crée également une contrainte pratique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle avec 70 milliards de paramètres peut très bien fonctionner pendant l'évaluation, mais le déploiement est coûteux. Chaque demande d'inférence nécessite une mémoire GPU importante. Latence augmente parce que de nombreuses couches doivent être exécutées séquentiellement. Pour de nombreuses applications, ce n'est tout simplement pas pratique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela crée une tension entre la capacité et la facilité d'utilisation. Les modèles les plus capables sont souvent les plus difficiles à déployer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une réponse naturelle est de demander si le comportement d'un modèle grand peut être transféré à un plus petit. Au lieu de servir le système original, nous formons un modèle compact qui imite son comportement. Si l'imitation est réussie, le modèle plus petit préserve la plupart des performances de l'enseignant tout en exigeant beaucoup moins de ressources informatiques."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette idée constitue la base de la distillation des connaissances."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la distillation, un grand modèle pré-formé agit comme un enseignant. Un modèle plus petit, appelé l'élève, est formé pour reproduire les sorties de l'enseignant. L'élève apprend en observant comment l'enseignant réagit à de nombreux apports et en adaptant progressivement ses paramètres afin que ses prédictions correspondent au comportement de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "74f02ef928ca52c874881ec23d644a5638101168bc1a087a2765513a585de425.png",
+      "alt": "Image collée 20260312172459.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les premiers travaux ont consisté principalement en une technique de compression. Les grands réseaux de neuraux ou de grands réseaux de neuraux pouvaient être distillés en modèles plus petits qui étaient plus faciles à déployer. L'objectif était l'efficacité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, le rôle de la distillation s'est élargi à mesure que les modèles linguistiques se sont développés et se sont complexes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les pipelines de formation modernes à LLM, la distillation est utilisée non seulement pour réduire la taille du modèle mais aussi pour transférer les capacités entre les modèles. Un modèle de frontière puissant peut être utilisé pour générer des signaux de supervision pour les modèles plus petits. La distillation peut également stabiliser l'apprentissage continu, aider à aligner les modèles avec l'instruction suivant le comportement, et améliorer la performance du raisonnement lorsqu'il est combiné avec d'autres stratégies de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'idée de base semble donc simple : former un petit modèle pour imiter un grand modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, une fois que nous regardons de plus près, le problème devient plus subtil."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle de langue ne produit pas seulement des réponses, mais produit des distributions de probabilités sur des milliers de jetons à chaque étape de la génération. Ces distributions encodent les relations entre les mots, les concepts et les modèles de raisonnement que le modèle a apprises durant la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question centrale de la distillation n'est donc pas simplement de savoir comment copier les réponses de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La vraie question est de savoir comment transférer la structure des connaissances de l'enseignant dans un réseau plus restreint."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre comment fonctionne ce transfert, il faut examiner de plus près la façon dont la distillation est formulée mathématiquement et comment le signal d'entraînement est construit."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "preliminaries",
+      "level": 1,
+      "title": "Préliminaires"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de réfléchir à des méthodes de distillation spécifiques, il faut d'abord clarifier la configuration de base. Le vocabulaire de la distillation est petit, mais chaque terme fait référence à un rôle spécifique dans le processus d'entraînement. Une fois ces pièces claires, les techniques ultérieures deviennent plus faciles à comprendre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "teacher-student-and-transfer-data",
+      "level": 2,
+      "title": "Enseignant, étudiant et transfert de données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque procédé de distillation contient trois composants."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier est le modèle enseignant. C'est un grand modèle qui a déjà été formé. L'enseignant contient les connaissances que nous voulons transférer. Dans les pipelines modernes de LLM, il pourrait s'agir d'un système frontières comme GPT-4, Llama-3.1-70B ou DeepSeek-R1."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le second composant est le modèle étudiant. L'élève est plus petit et moins cher à courir. Pendant la distillation, nous mettons à jour les paramètres de l'élève afin que son comportement devienne similaire à celui de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le troisième élément est l'ensemble de données de transfert. Cet ensemble de données contient les entrées que les deux modèles traitent pendant la formation. Pour chaque exemple, l'enseignant produit des sorties qui deviennent le signal de supervision pour l'étudiant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un détail important est que cet ensemble de données ne nécessite pas toujours des étiquettes humaines. Dans de nombreux cas, l'enseignant lui-même génère le signal de formation. Cela permet aux chercheurs de créer des ensembles de données de supervision extrêmement importants sans annotation manuelle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A première vue, cette configuration ressemble à l'apprentissage supervisé ordinaire. Un modèle voit les entrées et apprend à prédire les sorties. Mais la distillation diffère d'une manière importante. L'enseignant ne fournit pas seulement la réponse finale. Il fournit également des informations sur la confiance qu'il a dans toutes les réponses possibles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette distinction conduit aux concepts de cibles difficiles et de cibles souples."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "hard-targets-and-soft-targets",
+      "level": 1,
+      "title": "Cibles difficiles et cibles douces"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En apprentissage supervisé standard, le modèle reçoit une cible dure. Une cible dure place toutes les probabilités sur une seule réponse correcte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, supposons que la question soit :"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quelle est la capitale de la France?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une étiquette dure dit simplement que la réponse est Paris. En forme de probabilité, il ressemblerait à ceci:"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Paris = 1.00  \nLyon = 0.00  \nBordeaux = 0.00",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette représentation jette beaucoup d'informations. Elle ne dit que le modèle qui répond correctement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle enseignant produit cependant une distribution de probabilités complète. Sa production pourrait ressembler à ceci:"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Paris = 0.91  \nLyon = 0.04  \nBordeaux = 0.02  \nOther tokens = small probabilities",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est une cible douce."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "00ec52445bbb9ff14a0d1e116f483bb30330540c8b31f74a488314cb386786ca.png",
+      "alt": "Image collée 2026031323221.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même les réponses incorrectes contiennent des informations utiles. Si l'enseignant donne 4 pour cent de probabilité à Lyon, il est encodant discrètement le fait que Lyon est également une grande ville française. Cette information relationnelle reflète la façon dont le modèle organise les connaissances en interne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Hinton, Vinyals et Dean ont décrit cette structure cachée comme une connaissance sombre ("
+        },
+        {
+          "text": "Hinton, Vinyals et al. 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1503.02531"
+        },
+        {
+          "text": " ). Lorsqu'un étudiant apprend de la répartition de probabilité complète plutôt que seulement la réponse correcte, il peut absorber une partie de cette structure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, il y a un problème pratique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles de langue bien formés produisent souvent des distributions de probabilité très nettes. Le bon jeton peut recevoir 99 pour cent de probabilité tandis que les autres jetons reçoivent des valeurs extrêmement petites. Dans cette situation la distribution ne fournit pas beaucoup de signal supplémentaire au-delà de la réponse correcte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour rendre la distribution plus informative, la distillation introduit un simple réglage appelé échelle de température."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "temperature-scaling",
+      "level": 2,
+      "title": "Écaillement de la température"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'échelle de température change la netteté ou la plane des probabilités de sortie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la température est basse, la distribution devient très nette. Un jeton reçoit presque toute la probabilité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la température est plus élevée, les probabilités se sont réparties et révèlent plus d'informations sur les relations entre les jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'idée peut être comprise avec un petit exemple."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que l'enseignant produise quatre scores pour quatre jetons :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "3.2, 1.1, 0.4, −0.8"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque ces scores sont convertis en probabilités en utilisant un softmax standard avec une température égale à 1, le résultat pourrait ressembler à ceci:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "0.83, 0.10, 0.05, 0.02"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier jeton domine clairement la distribution."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "66e8bbcd076b52d7ce88214a01e0538b86b82359d17c758d030992898fedcbbd.png",
+      "alt": "Image collée 20260313223148.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant imaginons que nous augmentons la température à 3. Cela adoucit la distribution. Les mêmes scores pourraient maintenant produire des probabilités plus proches de:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "0.40, 0.24, 0.20, 0.16"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de dominer l'ensemble du signal, tous les jetons fournissent maintenant de l'information. L'élève peut observer quelles alternatives l'enseignant considère quelque peu plausibles et celles qu'il rejette fortement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, de nombreuses expériences de distillation utilisent des valeurs de température telles que 4, 8 ou même 20 pour exposer cette structure relationnelle ("
+        },
+        {
+          "text": "Hinton, Vinyals et al. 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1503.02531"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "3122b6177baced6256652755af1cbef2d11803dda36604e1400e5a3534775a3f.png",
+      "alt": "Image collée 20260314195901.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois la distribution de l'enseignant adoucie, l'élève peut essayer de la faire correspondre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cela soulève une autre question : l'élève ne devrait-il apprendre que des probabilités de l'enseignant ou devrait-il aussi apprendre des étiquettes originales?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La réponse standard est d'utiliser les deux."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-distillation-loss",
+      "level": 2,
+      "title": "La perte de distillation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation à la distillation combine généralement deux signaux d'apprentissage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier signal vient des étiquettes originales. L'élève devrait encore apprendre les bonnes réponses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le deuxième signal vient de la distribution de probabilité de l'enseignant. "
+        },
+        {
+          "text": "L'élève devrait aussi imiter les modèles de confiance de l'enseignant.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces deux objectifs sont combinés en une seule fonction de perte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En termes simples, la règle de formation peut être écrite comme suit:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{total loss} = \\alpha × \\text{ label loss} + (1 − \\alpha) × \\text{teacher loss}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le paramètre "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " contrôle la quantité de poids que chaque signal reçoit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir comment cela fonctionne, considérez un petit exemple numérique avec quatre jetons possibles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Probabilités de l'enseignant :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "0.45, 0.30, 0.15, 0.10"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Probabilités des élèves :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "0.35, 0.28, 0.22, 0.15"
+    },
+    {
+      "kind": "image",
+      "asset": "29d9bc4ee1a85261591b0306031809b74680984bc8858f4c47d76d0126035044.png",
+      "alt": "Image collée 20260314224106.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La réponse correcte est la première."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si l'étudiant attribue la probabilité 0.35 à la bonne réponse, la perte de l'étiquette entort tropie croisée est d'environ 1.05."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "loss = −ln(0.35) = 1.05"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La différence entre la distribution de l'enseignant et celle de l'élève pourrait entraîner une perte d'environ 0,036 pour l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}  \nKL &= \\sum p_{\\text{teacher}} \\ln\\left(\\frac{p_{\\text{teacher}}}{p_{\\text{student}}}\\right) \\\\  \n&= 0.45 \\ln(0.45/0.35) + 0.30 \\ln(0.30/0.28) + 0.15 \\ln(0.15/0.22) + 0.10 \\ln(0.10/0.15) \\\\  \n&= 0.45 \\times 0.251 + 0.30 \\times 0.069 + 0.15 \\times (-0.383) + 0.10 \\times (-0.405) \\\\  \n&= 0.113 + 0.021 - 0.057 - 0.040 \\\\  \n&= 0.036  \n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si nous choisissons "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " = 0,5 et utilisons une température de 4, la perte combinée devient environ 0,81"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{aligned}  \n\\text{total} &= \\alpha \\times \\text{label loss} + (1-\\alpha) \\times T^2 \\times \\text{teacher loss} \\\\  \n&= 0.5 \\times 1.05 + 0.5 \\times 16 \\times 0.036 \\\\  \n&= 0.525 + 0.288 \\\\  \n&= 0.813\n\\end{aligned}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce numéro nous indique simplement la distance entre l'étudiant et la bonne réponse et la structure de probabilité de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "5de1fbc585b0e076ed4f324da30a6bd64a58120928250ad64660c95b83f4c24a.png",
+      "alt": "Image collée 20260313231331.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation ajuste ensuite les paramètres de l'élève pour réduire cette perte par rapport à de nombreux exemples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette formulation, introduite par "
+        },
+        {
+          "text": "Hinton, Vinyals et Dean (2015)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1503.02531"
+        },
+        {
+          "text": ", est devenue le cadre standard de la distillation des connaissances."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "forward-kl-and-reverse-kl",
+      "level": 2,
+      "title": "KL et KL inverses"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que l'élève commence à apprendre de la distribution de probabilité de l'enseignant, un autre choix de conception apparaît. Nous devons décider comment l'élève doit comparer ses probabilités avec les probabilités de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deux mesures étroitement liées sont couramment utilisées pour cette comparaison. Elles sont connues comme KL avant et KL inverse. Les deux mesurent comment deux distributions de probabilité sont différentes, mais elles encouragent un comportement légèrement différent de l'élève."
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "parts": [
+        {
+          "text": " "
+        },
+        {
+          "text": "divergence KL ou KL",
+          "kind": "strong"
+        },
+        {
+          "text": ", court pour "
+        },
+        {
+          "text": "divergence entre les deux éléments",
+          "kind": "em"
+        },
+        {
+          "text": ", est simplement une façon de mesurer la distance entre une distribution de probabilité et une autre. Si deux distributions sont identiques, la valeur KL est zéro. Comme les distributions deviennent plus différentes, la valeur KL augmente. Dans la distillation, les probabilités de l'enseignant agissent comme une référence, et l'élève ajuste ses prédictions afin que sa distribution se rapproche de celle de l'enseignant. "
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre pourquoi cela compte, considérez un exemple simple. Supposons que l'enseignant croit que deux réponses sont quelque peu raisonnables, mais une est clairement meilleure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Répartition des enseignants :"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Answer A = 0.60  \nAnswer B = 0.30  \nAnswer C = 0.10",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez maintenant que l'étudiant produit la distribution suivante:"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Answer A = 0.40  \nAnswer B = 0.40  \nAnswer C = 0.20",
+      "language": "text"
+    },
+    {
+      "kind": "image",
+      "asset": "6a4493e339546d4ada0d8cd1f2697b5d8e87fe179e55d4a47192f0e1ec2542ae.png",
+      "alt": "Image collée 20260314225700.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'étudiant a réparti la probabilité plus uniformément entre les options. La question est de savoir à quel point l'objectif de formation devrait pénaliser ce comportement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "forward-kl-covering-all-possibilities",
+      "level": 3,
+      "title": "KL avant: couvrant toutes les possibilités"
+    },
+    {
+      "kind": "image",
+      "asset": "fbcfbaaecd8557bdd76b6754c6efc11260b02a12ebedd74e4dc9c40527c0b62b.png",
+      "alt": "Image collée 20260314222943.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La méthode avancée de mesure de la différence entre la répartition des enseignants et celle des étudiants est simple :"
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "parts": [
+        {
+          "text": "Dans quelle mesure l'élève couvre-t-il bien les probabilités que l'enseignant attribue?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formule peut être écrite comme suit :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{forward KL} = \\text{sum of teacher probability} × log(\\text{teacher probability} ÷ \\text{student probability})"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce qui compte ici, c'est que chaque terme est pondéré par la probabilité de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En raison de cette pondération, l'attaché KL encourage l'élève à attribuer la probabilité à tous les jetons que l'enseignant considère plausible. Si l'enseignant donne 30% de probabilité de répondre B, l'élève est encouragé à y placer la probabilité aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, cela produit ce que les chercheurs appellent "
+        },
+        {
+          "text": "mode couvrant le comportement",
+          "kind": "strong"
+        },
+        {
+          "text": ". L'étudiant tente de couvrir toutes les possibilités que l'enseignant considère raisonnables."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce comportement peut être utile lorsque l'objectif est de préserver la gamme complète des prédictions du professeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, la génération de langage nécessite souvent un comportement différent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "reverse-kl-choosing-the-strongest-option",
+      "level": 3,
+      "title": "Inverser KL : choisir l'option la plus forte"
+    },
+    {
+      "kind": "image",
+      "asset": "5c3a1cfafe6832ff183330878d810747dad7b0334e3cb66509507251c8954b64.png",
+      "alt": "Image collée 20260314223020.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Inversement KL retourne la comparaison. Au lieu de pondérer la différence par les probabilités de l'enseignant, il la pondère par les probabilités de l'élève."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formule devient"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{reverse KL} = \\text{sum of student probability} × log(\\text{student probability} ÷ \\text{teacher probability})"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant la pénalité dépend de l'endroit où l'étudiant place sa probabilité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si l'étudiant met du poids sur une option que le professeur pense très improbable, la perte devient grande. En conséquence, l'étudiant apprend rapidement à éviter ces options."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de couvrir toutes les possibilités, l'étudiant a tendance à se concentrer sur la probabilité la plus forte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la génération linguistique, cela produit souvent des résultats plus décisifs. Plutôt que de produire un texte qui en moyenne plusieurs possibilités, le modèle s'engage à une poursuite spécifique."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-this-matters-for-llms",
+      "level": 3,
+      "title": "Pourquoi cela importe pour les LLM"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette distinction devient importante pour la génération de texte longue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quand on utilise la KL avant, l'élève diffuse parfois la probabilité sur de nombreux jetons que l'enseignant ne considère que légèrement plausible. Sur de nombreuses étapes cela peut conduire à un texte qui se sent vague ou couvert."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Inversement, KL pousse l'élève vers des prédictions plus précises. Le modèle apprend à se concentrer sur la continuation la plus probable plutôt que de distribuer la probabilité à travers de nombreuses alternatives."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'étude MiniLLM a montré que l'inverse KL fonctionne souvent mieux pour les tâches de génération de langues, surtout lorsque les sorties deviennent longues et que les chaînes de raisonnement s'étendent sur de nombreux jetons ("
+        },
+        {
+          "text": "Gu, Dong et al. 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.08543"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des repères tels que TriviaQA, Natural Questions, HellaSwag et WinoGrande ont montré des améliorations constantes lorsque KL inversée a été utilisée pendant la distillation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette observation met en évidence un point important."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La distillation n'est pas seulement de copier les probabilités de l'enseignant. La façon dont ces probabilités sont comparées pendant la formation peut changer la façon dont l'élève génère du texte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois cette différence évidente, les chercheurs ont commencé à revoir le processus de formation plus large utilisé dans la distillation. Le prochain problème qu'ils ont rencontré n'était pas la fonction de perte elle-même, mais la façon dont les données de formation sont générées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela conduit à un problème plus profond dans la génération de séquence connue comme biais d'exposition."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-exposure-bias-problem",
+      "level": 1,
+      "title": "Le problème de l'exposition Bias"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les idées présentées dans la section précédente expliquent comment l'élève peut apprendre des distributions de probabilité de l'enseignant. Cependant, ces méthodes supposent quelque chose sur les données de formation qui se révèle problématique pour la génération de langues."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir la question, examinez la formation des systèmes de distillation précoce."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'approche simple est simple. L'enseignant génère du texte, et l'élève apprend à l'imiter. L'élève reçoit les séquences de l'enseignant et est formé à l'aide d'entropie croisée standard. Cette méthode est souvent appelée "
+        },
+        {
+          "text": "hors distillation politique",
+          "kind": "strong"
+        },
+        {
+          "text": " parce que l'élève apprend à partir de données qu'il ne s'est pas généré."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si l'enseignant est fort, alors le texte qu'il produit sera de haute qualité. La formation sur ces données devrait permettre à l'élève d'hériter des capacités de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, cette approche fonctionne bien pour de nombreuses tâches. Les méthodes d'accord d'instruction comme "
+        },
+        {
+          "text": "Alpaca",
+          "kind": "link",
+          "href": "https://crfm.stanford.edu/2023/03/13/alpaca.html"
+        },
+        {
+          "text": " suivent cette stratégie. Un modèle enseignant puissant génère des exemples d'instructions et un modèle plus petit est formé pour les reproduire. Ce simple pipeline peut transférer une quantité surprenante de capacités d'un modèle grand à un modèle plus petit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, lorsque les modèles de langage génèrent de longues séquences, un autre problème apparaît."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-mismatch-between-training-and-inference",
+      "level": 3,
+      "title": "L'inadéquation entre la formation et l'inférence"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles de langage génèrent un jeton texte à la fois. A chaque étape, les conditions du modèle sur tous les jetons qui sont venus avant lui."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant la formation avec distillation hors politique, l'élève voit toujours les préfixes créés par l'enseignant. Ces préfixes sont généralement corrects et bien formés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant l'inférence, la situation est différente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'élève génère maintenant le texte lui-même. De petites erreurs se produisent inévitablement. Une fois qu'un jeton incorrect apparaît, le reste de la séquence doit être généré à partir de ce préfixe défectueux."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette situation a été étudiée plus tôt dans l'apprentissage de l'imitation et est connue comme un biais d'exposition ("
+        },
+        {
+          "text": "Ross, Gordon et al. 2011",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1011.0686"
+        },
+        {
+          "text": " ). L'idée provient de problèmes de prédiction de séquence où un modèle apprend à imiter le comportement expert mais doit agir plus tard de lui-même."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le problème central est un "
+        },
+        {
+          "text": "distribution d'inadéquation",
+          "kind": "strong"
+        },
+        {
+          "text": " entre la formation et l'inférence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant la formation avec un apprentissage supervisé standard ou une distillation hors politique, le modèle voit toujours "
+        },
+        {
+          "text": "corrects préfixes",
+          "kind": "strong"
+        },
+        {
+          "text": ". L'enseignant génère la séquence, et chaque étape de formation suppose que les jetons précédents sont exacts."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, pendant l'inférence, l'étudiant génère la séquence elle-même. De petites erreurs se produisent inévitablement, et une fois qu'une erreur apparaît, le reste de la séquence doit être généré à partir de ce contexte imparfait."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En d'autres termes, "
+        },
+        {
+          "text": "le modèle a été formé dans un environnement mais déployé dans un autre.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez un modèle d'apprentissage pour générer une courte trace de raisonnement."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Question: What is 17 + 8?",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Séquence de raisonnement de l'enseignant :"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Step 1: 17 + 8\nStep 2: (17 + 3) + 5 = 20 + 5  \nStep 3: 20 + 5 = 25  \nFinal answer: 25",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant la formation, l'étudiant voit toujours des préfixes comme"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Step 1: 17 + 8\nStep 2: (17 + 3) + 5 = 20 + 5",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "et apprend à continuer correctement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez maintenant que vous inférenciez le modèle étudiant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que l'étudiant fasse une petite erreur au début de la chaîne de raisonnement:"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Step 1: 17 + 8\nStep 2: (17 + 4) + 5 = 21 + 5",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce préfixe sera censé être correct, comme pendant la formation, le préfixe est supposé être correct. Mais évidemment il est incorrect. Cependant, le modèle doit encore continuer à partir de cet état."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme elle n'a jamais appris à se remettre des étapes intermédiaires incorrectes, la séquence se détériorerait naturellement, l'erreur se comprenant au fil du temps."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Step 1: 17 + 8\nStep 2: (17 + 4) + 5 = 21 + 5  \nStep 3: 21 + 5 = 26  \nFinal answer: 26",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cet effet composé devient beaucoup plus grave pour "
+        },
+        {
+          "text": "séquences longues",
+          "kind": "strong"
+        },
+        {
+          "text": ". Une seule erreur précoce peut pousser le modèle dans les régions de l'espace d'entrée qu'il n'a jamais vu pendant l'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-stronger-teachers-do-not-fully-solve-the-problem",
+      "level": 3,
+      "title": "Pourquoi les enseignants plus forts ne résolvent pas complètement le problème"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une réponse naturelle est d'améliorer la qualité des résultats de l'enseignant. Si l'enseignant produit des traces de raisonnement extrêmement bonnes, peut-être l'élève peut-il simplement apprendre de ces démonstrations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette stratégie a en effet produit des résultats impressionnants. DeepSeek R1 a montré qu'un enseignant fort peut transférer des capacités de raisonnement à des modèles plus petits par distillation supervisée seule ("
+        },
+        {
+          "text": "Guo, Yang et al. 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2501.12948"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, le problème du biais d'exposition ne disparaît pas."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même si les résultats de l'enseignant sont excellents, l'élève ne connaît toujours pas ses propres erreurs pendant la formation. Une fois que la génération commence à l'heure de l'inférence, le modèle peut entrer dans des états qui n'ont jamais été observés pendant la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La leçon est que les modèles de séquence doivent être formés sur la même distribution qu'ils rencontreront à l'inférence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si l'étudiant génère le texte pendant le déploiement, alors les données de formation doivent inclure les préfixes générés par l'étudiant aussi bien."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "learning-from-student-generated-sequences",
+      "level": 3,
+      "title": "Apprendre des séquences générées par les étudiants"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette idée conduit à une stratégie de formation différente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de se former uniquement sur les séquences générées par l'enseignant, l'élève produit du texte pendant la formation. L'enseignant évalue ensuite ces séquences et fournit des retours d'information par jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En d'autres termes, le "
+        },
+        {
+          "text": "l'étudiant apprend de ses propres trajectoires",
+          "kind": "strong"
+        },
+        {
+          "text": ", pas seulement des démonstrations de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce principe a été formalisé pour la première fois dans le cadre de l'apprentissage par imitation ("
+        },
+        {
+          "text": "Ross, Gordon et al. 2011",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1011.0686"
+        },
+        {
+          "text": "Les travaux ultérieurs ont étendu l'idée à de grands modèles de langage ("
+        },
+        {
+          "text": "Agarwal, Vieillard et al. 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.13649"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois ce changement survenu, la structure de la distillation change d'une manière importante. L'élève n'est plus seulement copier les sorties de l'enseignant. Au lieu de cela, l'enseignant agit comme un guide qui évalue le comportement de l'élève pendant la génération."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette stratégie de formation est connue sous le nom de distillation des politiques et représente un changement majeur dans la façon dont le transfert des connaissances est réalisé dans les systèmes modernes de gestion des terres."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "on-policy-vs-off-policy-distillation",
+      "level": 3,
+      "title": "Politique de distillation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a donc une distinction importante entre les 2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenons les échecs comme exemple intuitif."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la distillation hors politique:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle enseignant joue de nombreux jeux d'échecs et produit un ensemble de données des positions du conseil d'administration et des meilleurs mouvements. Le modèle étudiant est formé pour imiter le professeur sur ces positions enregistrées, mais l'étudiant ne joue jamais pendant la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le problème est :"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "L'ensemble de données de l'enseignant ne contient que des positions fortes à partir de bons jeux."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Après le déploiement, l'élève fait un "
+              },
+              {
+                "text": "blunder",
+                "kind": "strong"
+              },
+              {
+                "text": " que l'enseignant ne ferait presque jamais."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, le conseil est une mauvaise position qui n'est jamais apparue dans l'ensemble de données de l'enseignant. Parce que l'élève n'a jamais été formé sur de tels états, il ne sait pas comment l'enseignant se rétablirait."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela conduit à : blunder étudiant → position inconnue → pire mouvement → pire position → effondrement"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "2076eaea5c1e7a1f48c127a61659be0e3b5deb4572f854c7eb2fb368e522069b.png",
+      "alt": "Image collée 20260315022710.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la distillation politique:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle de l'élève joue des jeux pendant la formation. Pour chaque position de la carte, l'élève atteint, l'enseignant est interrogé pour la bonne distribution de déménagement, et l'élève apprend de cette rétroaction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si l'élève fait la même erreur, l'enseignant continuera de fournir des conseils, de sorte que l'élève apprendra comment l'enseignant réagirait même dans des positions causées par ses propres erreurs."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "235bdab6d21b92382710a4e4128203b06480ffaf616b5c49c05eba4407cde1fa.png",
+      "alt": "Image collée 20260315022756.png"
+    },
+    {
+      "kind": "heading",
+      "id": "history-of-knowledge-distillation",
+      "level": 1,
+      "title": "Histoire de la distillation des connaissances"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les idées qui sous-tendent la distillation n'apparaissent pas toutes à la fois. Au contraire, le champ a évolué à travers plusieurs étapes. Chaque étape a abordé une limitation dans la précédente et a progressivement élargi le rôle de la distillation dans les systèmes d'apprentissage automatique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les premiers travaux ont porté sur la compression des modèles. Les travaux ultérieurs ont permis de préciser pourquoi les cibles douces sont utiles. À mesure que les modèles de langage deviennent plus importants, les chercheurs ont adapté la distillation aux tâches de production et de raisonnement des séquences."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "model-compression",
+      "level": 2,
+      "title": "Modèle Compression"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une des premières formulations de distillation apparut au travail par "
+        },
+        {
+          "text": "Bucil, Caruana et Nellescu-Mizil (2006)",
+          "kind": "link",
+          "href": "https://www.researchgate.net/publication/221653840_Model_compression"
+        },
+        {
+          "text": ". Leur but était simple. Ils voulaient remplacer un grand ensemble de modèles par un modèle plus petit qui produisait des prédictions similaires."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ensembles se comportent souvent très bien car ils combinent les prédictions de nombreux modèles. Cependant, ils sont coûteux à exécuter. Chaque prédiction nécessite l'évaluation de plusieurs réseaux au lieu d'un."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les chercheurs ont proposé de former un modèle plus petit directement sur les extrants de l'ensemble (MUNGE). Au lieu d'apprendre à partir des étiquettes originales seulement, l'étudiant a appris à correspondre aux prévisions produites par le système plus large."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "e5051e8e86bc5a1dbeecb9a21668e8080745b6a39d26b23c176a861bfbef325b.png",
+      "alt": "Image collée 20260315030735.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette idée a fonctionné étonnamment bien. Le modèle comprimé abordait souvent la performance de l'ensemble complet même si c'était beaucoup moins cher à évaluer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À ce stade, l'objectif principal de la distillation était l'efficacité, l'accent étant mis sur la réduction des coûts de calcul tout en préservant la précision."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, des travaux ultérieurs ont révélé que le succès de la distillation n'était pas seulement dû à la compression."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "dark-knowledge",
+      "level": 2,
+      "title": "Connaissance sombre"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La prochaine étape majeure vient de "
+        },
+        {
+          "text": "Hinton, Vinyals et Dean (2015)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1503.02531"
+        },
+        {
+          "text": ". Leur travail fournit une explication plus claire pour la raison des travaux de distillation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont soutenu que la répartition de probabilités complète produite par un modèle contient des renseignements qui sont absents des étiquettes durs. Les probabilités relatives attribuées aux réponses incorrectes reflètent la façon dont le modèle organise ses représentations internes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, si un modèle attribue une petite probabilité à « Lyon » lorsqu'il répond à une question sur la France, c'est implicitement encodant que Lyon est lié au concept de villes françaises."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces relations ne sont pas visibles dans une étiquette dure qui indique simplement la réponse correcte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Hinton et ses collègues ont introduit l'échelle de température et la fonction de perte combinée dont il a été question plus tôt. Ces outils ont permis à l'élève d'apprendre des distributions de probabilité atténuées de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Leurs expériences ont montré qu'un modèle distillé unique pouvait parfois correspondre aux performances d'un grand ensemble tout en utilisant beaucoup moins de paramètres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À ce stade, la distillation était comprise comme plus que la compression. C'était aussi un moyen de transférer la structure des représentations apprises de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La plupart de ces expériences ont été axées sur les problèmes de classification."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sequence-level-distillation",
+      "level": 2,
+      "title": "Distillation du niveau de séduction"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Kim et Rush (2016)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1606.07947"
+        },
+        {
+          "text": " a étendu la distillation aux tâches de production de séquence telles que la traduction automatique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de former l'élève aux références humaines originales, ils ont d'abord dirigé le modèle de l'enseignant sur les entrées de formation et ont recueilli les séquences qu'il a produites."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'élève a ensuite été formé avec une entropie croisée standard pour reproduire les séquences de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette approche a simplifié le problème d'apprentissage. Les traductions de références humaines peuvent être diverses et parfois incohérentes. Les sorties générées par l'enseignant tendent à être plus cohérentes, ce qui facilite la formation de l'élève."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette idée est devenue extrêmement influente. Beaucoup de pipelines modernes d'accord d'instruction suivent le même modèle. Un modèle puissant génère des démonstrations, et des modèles plus petits sont formés sur ces sorties."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, la distillation au niveau des séquences hérite également de la question du biais d'exposition discutée plus tôt. L'élève apprend de l'enseignant généré préfixes et peut lutter lors de la génération de ses propres séquences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors que les recherches sur la distillation se poursuivaient, une autre observation surprenante apparut."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "born-again-networks",
+      "level": 2,
+      "title": "Naissance de nouveaux réseaux"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Furlanello et al (2018)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1805.04770"
+        },
+        {
+          "text": " a étudié ce qui se passe lorsque l'enseignant et l'élève ont la même architecture et la même taille."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On pourrait s'attendre à ce que l'élève se comporte à peu près de la même façon que l'enseignant. Après tout, les deux modèles ont la même capacité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, leurs expériences ont montré que l'élève a parfois surpassé l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont appelé ces systèmes nés de nouveau réseaux. Un modèle pourrait être formé, distillé dans un autre modèle de la même taille, et parfois obtenir de meilleures performances que l'original."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une explication est que les cibles douces agissent comme une forme de régularisation. Au lieu de mémoriser les étiquettes dures, l'étudiant apprend des distributions de probabilité plus fluides qui capturent des relations plus larges dans les données."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le processus peut même être répété plusieurs fois. Chaque nouvelle génération du modèle apprend de la précédente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce résultat suggère que la distillation pourrait améliorer la généralisation même si la compression n'est pas nécessaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Malgré ces succès, les travaux ultérieurs ont suscité une importante prudence."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "fidelity-versus-task-performance",
+      "level": 2,
+      "title": "Fidélité par rapport au rendement de la tâche"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Stanton et al (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.05945"
+        },
+        {
+          "text": " a examiné la relation entre deux quantités. La première est la fidélité, qui mesure la mesure dans laquelle l'élève correspond à la répartition des extrants de l'enseignant. La seconde est la performance de la tâche, qui mesure la mesure dans laquelle l'élève se comporte sur la tâche d'évaluation réelle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On peut s'attendre à ce que ces deux mesures soient étroitement liées. Si l'élève reproduit parfaitement les prédictions de l'enseignant, il devrait également atteindre des performances similaires."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Leurs expériences ont montré que la relation est étonnamment faible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un étudiant qui correspond étroitement aux logits de l'enseignant ne se comporte pas toujours mieux sur les tâches en aval. Dans certains cas, la corrélation entre fidélité et performance est assez faible."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "27b2dcb58ffe62cf2d62f477063e8d6913f36ec7d3073402e512bb3d26b34d3f.png",
+      "alt": "Image collée 20260315163648.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette observation suggère que la distillation peut réussir pour des raisons autres que l'imitation stricte. Le processus peut agir comme un régulateur qui remodele la dynamique d'apprentissage de l'élève plutôt que de simplement copier les connaissances."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette idée est devenue de plus en plus pertinente à mesure que la distillation s'appliquait aux grands modèles de langue. Une fois que les tâches de génération et de raisonnement sont entrées dans le tableau, la question n'était plus seulement de savoir à quel point l'élève pouvait correspondre à l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question la plus importante est de savoir comment la distillation pourrait transférer des capacités complexes comme l'instruction et le raisonnement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "distillation-in-large-language-models",
+      "level": 1,
+      "title": "Distillation dans les modèles de grande langue"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les sections précédentes décrivaient la mécanique de base de la distillation et la façon dont l'idée s'est développée historiquement. Une fois que les modèles de langages volumineux sont devenus largement utilisés, la distillation est entrée dans une nouvelle phase. Les chercheurs voulaient maintenant transférer des capacités complexes comme l'instruction suivant, le raisonnement et la génération de texte longue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce changement exigeait l'adaptation des méthodes de distillation à la structure des modèles de langage autorégressifs. En pratique, le champ a traversé deux étapes. D'abord, la distillation politique a été très étendue, où les modèles plus petits ont appris du texte généré par les enseignants puissants. Les travaux ultérieurs ont été introduits sur la distillation politique, où l'étudiant apprend tout en générant ses propres séquences."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "distilling-large-language-models-with-off-policy-imitation",
+      "level": 2,
+      "title": "Distiller de grands modèles de langage avec une imitation politique hors-ligne"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La façon simple de distiller un modèle de langue est toujours la même idée introduite dans le travail antérieur. L'enseignant génère des sorties pour de nombreux invites, et l'élève apprend à reproduire ces sorties."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette approche est souvent appelée à la distillement politique parce que l'élève ne produit pas les données de formation. Les séquences de formation proviennent entièrement de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'un des premiers exemples à grande échelle est DistilBERT "
+        },
+        {
+          "text": "(Sanh, Debut et al. 2019)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.01108"
+        },
+        {
+          "text": ". Les auteurs voulaient compresser le modèle de base BERT tout en préservant la plupart de ses performances. Le réseau étudiant utilisait la moitié du nombre de couches mais conservait le même vocabulaire et les mêmes dimensions d'intégration que l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de s'appuyer sur un seul signal de formation, les auteurs ont combiné plusieurs objectifs. L'élève a été formé pour correspondre à la distribution de sortie de l'enseignant en utilisant la divergence KL. En même temps l'élève a essayé de correspondre à des représentations de couches cachées en utilisant l'erreur carrée moyenne. Une perte de similitude entre les deux a encouragé les représentations internes à rester alignées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat a été un modèle qui a été d'environ 40 % plus petit tout en maintenant environ quatre-vingt-dix sept pour cent de la performance initiale du BERT sur la référence GLUE."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "9e7663628c8240fbb2b2e84904532ca61f9e08022f4da6af755c3496eb95c0d0.png",
+      "alt": "Image collée 20260315164522.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À mesure que les modèles linguistiques s'agrandissaient, les chercheurs ont commencé à appliquer des idées similaires à l'accord d'enseignement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un exemple bien connu est "
+        },
+        {
+          "text": "Alpaca (Taori et al. 2023)",
+          "kind": "link",
+          "href": "https://crfm.stanford.edu/2023/03/13/alpaca.html"
+        },
+        {
+          "text": ". Les auteurs ont généré environ cinquante-deux mille instructions suivant des exemples utilisant GPT 4. Un modèle LLaMA plus petit avec sept milliards de paramètres a ensuite été affiné sur ces exemples en utilisant l'entropie croisée standard."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette approche est essentiellement la distillation de niveau séquence. L'enseignant fournit des démonstrations de haute qualité, et l'élève apprend à les imiter. Malgré sa simplicité, la méthode transfère une quantité substantielle de capacités."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, comme nous l'avons vu dans la section précédente, la distillation hors politique hérite du problème de biais d'exposition. L'élève apprend de l'enseignante des préfixes générés mais doit générer ses propres séquences pendant l'inférence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette limitation devient particulièrement visible dans les tâches qui nécessitent de longues traces de raisonnement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "on-policy-distillation",
+      "level": 2,
+      "title": "Sur la distillation des politiques"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour résoudre ce problème, les chercheurs ont commencé à étudier la distillation des politiques."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans cette configuration de formation, l'élève génère du texte pendant la formation. L'enseignant évalue ensuite la séquence générée et fournit un jeton par la distribution de probabilité symbolique que l'élève essaie de correspondre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Parce que l'élève produit les préfixes, la distribution de formation correspond maintenant à la distribution d'inférence. Si l'élève fait une erreur à une certaine position dans la séquence, cette erreur devient partie de l'exemple de formation. L'enseignant peut encore fournir des conseils pour le jeton suivant même si le préfixe contient des erreurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela permet à l'étudiant d'apprendre à se remettre de ses propres erreurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'objectif d'apprentissage peut être décrit en termes simples. Pour chaque jeton produit l'élève, l'enseignant fournit une distribution de probabilité sur le vocabulaire. L'élève ajuste ensuite ses paramètres afin que sa distribution se rapproche de la distribution de l'enseignant à cette position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette approche présente un avantage important par rapport à l'apprentissage du renforcement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En renforçant l'apprentissage, le modèle reçoit habituellement une récompense unique pour toute la séquence. Par exemple, une trace de raisonnement peut recevoir une note indiquant si la réponse finale est correcte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En revanche, sur la distillation politique fournit des retours à chaque jeton. Si une séquence générée contient cinq cents jetons et le vocabulaire contient cent mille jetons, l'enseignant fournit une distribution de probabilité complète à chaque étape. Cela signifie que le signal de formation contient beaucoup plus d'informations qu'une seule valeur de récompense."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les travaux d'Agarwal et al. ont montré que ce signal dense peut rendre la distillation politique beaucoup plus efficace que le renforcement de l'apprentissage lorsqu'un modèle enseignant solide est disponible pour évaluer les extrants de l'élève ("
+        },
+        {
+          "text": "Agarwal, Vieillard et al. 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.13649"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une autre observation importante concerne le choix de la divergence. Lorsque l'on utilise la KL inverse plutôt que la KL avancée, l'élève a tendance à produire des résultats plus nets et plus décisifs. Cet effet a été démontré dans l'étude MiniLLM ("
+        },
+        {
+          "text": "Gu, Dong et al. 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.08543"
+        },
+        {
+          "text": " ), qui a montré des améliorations sur plusieurs repères de compréhension linguistique lorsque l'on utilisait la KL inverse pendant la distillation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces résultats suggèrent que la distillation politique est particulièrement bien adaptée aux tâches de raisonnement qui génèrent de longues séquences."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "self-distillation",
+      "level": 2,
+      "title": "Autodistillation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Des travaux plus récents ont permis de faire un pas de plus en supprimant la nécessité d'un enseignant externe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la distillation de soi, le modèle agit à la fois comme enseignant et étudiant dans des conditions différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un exemple est l'autodistillation politique pour le raisonnement, souvent abréviation de la DSPOD ("
+        },
+        {
+          "text": "Agarwal, Vieillard et al. 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.13649"
+        },
+        {
+          "text": "L'observation clé est qu'un modèle produit souvent un raisonnement plus fort lorsqu'on lui donne la bonne réponse comme contexte supplémentaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La procédure de formation utilise deux versions du même modèle. La version étudiante ne reçoit que la question et génère une trace de raisonnement. La version enseignante reçoit à la fois la question et la réponse correcte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'élève est alors formé pour correspondre à ces distributions en utilisant KL inverse. De cette façon, le modèle apprend à rapprocher le comportement de raisonnement plus fort de l'enseignant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un autre exemple est consacré à l'apprentissage continu."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En autodistillation pour le réglage fin ("
+        },
+        {
+          "text": "Shenfeld, Damani et al. 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.19897"
+        },
+        {
+          "text": "), le modèle prend un instantané de ses paramètres avant de peaufiner le réglage sur un nouvel ensemble de données. Ce point de contrôle gelé devient un enseignant qui préserve le comportement précédent du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "07414a1f946ed6dc540fee449e161bbeb3f00ec4b128a6326388a8adbb9b11d1.png",
+      "alt": "Image collée 20260315165543.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant le réglage fin, l'élève est formé à la nouvelle tâche mais reçoit également une pénalité si sa distribution de probabilités s'écarte trop loin du professeur gelé. Cela aide à éviter l'oubli catastrophique tout en permettant au modèle d'apprendre de nouvelles capacités."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces méthodes montrent que la distillation est devenue un cadre général pour le transfert du comportement entre les modèles. L'enseignant peut être un grand modèle externe, une version précédente du même modèle, ou même le même modèle fonctionnant avec un contexte supplémentaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voyons maintenant comment ces idées sont utilisées en pratique dans la construction de systèmes de modèles de langages modernes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "current-practice-how-distillation-is-used-in-real-systems",
+      "level": 1,
+      "title": "Pratique actuelle : Comment la distillation est-elle utilisée dans les systèmes réels"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les sections précédentes ont porté sur les idées qui sous-tendent la distillation et les recherches qui ont façonné le domaine. En pratique, les systèmes de modèles de langage moderne reposent rarement sur une seule étape de distillation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans cette section, nous examinons comment la distillation est utilisée dans les pipelines de développement de modèles réels et quels types de problèmes les praticiens rencontrent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "compression-pipelines-and-model-families",
+      "level": 2,
+      "title": "Pipelines de compression et familles modèles"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une utilisation courante de la distillation est la construction de petits membres d'une famille modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles à grande frontière sont coûteux à déployer, de sorte que les entreprises créent souvent des variantes plus petites qui héritent de leur comportement. Les modèles plus petits peuvent fonctionner plus rapidement, nécessitent une mémoire de moins et peuvent être déployés sur une plus grande gamme de matériel."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un bon exemple est NVIDIA Minitron ("
+        },
+        {
+          "text": "Muralidharan, Turuvekere Sreenivas et al. 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.14679"
+        },
+        {
+          "text": " ). Dans ce système, le point de départ est un grand modèle pré-entraînement comme Llama-3-1-8B. Les chercheurs appliquent d'abord le pronage structuré. Neurons ou poids qui semblent moins importants lors de l'analyse d'activation sont supprimés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après le pignon, le modèle a perdu une certaine capacité. La distillation est ensuite utilisée pour récupérer cette performance perdue. Le modèle original agit comme l'enseignant, et le modèle pignon devient l'élève. En formant le réseau plus petit pour reproduire les sorties de l'enseignant, une grande partie de la précision perdue peut être rétablie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une courte phase de préformation continue stabilise le modèle après ces étapes. Les systèmes résultants, comme Minitron-4B, ont surpassé plusieurs modèles de référence plus importants sur les repères, dont MMLU, HellaSwag et WinoGrande."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "b2b1c908a18fbd41f4f8324f6f836b26a0a4cfaef601e1a57b9aa5b662501fbb.png",
+      "alt": "Image collée 20260315165904.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une autre stratégie est la distillation de l'année. Au lieu de comprimer un modèle de grande taille directement en un modèle très petit, la compression se produit progressivement à travers plusieurs étapes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le système Ministral-3 suit cette approche ("
+        },
+        {
+          "text": "Liu, Khandelwal et al. 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.08584"
+        },
+        {
+          "text": ". Un modèle 14B est d'abord distillé dans un modèle 8B. Le modèle 8B devient alors l'enseignant d'un étudiant 3B."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque étape transfère les connaissances à travers un écart de capacité plus faible. Comme la différence entre l'enseignant et l'élève est plus faible à chaque étape, le processus de formation tend à être plus stable."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "76902146a746f7dbe8c2596b7550bfaf924f0a146818a7284fc06453bc9f8e2a.png",
+      "alt": "Image collée 20260315165917.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces exemples montrent comment la distillation peut être utilisée non seulement pour comprimer les modèles, mais aussi pour construire une famille entière de modèles à différentes tailles."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-modern-post-training-pipeline",
+      "level": 2,
+      "title": "Le pipeline de la formation post-moderne"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le développement de modèles linguistiques importants, la distillation n'est souvent qu'une étape dans un pipeline de formation à plusieurs étapes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une version simplifiée de ce pipeline pourrait ressembler à ceci."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 1: Préformation ou préformation"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle de base est créé par préformation à grande échelle ou par compression d'un modèle plus grand."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 2: Distillation supervisée"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les exemples d'enseignement suivants sont générés à l'aide d'un modèle enseignant solide. L'élève est formé à l'aide d'entropie croisée pour reproduire ces démonstrations. Cette étape est souvent similaire aux pipelines de style Alpaca décrits plus haut."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 3: Alignement"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Certains systèmes introduisent une étape d'alignement supplémentaire en utilisant des méthodes telles que RLHF ou l'optimisation de préférences directes. L'objectif ici est de façonner le comportement du modèle en fonction des signaux de préférence ou des exigences de sécurité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 4: Distillation politique"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enfin, le modèle peut subir une distillation politique pour améliorer la capacité de raisonnement. L'élève génère des séquences et reçoit des commentaires de niveau symbolique de l'enseignant en utilisant la divergence KL."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette dernière étape est particulièrement utile pour les tâches qui nécessitent de longs extrants tels que le raisonnement mathématique ou des explications complexes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le pipeline global mélange donc plusieurs formes de supervision. Certains signaux proviennent des annotations humaines, d'autres des modèles d'enseignants, et d'autres encore des données sur les préférences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La distillation sert de mécanisme qui permet de transférer les connaissances entre ces étapes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "common-failure-modes",
+      "level": 2,
+      "title": "Modes courants de défaillance"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Bien que la distillation soit puissante, elle comporte également plusieurs risques que les praticiens doivent gérer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si le modèle enseignant mémorisé des séquences rares pendant sa propre formation, ces séquences peuvent être reproduites par l'élève. Les recherches de Borkar et al ont montré que la distillation de cible douce peut transférer des fragments mémorisés de texte de l'enseignant dans le modèle étudiant ("
+        },
+        {
+          "text": "Borkar, Chadha et al. 2026",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2601.15394v1"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela devient préoccupant lorsque l'enseignant a été formé à des données exclusives ou sensibles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme nous l'avons déjà mentionné, une approche étroitement proportionnelle de la répartition des probabilités de l'enseignant ne garantit pas une meilleure performance sur les nouvelles tâches. Stanton et ses collègues ont démontré que la fidélité et la précision en aval peuvent être faiblement corrélées ("
+        },
+        {
+          "text": "Stanton, Izmailov et al. 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.05945"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans certains cas, l'étudiant peut reproduire très étroitement les logits de l'enseignant tout en ne respectant pas les critères d'évaluation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une troisième limite est la capacité de goulot d'étranglement. La distillation ne peut pas créer d'information que le modèle étudiant n'a pas la capacité de représenter. Un petit modèle peut capturer le comportement général d'un grand enseignant, mais certaines capacités vont inévitablement se dégrader lorsque le nombre de paramètres diminue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, un étudiant à un paramètre 1B ne peut pas reproduire pleinement les capacités de raisonnement d'un enseignant à un paramètre 70B, quelle que soit la méthode de formation utilisée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces limites mettent en évidence un point pratique important. La distillation fonctionne mieux lorsque l'étudiant a encore suffisamment de capacité pour représenter les connaissances transférées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Malgré ces contraintes, la distillation reste l'un des outils les plus utilisés pour déployer efficacement de grands modèles de langage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La compréhension de la compatibilité de ces méthodes conduit naturellement à une question plus large. Après plusieurs générations de recherches, à quoi ressemble aujourd'hui le paysage global des méthodes de distillation?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "final-perspective",
+      "level": 2,
+      "title": "Perspectives finales"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant deux décennies de recherche, la distillation est passée d'une astuce de compression à un outil central dans le développement de grands modèles de langage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu de former chaque modèle indépendamment, les pipelines modernes dépendent de plus en plus du transfert de connaissances entre les modèles. Les modèles à grande frontière génèrent des signaux de supervision qui guident les systèmes plus petits. Même les stratégies de raisonnement peuvent être transférées par des procédés de distillation structurés. "
+        },
+        {
+          "text": "DeepSeek-V3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2412.19437"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "DeepSeek-R1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2501.12948"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En ce sens, la distillation s'inscrit dans un changement plus large dans l'apprentissage des machines."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plutôt que de construire chaque modèle à partir de rien, les chercheurs construisent de plus en plus des réseaux de modèles qui s'enseignent mutuellement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jeu facultatif"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Prêt à vérifier votre compréhension?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez un court chapitre quiz et de revoir tous les concepts qui ont besoin d'un autre regard.6 questions. 3 min"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez le chapitre quiz ",
+          "kind": "link",
+          "href": "/en/quiz/advanced/distillation",
+          "lessonId": "advanced/distillation/chapter-quiz"
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "39cb929431cd87d3db17164d457cefb3cde5491f854836ca159a1089595ba803",
+  "translation": "machine"
+}

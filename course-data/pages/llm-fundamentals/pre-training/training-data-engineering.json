@@ -1,0 +1,2776 @@
+{
+  "id": "llm-fundamentals/pre-training/training-data-engineering",
+  "title": "Training Data Engineering",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "Scaling Laws and Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ", we picked a model size and a number of training tokens. But a token budget only says how much text the model will read. It does not say which text."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So which tokens should go into it?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A budget of 500 billion tokens could be 500 billion different tokens from the web. It could also be a much smaller collection read several times over, or a mix that leans heavily on a few sources. The compute is the same in every case, but the model learns from very different data."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So in this chapter we will follow the text on its way to the training loop. We will start with where it comes from, then clean it, remove duplicates, decide how much of each source to use, and finally pack it into training sequences. And at every step, we will ask how anyone can tell whether a choice actually made the data better."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-the-data-comes-from",
+      "level": 1,
+      "title": "Where the Data Comes From"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Much of today's pre-training text starts on the web. And the most common starting point is "
+        },
+        {
+          "text": "Common Crawl",
+          "kind": "strong"
+        },
+        {
+          "text": ", a free public archive of web pages that has been collected regularly since 2008. "
+        },
+        {
+          "text": "Common Crawl, Overview",
+          "kind": "link",
+          "href": "https://commoncrawl.org/overview"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It is a sample of the web, not a copy of all of it. Still, a single crawl is large. The August 2026 crawl, for example, holds 2.14 billion pages, about 360 TiB of uncompressed content. "
+        },
+        {
+          "text": "Common Crawl, 2026",
+          "kind": "link",
+          "href": "https://commoncrawl.org/blog/august-2026-crawl-archive-now-available"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each crawl comes in two forms that matter here. "
+        },
+        {
+          "text": "WARC",
+          "kind": "strong"
+        },
+        {
+          "text": " files keep the raw responses, including the full HTML. "
+        },
+        {
+          "text": "WET",
+          "kind": "strong"
+        },
+        {
+          "text": " files hold text that Common Crawl has already extracted, which saves work but keeps more of the menus and other boilerplate. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Earlier models leaned on smaller sources that were filtered more by hand. GPT-2's WebText, for instance, collected the pages behind outbound Reddit links that had received at least three karma. The votes were a rough sign that people found a page interesting, educational or just funny. After deduplication and some cleaning, it held slightly over 8 million documents and 40 GB of text. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As models grew, labs started mixing the web with curated sources. GPT-3 combined filtered Common Crawl with WebText2, two book collections and Wikipedia, about 499 billion tokens in all, and trained on 300 billion tokens of it. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those two numbers are not a typo. The first is the "
+        },
+        {
+          "text": "stored corpus",
+          "kind": "strong"
+        },
+        {
+          "text": ", the text that is available. The second is the "
+        },
+        {
+          "text": "training budget",
+          "kind": "strong"
+        },
+        {
+          "text": ", the number of tokens the model actually processes, repeats included. We will come back to the gap between them when we look at mixing."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Open datasets followed the same pattern. The Pile combined 22 sources, from web text and papers to code and court opinions, into 825 GiB of text. "
+        },
+        {
+          "text": "Gao et al., 2020, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.00027"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Later, RedPajama reproduced the original LLaMA mixture in about 1.2 trillion tokens. RefinedWeb filtered Common Crawl alone into about 5 trillion tokens and released 600 billion of them publicly. And FineWeb processed 96 Common Crawl snapshots into 15 trillion tokens. "
+        },
+        {
+          "text": "Together Computer, 2023",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Penedo et al., 2023, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These counts depend on the tokenizer, though. The same text gives a different number of tokens under a different vocabulary, as we saw in "
+        },
+        {
+          "text": "Tokenization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": ". Llama 3's tokenizer, for example, fits 3.94 characters of English into each token on average, compared with 3.17 for Llama 2's. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So is there enough text to keep going?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Not forever. Villalobos and colleagues estimated that the indexed web holds roughly 320 trillion tokens of public, human-written text worth training on, once you allow for filtering and a few repeats. Their uncertainty range is wide, from about 65 trillion to 1,700 trillion. And they projected that, if trends continued, training sets would grow as large as the whole stock sometime between 2026 and 2032. "
+        },
+        {
+          "text": "Villalobos et al., 2024, Sections 2.3 and 2.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.04325"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One response is "
+        },
+        {
+          "text": "synthetic data",
+          "kind": "strong"
+        },
+        {
+          "text": ", text written by other models. It needs a record of its own, saying which model generated it, from what prompts, and how the outputs were selected and checked, because fluent text is not necessarily correct text."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "How it is added matters too. Gerstgrasser and colleagues trained successive generations of language models, each on text produced by the one before. When the generated text replaced the original data, the models got steadily worse, but when it was added alongside the original data, they did not. "
+        },
+        {
+          "text": "Gerstgrasser et al., 2024, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.01413"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Generated data plays a much bigger role later, in post-training and in "
+        },
+        {
+          "text": "distillation",
+          "kind": "link",
+          "href": "/en/advanced/distillation/distillation",
+          "lessonId": "advanced/distillation/distillation"
+        },
+        {
+          "text": ". In pre-training, most of the work still goes into the human-written text we already have."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the question is shifting from where to find more text to how to get the most out of it. That is what the rest of this chapter is about."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-curation-pipeline",
+      "level": 1,
+      "title": "The Curation Pipeline"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Raw web pages are not training text. Turning one into the other takes a pipeline, a series of steps that each extract, filter or remove something."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is no single standard pipeline. So instead of an abstract list, let's follow one that is unusually well documented, the one behind FineWeb. Its authors tested most of its steps by training small models, and they report what each step changed. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the pipeline below, or choose a step to follow it at your own pace. The step in orange is the one being applied, while the dashed steps are still ahead."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The FineWeb pipeline in the order its paper reports. Blue steps prepare the text, yellow steps filter documents, pink removes near duplicates and grey anonymizes some personal data. About 36T tokens remain after the first filters, about 20T after deduplication, and 15T at the end.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice the order. Some filters run before deduplication and some after, and the personal-information step comes last. Other pipelines order things differently. CCNet, for example, removed duplicates before identifying languages, because English boilerplate such as cookie warnings on non-English pages was confusing the language classifier. "
+        },
+        {
+          "text": "Wenzek et al., 2020, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And before any of this, we need to be able to trace every document back to its source. If we keep a document ID, the crawl and URL it came from, and the version of each processing step, we can later explain why a document disappeared, and rebuild the exact corpus an earlier run used."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same record should hold the terms each source came with. Falcon, for example, took its code only from permissively licensed GitHub repositories. "
+        },
+        {
+          "text": "Almazrouei et al., 2023, Table 15",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.16867"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "extraction",
+      "level": 2,
+      "title": "Extraction"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first step is to pull the text out of the HTML. A web page holds much more than its article, with navigation, cookie banners, footers, ads and links to other pages all mixed into the same markup."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Extractors such as trafilatura use the structure of the page to keep the main text and drop the rest. FineWeb compared this against Common Crawl's own WET text by training the same small model on each, and the trafilatura text gave clearly better benchmark scores. So the extra cost of running its own extraction paid off. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But extraction is never perfect. Some boilerplate gets through, and some real content, like a table or a block of code, can be lost. Llama 3's team built its own HTML parser, tuned to remove boilerplate while keeping the content, and took particular care to keep the structure of math and code, including the alt text of images that contained equations. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "language-identification",
+      "level": 2,
+      "title": "Language Identification"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Next, each document gets a language label. Many pipelines, including CCNet, FineWeb and Llama 3's, use fastText's classifier, which looks at character n-grams and gives a score for each of 176 languages. "
+        },
+        {
+          "text": "Wenzek et al., 2020, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb, for example, kept a document only if fastText scored it as English with at least 0.65. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The label is still a model's guess, though. Short pages, pages that mix languages and pages full of English boilerplate are all easy to get wrong. And those errors cost low-resource languages the most, because they have the least text to lose."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "quality-filtering",
+      "level": 2,
+      "title": "Quality Filtering"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now comes the hardest step, deciding which documents are worth training on."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But what does quality even mean here?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is no single answer. In practice, it means something like \"looks like the text we want the model to learn from\", and every filter defines that in its own way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The simplest filters are hand-written rules. C4, the corpus behind T5, kept only lines that ended in a terminal punctuation mark, and dropped pages with fewer than five sentences. It also removed any page that contained a curly bracket, the phrase \"lorem ipsum\", or a word from a list of bad words. "
+        },
+        {
+          "text": "Raffel et al., 2020, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.10683"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gopher's MassiveText used rules like these too. It removed documents with fewer than 50 or more than 100,000 words, and documents that did not contain at least two common English words such as \"the\", \"of\" or \"and\". That last rule is a cheap way to catch pages that look English but contain no real sentences. "
+        },
+        {
+          "text": "Rae et al., 2021, Appendix A.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2112.11446"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Rules like these are cheap and easy to inspect. But each one also throws away text we might want. The curly-bracket rule removes code, and the punctuation rule drops list items, table rows and headings, which rarely end in a full stop. Dodge and colleagues measured one such cost in C4. Its bad-words list removed documents in African American English and Hispanic-aligned English at much higher rates, 42% and 32%, than documents in White-aligned English, at 6.2%. "
+        },
+        {
+          "text": "Dodge et al., 2021, Section 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.08758"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a filter is a policy choice as much as a cleaning step. The RefinedWeb authors made a similar point when they found that word-based rules like C4's can block medical and legal pages. "
+        },
+        {
+          "text": "Penedo et al., 2023, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The other family of filters uses a model. "
+        },
+        {
+          "text": "Perplexity filtering",
+          "kind": "strong"
+        },
+        {
+          "text": " trains a small language model on a trusted corpus, often Wikipedia, and scores each document by how surprising that model finds it. CCNet did this with a separate n-gram model for each language, and split each language into a head, a middle and a tail by score. "
+        },
+        {
+          "text": "Wenzek et al., 2020, Section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But a low perplexity means \"looks like Wikipedia\", not \"is good\". The CCNet authors noticed that blog comments and specialized forums with their own jargon ended up in the tail, even when they were perfectly valid text. So they kept the scores and left the decision to whoever used the data. "
+        },
+        {
+          "text": "Wenzek et al., 2020, Section 5.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Classifier filtering",
+          "kind": "strong"
+        },
+        {
+          "text": " trains a model to tell the kind of text we want from everything else. GPT-3's filter was a logistic regression trained to separate curated text, such as WebText, Wikipedia and books, from raw Common Crawl. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Interestingly, it did not simply keep the documents above a threshold. Each document survived with a probability that grew with its score, so mostly high-scoring documents were kept, but some lower-scoring ones were too. The authors did this on purpose, to keep some text that looked different from the curated sources. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LLaMA used a classifier that predicted whether a page would be cited as a reference on Wikipedia. And Llama 3 went a step further. Its team asked Llama 2 to judge whether sample documents met a set of quality requirements, then trained a much smaller DistilRoberta model on those judgments, so it could score the whole corpus cheaply. "
+        },
+        {
+          "text": "Touvron et al., 2023a, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb-Edu took the same idea in one specific direction. Llama 3 70B Instruct rated 460,000 web pages for their educational quality, a small model learned to predict those ratings, and the resulting filter kept 1.3 trillion of FineWeb's 15 trillion tokens. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RefinedWeb, on the other hand, chose not to use learned filters at all, apart from language identification. Its authors wanted to avoid the biases a learned model can bring in, so they relied on simple rules and strict deduplication. "
+        },
+        {
+          "text": "Penedo et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So both families can work, and neither one defines quality by itself. Every filter is a proxy, and the only way to know whether it helps is to test it."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "personal-information-and-safety",
+      "level": 2,
+      "title": "Personal Information and Safety"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Some filtering is not about quality at all. Pipelines also try to remove adult content, unsafe sites and personal information."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These steps are usually narrower than their names suggest. FineWeb's public release anonymized email addresses and public IP addresses using patterns, and Llama 3's pipeline removed whole domains known to contain a lot of personal information. Neither step guarantees that every piece of personal information is gone. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So it is better to describe exactly what such a step does, and to check samples of what it misses, than to call a corpus free of personal data."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "testing-a-filter",
+      "level": 2,
+      "title": "Testing a Filter"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how do we know whether a filter actually helps?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We train the same model twice, once on data with the filter and once without, and compare. Everything else stays fixed, the architecture, the number of training tokens and the evaluations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb did exactly this, many times over. Its ablation models had 1.71 billion parameters and were trained on about 28 billion tokens per run, with two runs per version of the data, each on a different random sample and seed. The benchmarks were chosen because they gave a stable signal at that small scale. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is how they made some of their less obvious choices. C4's terminal-punctuation rule gave the biggest single boost on HellaSwag, but it removed about 30% of the tokens. So they dropped it. Instead, they designed three new rules that together removed about 22% of the tokens and raised their average score by about 1%. "
+        },
+        {
+          "text": "Penedo et al., 2024, Sections 3.5 and 3.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RefinedWeb ran the same kind of comparison with 1-billion-parameter models trained on 27 billion tokens. Raw web data scored 52.7% on their average of tasks, filtering raised that to 54.3%, and deduplication to 56.2%. In the same setup, The Pile scored 53.4% and C4 55.7%. "
+        },
+        {
+          "text": "Penedo et al., 2023, Table 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But they also found that filtering did not help every dataset. Their filters slightly lowered the score of one OSCAR release, while deduplication helped every dataset they tried. "
+        },
+        {
+          "text": "Penedo et al., 2023, Table 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are small models and one set of benchmarks, so the numbers are not universal. The habit is what carries over. A filter is a hypothesis, and a matched comparison is how we test it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is one more thing to watch in such a test. A strict filter can leave too little data. If a filter keeps only 20 billion tokens and we plan to train on 100 billion, the model will read that text five times. So comparing it with 100 billion mostly fresh tokens tests the filter and the repetition at the same time."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "deduplication",
+      "level": 2,
+      "title": "Deduplication"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The web repeats itself constantly. The same article appears on mirrors and aggregators, the same template fills thousands of pages, and the same disclaimer sits at the bottom of every page of a site."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If all those copies go into training, the repeated text gets far more weight than anything else. Lee and colleagues found one 61-word sentence that appeared 61,036 times in C4. "
+        },
+        {
+          "text": "Lee et al., 2022, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And that repetition has measurable effects. Models trained on their deduplicated datasets produced memorized training text about ten times less often, and needed fewer training steps to reach the same or better accuracy. "
+        },
+        {
+          "text": "Lee et al., 2022, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Duplicates come in a few different forms, though, and each one needs its own method."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Exact duplicates",
+          "kind": "strong"
+        },
+        {
+          "text": " are the easy case. We hash every document and group the ones with equal hashes. This scales well, because the hashes can be sorted or split across many machines, and it can be done on URLs first. Llama 3, for example, kept only the most recent version of each URL. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even here, \"identical\" is a choice. Normalizing whitespace or case before hashing catches more copies, but for code, where formatting can carry meaning, it may merge files that are actually different."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Repeated passages",
+          "kind": "strong"
+        },
+        {
+          "text": " are copies of a stretch of text inside otherwise different documents, like a shared footer or a quoted paragraph. C4 kept only one copy of any three-sentence span that appeared more than once, and Lee and colleagues used suffix arrays to find every repeated span of at least 50 tokens. "
+        },
+        {
+          "text": "Raffel et al., 2020, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.10683"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Lee et al., 2022, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 removed lines that appeared more than 6 times in each bucket of 30 million documents. Its team noticed that this also removed some frequent high-quality text, but the step still improved their evaluations. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Near duplicates",
+          "kind": "strong"
+        },
+        {
+          "text": " are the hard case. Two pages from a travel site might differ only in a destination or a month. Their hashes are completely different, but the pages are almost the same."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To catch them, we first need a way to measure how similar two documents are. So we cut each document into overlapping groups of words, called "
+        },
+        {
+          "text": "shingles",
+          "kind": "strong"
+        },
+        {
+          "text": ", and compare the two sets."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step through the example below, from the two pages to the shingles they share and then the ones that differ."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Two templated pages that differ in one word, cut into overlapping three-word shingles. They share 8 of their 10 distinct shingles, so their Jaccard similarity is 0.8.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The usual measure is the "
+        },
+        {
+          "text": "Jaccard similarity",
+          "kind": "strong"
+        },
+        {
+          "text": ", the number of shingles two documents share divided by the number of distinct shingles across both,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "J(A, B) = \\frac{|A \\cap B|}{|A \\cup B|}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the example, the two pages share 8 of their 10 distinct shingles, so "
+        },
+        {
+          "kind": "math",
+          "text": "J = 0.8"
+        },
+        {
+          "text": ". A changed word only affects the shingles that contain it, which is why near duplicates still score high."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But how do we compare billions of documents with each other?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparing every pair is out of the question. The Pile's authors estimated that a simple comparison of all pairs in their data would have taken several hundred thousand years. "
+        },
+        {
+          "text": "Gao et al., 2020, Appendix D.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.00027"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The trick is "
+        },
+        {
+          "text": "MinHash",
+          "kind": "strong"
+        },
+        {
+          "text": ". We take a hash function, apply it to every shingle in a document, and keep only the smallest value. Then we do the same for the other document, with the same hash function. The two smallest values match only when the shingle with the smallest hash across both documents is one they share. And since a good hash function puts the shingles in a random order, that happens with probability equal to the Jaccard similarity. "
+        },
+        {
+          "text": "Penedo et al., 2024, Appendix E.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So with many hash functions, the fraction of matches estimates "
+        },
+        {
+          "kind": "math",
+          "text": "J"
+        },
+        {
+          "text": ". Each document is summarized by a short "
+        },
+        {
+          "text": "signature",
+          "kind": "strong"
+        },
+        {
+          "text": ", the list of its smallest hashes, and from then on we only compare signatures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The example below checks the five hash functions one at a time. Step through them and watch which shingle each page keeps, then how each result changes the estimate."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Five hash functions, each putting the ten shingles in a different random order. Each page keeps the first of its own shingles, and the two picks agree only when a shared shingle comes first. Here 3 of 5 agree, an estimate of 0.6 for a true Jaccard of 0.8.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is the same idea in a few lines of Python, with one seeded hash for each hash function."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import hashlib\n\ndef shingles(text, n=3):\n    words = text.split()\n    return {\" \".join(words[i:i + n]) for i in range(len(words) - n + 1)}\n\ndef minhash(shingle_set, num_hashes):\n    signature = []\n    for seed in range(num_hashes):\n        salt = seed.to_bytes(16, \"little\")            # each seed gives a different hash function\n        hashes = [hashlib.blake2b(s.encode(), digest_size=8, salt=salt).digest() for s in shingle_set]\n        signature.append(min(hashes))                 # keep the smallest\n    return signature\n\na = shingles(\"flights to paris from new york leave every day in may\")\nb = shingles(\"flights to paris from new york leave every day in june\")\nprint(len(a & b) / len(a | b))                         # exact Jaccard, 0.8\n\nfor k in (10, 112, 1000):\n    sig_a, sig_b = minhash(a, k), minhash(b, k)\n    print(k, sum(x == y for x, y in zip(sig_a, sig_b)) / k)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For this pair, 10 hash functions estimate 0.6, 112 estimate 0.79, and 1,000 estimate 0.80. GPT-3 and The Pile used 10 hashes per document, and FineWeb used 112. So more hashes give a better estimate, at a higher cost. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Gao et al., 2020, Appendix D.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.00027"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Penedo et al., 2024, Appendix E.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Signatures make each comparison cheap, but there are still far too many pairs. So the last step, "
+        },
+        {
+          "text": "locality-sensitive hashing",
+          "kind": "strong"
+        },
+        {
+          "text": ", splits each signature into bands of a few hashes. Two documents become candidates only if every hash in at least one band matches, and only those candidates get compared."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb used 112 hashes in 14 bands of 8. Two documents with Jaccard similarity "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " then match all 8 hashes of a band with probability "
+        },
+        {
+          "kind": "math",
+          "text": "s^8"
+        },
+        {
+          "text": ", and at least one of the 14 bands with probability"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "P(\\text{match}) = 1 - (1 - s^8)^{14}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That flags a pair about 56% of the time at "
+        },
+        {
+          "kind": "math",
+          "text": "s = 0.7"
+        },
+        {
+          "text": ", 77% at 0.75 and 92% at 0.8. "
+        },
+        {
+          "text": "Penedo et al., 2024, Appendix E.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choose a similarity below, or move the slider, to compare the two settings at the same point. The dots mark that pair on each curve."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The chance that two pages are flagged as duplicates, against their Jaccard similarity, for FineWeb's 14 bands of 8 hashes and Lee et al.'s 450 bands of 20. Both cut in near 0.75, and the 9,000 hashes give a much sharper cutoff.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lee and colleagues used 9,000 hashes in 450 bands of 20, which gives a much sharper cutoff around a similar point. They also checked each candidate pair with a slower edit similarity, and treated only pairs above 0.8 as duplicates. "
+        },
+        {
+          "text": "Lee et al., 2022, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Finally, documents that match are grouped into clusters, and one document from each cluster is kept. In C4, Lee and colleagues found about 1.8 million clusters with just two documents, but also 280 clusters with more than 5,000 documents each. Most of the duplicates they looked at were automatically generated pages, like the results of sports games. "
+        },
+        {
+          "text": "Lee et al., 2022, Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So should we always remove as many duplicates as we can?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Not necessarily. FineWeb first deduplicated all 96 crawls against each other. In the oldest crawls, that removed as much as 90% of the data, and models trained on what was left barely improved. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When the authors looked closer, the 10% that survived from one old crawl was actually worse than the 90% that had been removed, with more ads, keyword lists and badly formatted text. Their hypothesis is that most of the gain comes from removing very large clusters of duplicates, while removing pages that recur only a handful of times can hurt. So they deduplicated each crawl on its own instead, and that version matched RefinedWeb's performance. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Pythia authors saw something similar on The Pile. Near deduplication shrank it from about 300 billion to 207 billion tokens, but it brought no clear benefit to language modeling performance. "
+        },
+        {
+          "text": "Biderman et al., 2023, Sections 2.2 and 2.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2304.01373"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So deduplication reliably removes the worst repetition, but how far to take it still has to be tested like any other filter."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "keeping-evaluation-data-out",
+      "level": 3,
+      "title": "Keeping Evaluation Data Out"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Duplicates matter in one more place, between the training data and the evaluation data. If a benchmark question is in the training set, a high score may just mean the model remembers it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lee and colleagues found overlap between training and validation data in every dataset they studied, affecting over 4% of the validation examples in some of them. So whenever a duplicate spanned two splits, they kept the copy in the validation or test set and removed it from training. "
+        },
+        {
+          "text": "Lee et al., 2022, Sections 5 and 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same goes for our own validation split. If we assign whole documents, or whole duplicate clusters, to a split before cutting anything into training windows, two halves of one page cannot end up on both sides."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-3's authors tried to remove every passage that shared a 13-word sequence with any benchmark they evaluated. They cut out the matching words plus 200 characters around them, and dropped documents that broke into more than 10 pieces. But they ignored 13-word sequences that appeared in more than 10 training documents, because those were mostly common phrases and legal boilerplate. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix C",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even so, a bug meant that only part of the overlap was removed, and retraining was too expensive. So they built \"clean\" versions of each benchmark instead and compared the scores. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That shows both sides of the problem. An exact 13-word match catches copies but misses paraphrases, and it flags harmless shared phrases too. This is one reason Sainz and colleagues argue that the real extent of contamination is unknown, because it is so hard to measure. "
+        },
+        {
+          "text": "Sainz et al., 2023, Abstract",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.18018"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a practical pipeline records what it checked, with which method, and what it removed. How overlap affects the reported scores is the subject of "
+        },
+        {
+          "text": "Benchmark Contamination",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#benchmark-contamination",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And removing accidental copies is different from repeating text on purpose. After deduplication, we may still decide to read a small, valuable source several times. The difference is that the repetition is now a choice we can see and control."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-mixing",
+      "level": 1,
+      "title": "Data Mixing"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once the sources are cleaned, we have to decide how much of each one to use."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The simplest option is to sample in proportion to size. But then the largest source dominates, and every small source, however useful, barely appears."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So most recipes set a "
+        },
+        {
+          "text": "sampling weight",
+          "kind": "strong"
+        },
+        {
+          "text": " for each source instead. GPT-3 drew 60% of its training examples from filtered Common Crawl, 22% from WebText2, 8% from each of its two book collections, and 3% from Wikipedia. Those weights were deliberately not proportional to size. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Dataset"
+            }
+          ],
+          [
+            {
+              "text": "Tokens"
+            }
+          ],
+          [
+            {
+              "text": "Weight in training mix"
+            }
+          ],
+          [
+            {
+              "text": "Epochs over 300B tokens"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Common Crawl (filtered)"
+            }
+          ],
+          [
+            {
+              "text": "410 billion"
+            }
+          ],
+          [
+            {
+              "text": "60%"
+            }
+          ],
+          [
+            {
+              "text": "0.44"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "WebText2"
+            }
+          ],
+          [
+            {
+              "text": "19 billion"
+            }
+          ],
+          [
+            {
+              "text": "22%"
+            }
+          ],
+          [
+            {
+              "text": "2.9"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Books1"
+            }
+          ],
+          [
+            {
+              "text": "12 billion"
+            }
+          ],
+          [
+            {
+              "text": "8%"
+            }
+          ],
+          [
+            {
+              "text": "1.9"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Books2"
+            }
+          ],
+          [
+            {
+              "text": "55 billion"
+            }
+          ],
+          [
+            {
+              "text": "8%"
+            }
+          ],
+          [
+            {
+              "text": "0.43"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Wikipedia"
+            }
+          ],
+          [
+            {
+              "text": "3 billion"
+            }
+          ],
+          [
+            {
+              "text": "3%"
+            }
+          ],
+          [
+            {
+              "text": "3.4"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The token column is the stored corpus, the weight is the share of training examples drawn from each source, and the last column is how many times each source was read over 300B training tokens. From ",
+          "kind": "em"
+        },
+        {
+          "text": "Brown et al., 2020, Table 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The last column shows the result. Over 300 billion training tokens, Wikipedia was read 3.4 times, while filtered Common Crawl was read 0.44 times, so most of it was never seen at all. The authors described this as accepting a little overfitting in return for higher-quality data. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that the weights add up to 101%, because of rounding. They count training examples, not tokens, but since every example was a full 2,048-token sequence, the two are close. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LLaMA made similar choices. Common Crawl was 67% of its mixture and Wikipedia only 4.5%, but over 1.4 trillion tokens, Wikipedia was read 2.45 times and books 2.23 times. GitHub code, also at 4.5%, was read only 0.64 times. "
+        },
+        {
+          "text": "Touvron et al., 2023a, Table 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make the arithmetic concrete, suppose we have 500 billion tokens of web text and 5 billion of Wikipedia, and we want Wikipedia to be 10% of training."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If we use all the web text once, Wikipedia has to be 10% of the total, so it needs about 55.6 billion tokens, and its 5 billion tokens are read about 11 times. If we instead fix the budget at 500 billion, we take 450 billion web tokens and 50 billion from Wikipedia, which reads Wikipedia 10 times."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step through both choices below. The stored corpus stays the starting point, and the bars show how much text training actually reads."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Two ways to give a 5B-token source a 10% share. Keeping all 500B web tokens reads Wikipedia 11.1 times, and a fixed 500B budget reads it 10 times. Either way, the extra share comes from repetition, not new text.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In general, if a source holds "
+        },
+        {
+          "kind": "math",
+          "text": "U_i"
+        },
+        {
+          "text": " tokens and gets a share "
+        },
+        {
+          "kind": "math",
+          "text": "w_i"
+        },
+        {
+          "text": " of a budget of "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " training tokens, it is read"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "e_i = \\frac{w_i D}{U_i}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "times on average. A larger share for a small source does not add new text. It only means reading the same text more often."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how many times can we repeat text before it stops helping?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Muennighoff and colleagues measured this directly. With a fixed compute budget, training for up to 4 epochs on repeated data gave almost the same loss as fresh data. Their 8.7 billion parameter model trained for four epochs ended with only 0.5% higher validation loss than one trained on unique data. "
+        },
+        {
+          "text": "Muennighoff et al., 2023, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Beyond that, each extra pass was worth less. In their fit, repetition kept giving meaningful gains up to about 16 epochs, and after that the returns fell off very quickly. "
+        },
+        {
+          "text": "Muennighoff et al., 2023, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So reading a small, high-quality source ten times, like Wikipedia above, is well past the range where repetition is nearly free. That can still be worth it, but it is a trade, and it should be a deliberate one."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Falcon-180B went the other way. Its 3,500 billion-token mixture was designed to avoid upsampling any source, and nearly 85% of it was web data. "
+        },
+        {
+          "text": "Almazrouei et al., 2023, Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.16867"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "code-in-the-mix",
+      "level": 2,
+      "title": "Code in the Mix"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Code is a special case. Even models that are not meant for programming usually include some, and the question is how much."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparing finished models cannot answer that, because they differ in too many ways at once. But Aryabumi and colleagues ran a controlled comparison. They trained six models on 200 billion tokens each, with 0%, 25%, 50%, 75%, 90% and 100% code, and the rest text. "
+        },
+        {
+          "text": "Aryabumi et al., 2024, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2408.10914"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model with 25% code did best at natural-language reasoning, 3.4% better in relative terms than the model with no code. But world knowledge went the other way. It fell slightly at 25% code, by 31% at 75%, and almost entirely at 100%, since a model trained only on code never sees the text that knowledge comes from. "
+        },
+        {
+          "text": "Aryabumi et al., 2024, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2408.10914"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So in their setup, some code helped reasoning, but every percent of code was a percent of something else. LLaMA used 4.5% code, and Llama 3's final mixture had about 17% code, alongside roughly 50% general knowledge, 25% math and reasoning, and 8% multilingual text. "
+        },
+        {
+          "text": "Touvron et al., 2023a, Table 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "learning-the-mixture",
+      "level": 2,
+      "title": "Learning the Mixture"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choosing weights by hand works, but it is mostly intuition. So there have been several attempts to learn them instead."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DoReMi trains two small models. The first is a "
+        },
+        {
+          "text": "reference model",
+          "kind": "strong"
+        },
+        {
+          "text": ", trained on the default mixture. The second, a "
+        },
+        {
+          "text": "proxy model",
+          "kind": "strong"
+        },
+        {
+          "text": ", is trained to do well on whichever domains its loss sits furthest above the reference model's. As it trains, it adjusts the domain weights, and the average of those weights becomes the mixture for the large model. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The reference model is what makes this work. Some domains have a high loss simply because their text is hard to predict, and no amount of training will fix that. Measuring the loss above the reference separates text that is hard from text the proxy has not learned yet. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On The Pile, DoReMi used 280M-parameter models to set the weights for an 8B-parameter model. Compared with The Pile's default weights, it improved average one-shot accuracy by 6.5 percentage points, and reached the baseline's accuracy 2.6 times faster. Finding the weights cost about 8% of the large model's training compute. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The learned weights were not what intuition would suggest. Pile-CC, the web portion, went from 11% to 61% of the mixture, while arXiv fell from 11% to 0.4% and PubMed Central from 11% to 0.5%. And yet the 8B model's perplexity improved on every domain, including the ones that lost weight. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 3.2 and Table 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the weights are not unique either. With a 1B proxy model, DoReMi upweighted OpenWebText2 the most instead of Pile-CC, which suggests that several quite different mixtures can work about equally well. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 took a more empirical route. Its team trained a classifier to sort web data by topic, and used it to downsample categories that are over-represented on the web, such as arts and entertainment. Then they trained several small models on each candidate mixture, used scaling laws to predict how a large model would do with it, and repeated this for many candidates. The best candidate was then checked by training a larger model on it. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A mixture can also change during training, for example by ending on a small set of high-quality data. That is a separate decision, which we will look at in "
+        },
+        {
+          "text": "Domain-Based Phased Training",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives#domain-based-phased-training",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "multilingual-data",
+      "level": 1,
+      "title": "Multilingual Data"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Languages are one more kind of source, and the same mixing question applies to them. But their sizes are far more uneven than most other sources."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In CC-100, the corpus behind XLM-R, English has about 55.6 billion tokens and Swahili about 275 million, a ratio of about 200 to 1. "
+        },
+        {
+          "text": "Conneau et al., 2020, Appendix A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Large models are still mostly English. Llama 2's authors estimated that 89.7% of its pre-training data was English, with 8.4% of unknown language, partly code. And Llama 3 put about 8% multilingual tokens in its final mixture. "
+        },
+        {
+          "text": "Touvron et al., 2023b, Table 10",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.09288"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BLOOM went much further. Its ROOTS corpus covered 46 natural languages and 13 programming languages, in 1.61 TB of text. "
+        },
+        {
+          "text": "BigScience Workshop, 2022, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.05100"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even there, the sizes were very uneven. The Indo-European and Sino-Tibetan language families together made up about 1,322 GB, while the whole Niger-Congo family had about 0.4 GB. "
+        },
+        {
+          "text": "BigScience Workshop, 2022, Figure 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.05100"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So does adding languages hurt English?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It depends. Languages share the same parameters, so what a model learns in one language can carry over to another. Conneau and colleagues found that adding languages helps low-resource languages at first. But for a fixed model size, more languages eventually leave less capacity for each one, and performance drops. They called this the "
+        },
+        {
+          "text": "curse of multilinguality",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Conneau et al., 2020, Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the language weights matter, and one common way to set them is to raise each language's share to a power before normalizing. If "
+        },
+        {
+          "kind": "math",
+          "text": "p_i"
+        },
+        {
+          "text": " is language "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "'s share of the stored text, it is sampled with probability"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "q_i = \\frac{p_i^{\\alpha}}{\\sum_j p_j^{\\alpha}}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 1"
+        },
+        {
+          "text": ", this is plain proportional sampling. And as "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " moves toward 0, the shares flatten toward equal. "
+        },
+        {
+          "text": "Lample and Conneau, 2019, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1901.07291"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "XLM used "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 0.5"
+        },
+        {
+          "text": ". XLM-R tested several values and found that higher values helped the high-resource languages and lower values the low-resource ones, with 0.3 the best overall. mT5 also settled on 0.3, after comparing it with mBERT's 0.7 and the 0.2 of an earlier translation model. "
+        },
+        {
+          "text": "Lample and Conneau, 2019, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1901.07291"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Conneau et al., 2020, Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Xue et al., 2021, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2010.11934"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You will also see this written as "
+        },
+        {
+          "text": "temperature sampling",
+          "kind": "strong"
+        },
+        {
+          "text": ", with "
+        },
+        {
+          "kind": "math",
+          "text": "q_i \\propto p_i^{1/T}"
+        },
+        {
+          "text": ". It is the same rule with "
+        },
+        {
+          "kind": "math",
+          "text": "T = 1/\\alpha"
+        },
+        {
+          "text": ", so a temperature above 1 flattens the mix."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive below applies this rule to six CC-100 languages. Each one gets two bars. The outline is its share of the stored text, and the filled bar is its share of training. Try the four published values and watch what happens to Swahili."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The badge on the right counts how many times each language's text is read, if we train on exactly as many tokens as the six languages hold together. Its colors follow Muennighoff and colleagues' limits from earlier, green up to 4 passes, yellow up to 16, and pink beyond that."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These shares are computed within the six languages only, so they are not XLM-R's actual mix, which covered 100 languages. "
+        },
+        {
+          "text": "Conneau et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Six CC-100 languages with their shares of the stored text and of training for a chosen exponent α, and how many times each language's text is read",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The catch is the same as before. A larger share for Swahili does not create more Swahili text. At "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 0.3"
+        },
+        {
+          "text": ", Swahili's 275 million tokens are read about 21 times, past both the 4 epochs that Muennighoff and colleagues found nearly free and the roughly 16 after which their returns fell off sharply. "
+        },
+        {
+          "text": "Muennighoff et al., 2023, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the extra share has to come from somewhere. English falls from 61% of the stored text to 31% of training, so on average its text is read only about half a time."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Filtering needs the same care across languages. A perplexity model trained on English Wikipedia says little about Hindi, and Gopher's English stop-word rule would throw away almost every other language. CCNet trained a separate language model for each of 48 languages for this reason. "
+        },
+        {
+          "text": "Wenzek et al., 2020, Section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And small languages have the most to lose from filters designed for big ones. CCNet's authors showed what that text can be worth. A BERT model trained on Urdu Wikipedia did about as well on XNLI as a model that was never pre-trained, because Urdu Wikipedia is so small, while their filtered Common Crawl data gave a 7-point improvement. "
+        },
+        {
+          "text": "Wenzek et al., 2020, Section 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 handled this by deduplicating and filtering separately within each language, with language-specific heuristics, and by ranking multilingual documents with a multilingual classifier based on Llama 2. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-documents-to-training-sequences",
+      "level": 1,
+      "title": "From Documents to Training Sequences"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The last step turns the cleaned, mixed text into the fixed-length sequences the model actually trains on."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We tokenize each document, add an end-of-text token, and join the documents into one long stream. Then we cut the stream into sequences of the context length. This is "
+        },
+        {
+          "text": "packing",
+          "kind": "strong"
+        },
+        {
+          "text": ", and it is what we did with short stories in "
+        },
+        {
+          "text": "GPT-2 from Scratch",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch#inputs-and-shifted-targets",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ". No space is wasted on padding, but one sequence can now hold the end of one document and the start of the next."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the example below to follow three documents into two sequences, then compare the attention masks. In each grid, a row is the token making a prediction and a column is a token it could attend to."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Three documents packed into sequences of 8 tokens. With a causal mask alone, the start of document 2 can attend to document 1, shown in pink. A document mask blocks those positions.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So can a token attend to the previous document?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With a plain causal mask, yes. GPT-3 trained this way, and relied on the end-of-text token to tell the model that the text after it is unrelated. "
+        },
+        {
+          "text": "Brown et al., 2020, Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 instead added a mask that blocks attention between different documents in the same sequence. Its authors found that this made little difference in standard pre-training, but that it mattered when they continued training on very long sequences. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the end-of-text token, the attention mask and the positions that count toward the loss are all part of the data recipe. They should be written down, rather than left as defaults in a data loader."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And that loader has one more job. Versioned shards, checksums and a recorded sampling order make its inputs auditable. To resume at the intended next batch after a crash, the training checkpoint also needs the loader position and relevant random state. "
+        },
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " explains how to restore them across the participating ranks."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "Putting It Together"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the data side of a training run comes down to a handful of decisions. Which crawls and sources go in, how the text is extracted, which filters run and in what order, how duplicates are found, how much of each source is sampled, and how it is packed into sequences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "None of these has a universal right answer. A filter can remove useful text along with the junk, aggressive deduplication can leave the worst pages behind, and a larger share for a small source means reading it again and again."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the useful habit is to measure. Keep the stored corpus separate from what training actually reads. Look at what each filter removes, keep evaluation data out, and test each choice with a matched comparison before trusting it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With a corpus ready, the next problem is moving it through a model that is spread over thousands of accelerators. That is where "
+        },
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " picks up."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Common Crawl, Overview",
+                "kind": "link",
+                "href": "https://commoncrawl.org/overview"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Common Crawl, August 2026 Crawl Archive Now Available",
+                "kind": "link",
+                "href": "https://commoncrawl.org/blog/august-2026-crawl-archive-now-available"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Penedo et al., The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.17557"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Language Models are Unsupervised Multitask Learners",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gao et al., The Pile: An 800GB Dataset of Diverse Text for Language Modeling",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2101.00027"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Together Computer, RedPajama-Data-1T",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Penedo et al., The RefinedWeb Dataset for Falcon LLM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.01116"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Llama Team, The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Villalobos et al., Will We Run Out of Data? Limits of LLM Scaling Based on Human-Generated Data",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2211.04325"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gerstgrasser et al., Is Model Collapse Inevitable? Breaking the Curse of Recursion by Accumulating Real and Synthetic Data",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.01413"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wenzek et al., CCNet: Extracting High Quality Monolingual Datasets from Web Crawl Data",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.00359"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Almazrouei et al., The Falcon Series of Open Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.16867"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Raffel et al., Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.10683"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rae et al., Scaling Language Models: Methods, Analysis & Insights from Training Gopher",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2112.11446"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dodge et al., Documenting Large Webtext Corpora: A Case Study on the Colossal Clean Crawled Corpus",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.08758"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Open and Efficient Foundation Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lee et al., Deduplicating Training Data Makes Language Models Better",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2107.06499"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Biderman et al., Pythia: A Suite for Analyzing Large Language Models Across Training and Scaling",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2304.01373"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sainz et al., NLP Evaluation in Trouble: On the Need to Measure LLM Data Contamination for Each Benchmark",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2310.18018"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Muennighoff et al., Scaling Data-Constrained Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.16264"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Aryabumi et al., To Code, or Not To Code? Exploring Impact of Code in Pre-training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2408.10914"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xie et al., DoReMi: Optimizing Data Mixtures Speeds Up Language Model Pretraining",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.10429"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Conneau et al., Unsupervised Cross-lingual Representation Learning at Scale",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.02116"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., Llama 2: Open Foundation and Fine-Tuned Chat Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.09288"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "BigScience Workshop, BLOOM: A 176B-Parameter Open-Access Multilingual Language Model",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2211.05100"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lample and Conneau, Cross-lingual Language Model Pretraining",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1901.07291"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xue et al., mT5: A Massively Multilingual Pre-trained Text-to-Text Transformer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2010.11934"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

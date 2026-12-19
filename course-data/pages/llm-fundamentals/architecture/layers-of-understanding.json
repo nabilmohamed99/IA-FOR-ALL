@@ -1,0 +1,2541 @@
+{
+  "id": "llm-fundamentals/architecture/layers-of-understanding",
+  "title": "Layers of Understanding",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "the previous chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ", attention gave each position an update built from the positions it can see. At “sat”, that update drew on “The”, “cat” and “sat” itself, and a residual addition brought it back into the representation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But attention on its own is not a Transformer block. Each block also passes every position through a small neural network, the "
+        },
+        {
+          "text": "feed-forward network",
+          "kind": "strong"
+        },
+        {
+          "text": ", and uses "
+        },
+        {
+          "text": "residual connections",
+          "kind": "strong"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "normalization",
+          "kind": "strong"
+        },
+        {
+          "text": " to keep a deep stack trainable. Then blocks like this are stacked, 12 of them in the smallest GPT-2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This chapter puts those pieces together. We start with what stacking layers does, then look at each part of the block, assemble it, and follow the stack all the way to a prediction. Finally, we see how that prediction becomes a training signal, and where the rest of the course picks up from there."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-information-flows-through-layers",
+      "level": 1,
+      "title": "How Information Flows Through Layers"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's stay with “The cat sat on the mat”. For this illustration, we will treat each word as one token, as we did in the attention example."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Every position has a representation in every layer. Within one attention operation, queries, keys, and values come from the representations entering that operation. A position does not immediately use another position's newly computed output from the same operation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So information can travel through intermediate positions across successive layers. In one possible route, “sat” receives information from “cat” in layer 1. In layer 2, “on” receives information from the updated representation at “sat”, and in layer 3, “mat” receives information from the updated representation at “on”."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below traces that route by itself, one layer at a time. Then switch to the second view and click any box to see every box that can reach it, or show the direct connection from “cat” to “mat”."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Six positions in the input and three layers, showing one route from cat to mat and every box that can reach a chosen one",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each step carries information from an earlier position to a later one, so it respects the causal mask. And each layer can also use other permitted connections. “mat” could attend directly to “cat” in the first layer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice what depth changes and what it does not. After layer 1, “mat” can already draw on all six positions, so more layers add no new ones. They add routes, more ways for information from one position to be combined with other information before it arrives."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is a possible route through the computation, not a measured trace of how a particular model processes this sentence. The point is that later layers can combine information that earlier layers have already combined. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 3.2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model is not copying words from one position to another. It transforms numerical representations. We have seen how attention connects positions, but we also need to understand how each update joins the representation that is already there."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-residual-connection",
+      "level": 1,
+      "title": "The Residual Connection"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Stacking more layers does not automatically help. He et al. (2016) found that a plain 56-layer network, one without shortcuts, had higher error on CIFAR-10 than a 20-layer one, even on its own training data. So the problem was not overfitting. The deeper network could in principle have copied the shallower one and passed its input through the extra layers unchanged. Training just did not find that solution. "
+        },
+        {
+          "text": "He et al., 2016, Section 1 and Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1512.03385"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Residual connections",
+          "kind": "strong"
+        },
+        {
+          "text": " give the computation a direct path around a transformation. If the input is "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " and the transformation produces "
+        },
+        {
+          "kind": "math",
+          "text": "F(x)"
+        },
+        {
+          "text": ", the result is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = x + F(x)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This lets the transformation learn an update to the representation. If the update is zero, the input passes through unchanged. He et al. argued that pushing an update toward zero is easier than making a stack of layers reproduce its own input. "
+        },
+        {
+          "text": "He et al., 2016, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1512.03385"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same direct path also gives gradients a route around the transformation during training. In a follow-up paper, the same authors showed that when the shortcut simply copies its input, the gradient reaching any layer includes a term passed straight back from the last layer. So it is unlikely to cancel out, even when the weights are small. We saw how gradients drive training in "
+        },
+        {
+          "text": "the introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "He et al., 2016b, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1603.05027"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The residual connection for sat. Attention reads sat's input and returns an update, and the update is added back to the input.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The figure repeats the update from "
+        },
+        {
+          "text": "the attention chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#updating-the-token-representation",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". Attention produced an update for “sat”, and the residual connection added it to the input, so the first coordinate went from "
+        },
+        {
+          "kind": "math",
+          "text": "0.3"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "0.3 + 0.094 = 0.394"
+        },
+        {
+          "text": ". In a full block, the feed-forward network then adds a second update in the same way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is one limit to the idea of preserving the input. The two vectors are added together, so they do not remain separate copies that later layers can always recover. An update can reinforce, reduce, or even cancel a component. The residual connection provides a direct path, but it does not guarantee that all information survives unchanged."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In a Transformer block, residual connections wrap both the attention sublayer and the feed-forward sublayer. Each update must have the same shape as the representation it is added to. We will put these pieces together after looking at normalization and the feed-forward network."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "layer-normalization",
+      "level": 1,
+      "title": "Layer Normalization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As transformations and residual updates accumulate, the scale of the values can vary. "
+        },
+        {
+          "text": "Layer normalization",
+          "kind": "strong"
+        },
+        {
+          "text": " gives the next operation an input with a more controlled scale by normalizing the features within each token's vector. It was introduced as a way to help stabilize neural network training. "
+        },
+        {
+          "text": "Ba et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1607.06450"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a vector "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " with "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " features, we first calculate its mean and variance."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mu = \\frac{1}{d}\\sum_{i=1}^{d}x_i, \\qquad \\sigma^2 = \\frac{1}{d}\\sum_{i=1}^{d}(x_i-\\mu)^2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then we subtract the mean, divide by the square root of the variance plus a small positive number "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": ", and apply a learned scale and shift."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{LN}(x)_i = \\gamma_i\\frac{x_i-\\mu}{\\sqrt{\\sigma^2+\\epsilon}}+\\beta_i"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The small "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " keeps the denominator nonzero. Each feature has its own learned gain "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma_i"
+        },
+        {
+          "text": " and bias "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_i"
+        },
+        {
+          "text": ". Within one LayerNorm module, those parameters are shared across token positions, but each token gets its own mean and variance. We are not averaging across the sentence. "
+        },
+        {
+          "text": "GPT-2 implementation, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "norm",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose a token's vector is "
+        },
+        {
+          "kind": "math",
+          "text": "[2.0, 0.5, -1.0, 1.5]"
+        },
+        {
+          "text": ". Its mean is "
+        },
+        {
+          "kind": "math",
+          "text": "0.75"
+        },
+        {
+          "text": ", its variance is "
+        },
+        {
+          "kind": "math",
+          "text": "1.3125"
+        },
+        {
+          "text": ", and its standard deviation is approximately "
+        },
+        {
+          "kind": "math",
+          "text": "1.14564"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see just the normalization step, let "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma_i=1"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_i=0"
+        },
+        {
+          "text": ", and ignore the small "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " for this calculation."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{[2.0,\\ 0.5,\\ -1.0,\\ 1.5]-0.75}{\\sqrt{1.3125}}\n\\approx [1.09,\\ -0.22,\\ -1.53,\\ 0.65]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before the learned scale and shift, the mean is zero and the variance is close to one when "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " is small relative to the original variance. This does not restrict the values to the interval from 0 to 1. They can be negative or greater than one."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The learned gain and bias then let the model adjust each feature's scale and offset. After that step, the output need not have zero mean or unit variance. Normalization helps control the computation, but does not guarantee that training will always be stable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It also removes something. Adding the same amount to every feature raises the mean by that amount, and the subtraction takes it away again. That is why the position signal in "
+        },
+        {
+          "text": "the positional encoding chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": " would vanish in GPT-2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Many recent models, Llama among them, use a simpler variant called "
+        },
+        {
+          "text": "RMSNorm",
+          "kind": "strong"
+        },
+        {
+          "text": ", which skips the mean subtraction and only rescales, so it would keep that shift. We return to it in "
+        },
+        {
+          "text": "Training Objectives and Architectural Details",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Zhang and Sennrich, 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.07467"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below runs these steps on our example vector. Move the sliders, change every feature at once, or switch to RMSNorm."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One four-feature vector before and after normalization, with the mean subtraction and the division by the spread shown as separate steps",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Adding the same amount to every feature leaves the LayerNorm output unchanged, because the mean subtraction removes it. RMSNorm keeps it, since it only divides by the root mean square. Doubling or halving every feature leaves both outputs almost unchanged, because the division undoes the scaling."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-feed-forward-network",
+      "level": 1,
+      "title": "The Feed-Forward Network"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In GPT-2, normalization prepares each position's vector for the next transformation. Attention is one of those transformations. The other is the "
+        },
+        {
+          "text": "feed-forward network",
+          "kind": "strong"
+        },
+        {
+          "text": ", or "
+        },
+        {
+          "text": "FFN",
+          "kind": "strong"
+        },
+        {
+          "text": ". While attention combines information across positions, the FFN applies a learned transformation separately to each token's vector."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same FFN parameters are used at every position within a block. Different blocks have their own parameters. So each token is processed separately here, but it arrives with the context that attention has already brought into its representation. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Inside, the FFN is a small neural network with one "
+        },
+        {
+          "text": "hidden layer",
+          "kind": "strong"
+        },
+        {
+          "text": ". We have not needed hidden layers yet. The network we trained in "
+        },
+        {
+          "text": "the introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " connected its inputs straight to its outputs. So before we look at the FFN itself, let's see what a hidden layer adds, and why it needs something between its linear steps."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "hidden-layers",
+      "level": 2,
+      "title": "Hidden Layers"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose our inputs are just the horizontal and vertical coordinates of a point, and we want to decide which of two groups it belongs to."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Two groups of points that one straight line separates. The line is where a weighted sum of the two coordinates, plus a bias, crosses the threshold.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, a straight boundary can separate the two groups. A model that computes a weighted sum of the two coordinates, adds a bias, and compares the result with a threshold can represent that boundary."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But what happens when one group surrounds the other?"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "No straight line separates these two groups, one inside a ring of the other. A boundary learned by one hidden layer of four ReLU neurons encloses the inner group with straight segments.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "No single straight line can separate the central group from the surrounding ring. The boundary shown here uses several straight segments to enclose the centre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So could we solve this by adding a hidden layer between the inputs and the output?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Open "
+        },
+        {
+          "text": "this version of the playground",
+          "kind": "link",
+          "href": "https://playground.tensorflow.org/#activation=linear&batchSize=10&dataset=circle&regDataset=reg-plane&learningRate=0.03&regularizationRate=0&noise=0&networkShape=4&seed=0.29420&showTestData=false&discretize=false&percTrainData=50&x=true&y=true&xTimesY=false&xSquared=false&ySquared=false&cosX=false&sinX=false&cosY=false&sinY=false&collectStats=false&problem=classification&initZero=false&hideText=false"
+        },
+        {
+          "text": ". It has one hidden layer with four neurons, but its activation is set to "
+        },
+        {
+          "text": "Linear",
+          "kind": "strong"
+        },
+        {
+          "text": ". Try running it. Adding those neurons still does not let the boundary wrap around the central group."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The reason becomes clearer if we write down the calculation. Using row vectors, as we did in the attention chapter, a linear layer computes"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = xW + b"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Strictly speaking, including the bias makes this an "
+        },
+        {
+          "text": "affine",
+          "kind": "em"
+        },
+        {
+          "text": " transformation. Neural network descriptions commonly call it a linear layer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now let the hidden layer compute "
+        },
+        {
+          "kind": "math",
+          "text": "h = xW_1 + b_1"
+        },
+        {
+          "text": ", and the output layer compute "
+        },
+        {
+          "kind": "math",
+          "text": "y = hW_2 + b_2"
+        },
+        {
+          "text": ". Substituting "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " gives"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = (xW_1 + b_1)W_2 + b_2"
+    },
+    {
+      "kind": "math",
+      "value": "y = x(W_1W_2) + (b_1W_2 + b_2)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The product "
+        },
+        {
+          "kind": "math",
+          "text": "W_1W_2"
+        },
+        {
+          "text": " is just another weight matrix, and "
+        },
+        {
+          "kind": "math",
+          "text": "b_1W_2 + b_2"
+        },
+        {
+          "text": " is another bias vector. So the two layers still reduce to "
+        },
+        {
+          "kind": "math",
+          "text": "y = xW' + b'"
+        },
+        {
+          "text": ". Adding more layers of this kind does not change that result."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our classifier, using only the two raw coordinates, a fixed output threshold still gives a straight boundary. We need something between the linear transformations that prevents them from collapsing into one."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "this third playground setup",
+          "kind": "link",
+          "href": "https://playground.tensorflow.org/#activation=relu&batchSize=10&dataset=circle&regDataset=reg-plane&learningRate=0.03&regularizationRate=0&noise=0&networkShape=4&seed=0.29420&showTestData=false&discretize=false&percTrainData=50&x=true&y=true&xTimesY=false&xSquared=false&ySquared=false&cosX=false&sinX=false&cosY=false&sinY=false&collectStats=false&problem=classification&initZero=false&hideText=false"
+        },
+        {
+          "text": ", the hidden layer instead uses "
+        },
+        {
+          "text": "ReLU",
+          "kind": "strong"
+        },
+        {
+          "text": ", a nonlinear activation. This gives the model a way to form a boundary from multiple straight segments. Training still has to find useful weights, so changing the activation does not guarantee a perfect result."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What ReLU, short for Rectified Linear Unit, does is pretty simple."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "f(x) = \\max(0, x)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the output of our linear equation is negative, ReLU forces it to be 0. If it is positive, it leaves it exactly as it is."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine a straight line on a graph. Applying ReLU makes the part below zero flat, while leaving the positive part unchanged. Where the line crosses zero, the result has a "
+        },
+        {
+          "text": "hinge",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One hinge is limited, but a hidden layer contains several neurons with different weights and biases. For a one-dimensional input, each can place a hinge at a different point. Combining their outputs lets the network build a function from several straight pieces."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the visual below, each neuron has a hinge position and an output weight. The plot shows each neuron's output as a dashed line and their sum in yellow. Pick a preset or move the sliders."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Three ReLU neurons with adjustable hinges and weights, their outputs and the piecewise-linear sum",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Between two bends the sum is a straight line, so three neurons give at most four pieces. Every hinge here faces the same way to keep the controls few. A trained layer also learns each neuron's slope and direction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With two input coordinates, those pieces become regions of a surface. A classification threshold through that surface can produce a boundary with corners, like the one surrounding the central group above. A finite ReLU network can approximate curved boundaries this way without drawing an exact smooth circle. Hover over the hidden neurons in the playground to see the different patterns they contribute."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "inside-the-feed-forward-network",
+      "level": 2,
+      "title": "Inside the Feed-Forward Network"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The FFN applies this structure to each token's vector. One linear transformation maps the token's vector into a wider hidden vector. A nonlinear activation is applied, and a second linear transformation maps it back to its original width."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Using row vectors again, we can write this as"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{FFN}(x) = \\phi(xW_1+b_1)W_2+b_2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "\\phi"
+        },
+        {
+          "text": " is the activation function. If the input width is "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " and the hidden width is "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\mathrm{ff}}"
+        },
+        {
+          "text": ", then "
+        },
+        {
+          "kind": "math",
+          "text": "W_1"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "d\\times d_{\\mathrm{ff}}"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "W_2"
+        },
+        {
+          "text": " has shape "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\mathrm{ff}}\\times d"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original Transformer used ReLU. GPT-2 instead uses "
+        },
+        {
+          "text": "GELU",
+          "kind": "strong"
+        },
+        {
+          "text": ", short for Gaussian Error Linear Unit. Its exact definition is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{GELU}(x)=x\\Phi(x)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The function "
+        },
+        {
+          "kind": "math",
+          "text": "\\Phi(x)"
+        },
+        {
+          "text": " is the probability that a standard normal random variable is at most "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": ". Its value rises smoothly from near zero to near one. Multiplying by it gives a smooth activation that allows small negative outputs, rather than setting every negative input to zero."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below plots both activations. Drag the input, zoom in near zero, or show the factor "
+        },
+        {
+          "kind": "math",
+          "text": "\\Phi(x)"
+        },
+        {
+          "text": " that GELU multiplies by."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "ReLU and GELU plotted together, with the value of each at a chosen input and GPT-2's tanh approximation of GELU",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Far from zero the two curves nearly coincide. Near zero they differ, and GELU dips to its lowest value, about "
+        },
+        {
+          "kind": "math",
+          "text": "-0.17"
+        },
+        {
+          "text": " at "
+        },
+        {
+          "kind": "math",
+          "text": "x\\approx-0.75"
+        },
+        {
+          "text": ", before rising."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Although the definition uses a probability function, applying GELU is deterministic. There is no random decision to keep or discard a value. GPT-2 evaluates a standard approximation to this function. "
+        },
+        {
+          "text": "Hendrycks and Gimpel, 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1606.08415"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "GPT-2 implementation, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "gelu",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " and ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "mlp",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One token in GPT-2 small's feed-forward network. Its 768 numbers are multiplied by W1 into 3,072 numbers, passed through GELU, and multiplied by W2 back to 768.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The figure shows the dimensions used by the smallest GPT-2 configuration. The FFN expands a 768-dimensional vector to 3,072 dimensions, applies the activation, and maps the result back to 768 dimensions. Returning to the original width makes residual addition possible. The factor of four is an architectural choice, not a requirement for every language model. "
+        },
+        {
+          "text": "GPT-2 implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This wider hidden vector gives the FFN more learned feature combinations to work with. The nonlinear activation is what prevents its two linear transformations from collapsing into a single one, just as in the hidden layer above. Attention itself is also nonlinear because its weights depend on the inputs through softmax. The FFN adds a different kind of transformation, applied at each position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This part of the block also contains many of its parameters. With "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\mathrm{ff}}=4d"
+        },
+        {
+          "text": ", the two FFN matrices contain "
+        },
+        {
+          "kind": "math",
+          "text": "8d^2"
+        },
+        {
+          "text": " weights. The query, key, value, and output matrices of standard multi-head attention contain "
+        },
+        {
+          "kind": "math",
+          "text": "4d^2"
+        },
+        {
+          "text": " weights in total. So the FFN accounts for two-thirds of those combined matrix weights. This comparison excludes biases, normalization parameters, and the embedding and vocabulary-output layers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Recent models have changed this sublayer in two ways. Llama replaces the activation with "
+        },
+        {
+          "text": "SwiGLU",
+          "kind": "strong"
+        },
+        {
+          "text": ", a gated variant that adds a third weight matrix. And in a "
+        },
+        {
+          "text": "mixture of experts",
+          "kind": "strong"
+        },
+        {
+          "text": ", each block holds several FFNs and a router sends each token to a few of them. Mixtral, for example, has eight per block and uses two. We return to both in "
+        },
+        {
+          "text": "Training Objectives and Architectural Details",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "Mixture of Experts",
+          "kind": "link",
+          "href": "/en/advanced/mixture-of-experts/mixture-of-experts-moe",
+          "lessonId": "advanced/mixture-of-experts/mixture-of-experts-moe"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Jiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.04088"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-complete-transformer-block",
+      "level": 1,
+      "title": "The Complete Transformer Block"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now put these operations together. Their ordering varies between architectures. The original Transformer applied layer normalization after each residual addition. GPT-2 uses "
+        },
+        {
+          "text": "Pre-Norm",
+          "kind": "strong"
+        },
+        {
+          "text": ", which applies normalization before each attention or FFN transformation. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "GPT-2 implementation, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "block",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the GPT-2 ordering, one block works through the following steps."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Normalize the incoming representations."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Apply multi-head causal attention, using earlier positions and the current position."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Add the attention update to the incoming representations."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Normalize this updated result using a second LayerNorm."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Apply the FFN separately at each position."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Add the FFN update to the representation from step 3."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If "
+        },
+        {
+          "kind": "math",
+          "text": "X"
+        },
+        {
+          "text": " holds the incoming token vectors, we can write the two residual updates as"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "U = X + \\operatorname{Attention}(\\operatorname{LN}_1(X))"
+    },
+    {
+      "kind": "math",
+      "value": "Y = U + \\operatorname{FFN}(\\operatorname{LN}_2(U))"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LayerNorm and the FFN operate separately on each row. Attention connects the permitted positions. The two LayerNorm modules have different learned parameters, and the attention term includes the output projection we covered in the previous chapter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why normalize first? Xiong et al. (2020) showed that when normalization comes after each addition, gradients near the output are large at the start of training, which is why that ordering needs a learning-rate warm-up. Pre-Norm avoids this, and Llama normalizes the input of each sublayer in the same way. "
+        },
+        {
+          "text": "Xiong et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.04745"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below compares three arrangements of the same parts. It shows Post-Norm, Pre-Norm and parallel in turn by itself first. Then switch between them and follow the direct path from input to output."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One Transformer block in the Post-Norm, Pre-Norm and parallel arrangements, with the direct path from input to output highlighted",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Pre-Norm, the direct path contains only additions, so each block adds an update to what it received. In Post-Norm, a normalization sits on that path after every addition."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The parallel block, used by PaLM, normalizes the input and runs attention and the FFN side by side. Its authors report about 15% faster training at large scale, because the two input multiplications can be fused. "
+        },
+        {
+          "text": "Chowdhery et al., 2022, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2204.02311"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The output "
+        },
+        {
+          "kind": "math",
+          "text": "Y"
+        },
+        {
+          "text": " becomes the input to the next block. The smallest GPT-2 configuration has 12 blocks, GPT-3 175B has 96, and Llama 3 405B has 126. Each block has its own learned parameters. "
+        },
+        {
+          "text": "GPT-2 configuration",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Brown et al., 2020, Table 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama Team, 2024, Table 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-final-prediction",
+      "level": 1,
+      "title": "The Final Prediction"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After the stack of blocks, how do we turn the last position's vector into a prediction?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a prompt such as “The cat sat on the”, the final position has been processed using the preceding context. Its representation is what the model uses to predict the next token."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In GPT-2, a final LayerNorm comes after the last block. A linear projection then maps the resulting vector to one score, or "
+        },
+        {
+          "text": "logit",
+          "kind": "strong"
+        },
+        {
+          "text": ", for each token in the vocabulary. Softmax converts these scores into probabilities. GPT-2 does not learn a separate matrix for this projection. It reuses the token embedding matrix from "
+        },
+        {
+          "text": "the embedding chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ", so each logit is the dot product of the final vector with that token's embedding. "
+        },
+        {
+          "text": "GPT-2 implementation, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "model",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have a path from token IDs to next-token probabilities. But we have mostly assumed that the weights already produce useful results. How do those weights get there?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-the-stack",
+      "level": 1,
+      "title": "Training the Stack"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the base-model pretraining setup we are studying, the task is "
+        },
+        {
+          "text": "next-token prediction",
+          "kind": "strong"
+        },
+        {
+          "text": ". We give the model some text and train it to assign probability to the token that comes next. The text itself supplies the target, as we saw in "
+        },
+        {
+          "text": "the introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", so we do not need someone to label every sentence. "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/v3/bengio03a.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider our sentence, "
+        },
+        {
+          "text": "“The cat sat on the mat.”",
+          "kind": "strong"
+        },
+        {
+          "text": " After “The cat sat on the”, several continuations are plausible. “Mat” is one, but “floor” or an adjective such as “small” could also follow. The training example happens to contain “mat”, so that is the continuation used to calculate the training loss."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "measuring-a-prediction",
+      "level": 2,
+      "title": "Measuring a Prediction"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the introduction, we measured the movie model's error by squaring the difference between each probability and its target. A language model gives a probability to every token in its vocabulary, 50,257 of them in GPT-2, but only one of those tokens actually comes next. So we measure the prediction by the probability it gives that one token. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine the context is "
+        },
+        {
+          "text": "“The artist painted a beautiful”",
+          "kind": "strong"
+        },
+        {
+          "text": " and the observed next token is “sunset”. For this example, treat each displayed word as a single token in a simplified vocabulary."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Next-token probabilities after The artist painted a beautiful. Painting gets 0.35, portrait 0.20, landscape 0.15, picture 0.10, sunset 0.08, flower 0.05 and the rest of the vocabulary 0.07. The text actually continues with sunset.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The displayed probabilities add up to "
+        },
+        {
+          "kind": "math",
+          "text": "0.93"
+        },
+        {
+          "text": ", leaving "
+        },
+        {
+          "kind": "math",
+          "text": "0.07"
+        },
+        {
+          "text": " for the omitted vocabulary. The figure uses whole-word labels for this simplified example. An actual model's vocabulary also contains tokens that are only parts of words."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model gives the target, “sunset”, probability "
+        },
+        {
+          "kind": "math",
+          "text": "0.08"
+        },
+        {
+          "text": ". To turn this into a training signal, we use "
+        },
+        {
+          "text": "cross-entropy loss",
+          "kind": "strong"
+        },
+        {
+          "text": ". With one observed target token, the loss is the negative logarithm of the probability assigned to that target."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\ell = -\\ln p_\\theta(y\\mid \\text{context})"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": " is the target token and "
+        },
+        {
+          "kind": "math",
+          "text": "\\theta"
+        },
+        {
+          "text": " represents the model's parameters. We use the natural logarithm. For our example,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\ell = -\\ln(0.08) \\approx 2.53"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the model assigned “sunset” probability "
+        },
+        {
+          "kind": "math",
+          "text": "0.90"
+        },
+        {
+          "text": ", the loss would instead be"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\ell = -\\ln(0.90) \\approx 0.11"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So giving the observed target more probability reduces this loss. It does not matter which other token was ranked first. And the loss keeps rewarding improvement even when the target is already the model's top choice. Assigning it probability "
+        },
+        {
+          "kind": "math",
+          "text": "0.4"
+        },
+        {
+          "text": " gives a different loss from assigning it probability "
+        },
+        {
+          "kind": "math",
+          "text": "0.9"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Minimizing this loss is the same as making the observed text as likely as possible under the model, which is how GPT-1 states its pretraining objective. In practice, implementations calculate cross-entropy directly from the logits for numerical stability, but the probability-based expression above describes the same objective. "
+        },
+        {
+          "text": "Radford et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "PyTorch cross-entropy documentation",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/2.14/generated/torch.nn.CrossEntropyLoss.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "From here, training follows "
+        },
+        {
+          "text": "the loop from the introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Backpropagation",
+          "kind": "strong"
+        },
+        {
+          "text": " computes how the loss changes with each parameter, working backward from the vocabulary projection through the Transformer blocks to the embeddings. An optimizer then uses those gradients to update the parameters. "
+        },
+        {
+          "text": "PyTorch automatic differentiation tutorial",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The training process combines losses from many positions before making a parameter update. In a simple setup, we average over the token positions that have training targets."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L = \\frac{1}{N}\\sum_{i=1}^{N}\\ell_i"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " is the number of supervised token positions in the batch. "
+        },
+        {
+          "text": "PyTorch cross-entropy documentation",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/2.14/generated/torch.nn.CrossEntropyLoss.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice what training changes. The attention weights we calculated in "
+        },
+        {
+          "text": "the attention chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " are computed from the current inputs. Training changes the parameters used to produce them, rather than storing a permanent attention weight for each pair of words."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "teacher-forcing",
+      "level": 2,
+      "title": "Teacher Forcing"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But which tokens go into the context while we train? In the pretraining setup we are describing, the context comes from the "
+        },
+        {
+          "text": "observed training sequence",
+          "kind": "strong"
+        },
+        {
+          "text": ". We do not substitute the model's predicted tokens into that context. This is called "
+        },
+        {
+          "text": "teacher forcing",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Bengio et al., 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1506.03099"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose the training text is "
+        },
+        {
+          "text": "“The cat sat on the mat and slept”",
+          "kind": "strong"
+        },
+        {
+          "text": ". Even if the model assigns “chair” the highest probability after “The cat sat on the”, the next prediction is trained using the context ending in “mat”. We still use the model's predicted probabilities to calculate the loss. What stays fixed is the training input."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because these inputs are already known, a Transformer can calculate the predictions for many positions in parallel within each layer. It does not need to generate one token before preparing the next input. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's use the shorter sequence "
+        },
+        {
+          "text": "“The cat sat on the mat”",
+          "kind": "strong"
+        },
+        {
+          "text": " and, for clarity, treat each word as one token. Without adding start or end tokens, its five adjacent-token training pairs are"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Input position"
+            }
+          ],
+          [
+            {
+              "text": "Context available at that position"
+            }
+          ],
+          [
+            {
+              "text": "Next-token target"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "The"
+            }
+          ],
+          [
+            {
+              "text": "The"
+            }
+          ],
+          [
+            {
+              "text": "cat"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "cat"
+            }
+          ],
+          [
+            {
+              "text": "The cat"
+            }
+          ],
+          [
+            {
+              "text": "sat"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "sat"
+            }
+          ],
+          [
+            {
+              "text": "The cat sat"
+            }
+          ],
+          [
+            {
+              "text": "on"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "on"
+            }
+          ],
+          [
+            {
+              "text": "The cat sat on"
+            }
+          ],
+          [
+            {
+              "text": "the"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "the"
+            }
+          ],
+          [
+            {
+              "text": "The cat sat on the"
+            }
+          ],
+          [
+            {
+              "text": "mat"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the input sequence is "
+        },
+        {
+          "text": "The cat sat on the",
+          "kind": "code"
+        },
+        {
+          "text": ", while the aligned target sequence is "
+        },
+        {
+          "text": "cat sat on the mat",
+          "kind": "code"
+        },
+        {
+          "text": ". Each target is shifted one token ahead of its input position. These five predictions can contribute to the loss in one forward pass."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But if the training computation handles several positions together, what prevents a position from using the target it is supposed to predict? That is the job of the causal mask from "
+        },
+        {
+          "text": "the attention chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#preventing-future-leakage-with-masking",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". The input position “sat” can attend to “The”, “cat” and itself, and its output predicts “on”, which it cannot see. The same restriction applies in every layer. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 3.2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During generation, future tokens are not provided by a training sequence. Once a token is chosen, it becomes part of the context for the next prediction, as in "
+        },
+        {
+          "text": "the generation loop from the introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#how-text-generation-works",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". That is a different use of the same next-token model. "
+        },
+        {
+          "text": "Bengio et al., 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1506.03099"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-this-goes-next",
+      "level": 1,
+      "title": "Where This Goes Next"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the core of pretraining. The rest of the course builds on it in two directions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first is training at scale. "
+        },
+        {
+          "text": "Training Objectives and Architectural Details",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " compares next-token prediction with other objectives and looks at the architectural details of current models. "
+        },
+        {
+          "text": "Scaling Laws and Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " covers optimizers such as Adam, learning-rate schedules and batch sizes. "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " looks at what text goes in, and "
+        },
+        {
+          "text": "Evaluation During Pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " at how validation loss and benchmarks tell us whether training is working."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The second is turning the result into an assistant. A model trained only this way is a "
+        },
+        {
+          "text": "base model",
+          "kind": "strong"
+        },
+        {
+          "text": ". It continues text, so a question may be followed by more questions rather than an answer. "
+        },
+        {
+          "text": "Post-training",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": " changes that, first with "
+        },
+        {
+          "text": "supervised fine-tuning",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": " on examples of good responses, then with "
+        },
+        {
+          "text": "preference optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": " from comparisons between responses. The reinforcement-learning side of that story, RLHF, gets "
+        },
+        {
+          "text": "its own chapter",
+          "kind": "link",
+          "href": "/en/advanced/reinforcement-learning/rlhf",
+          "lessonId": "advanced/reinforcement-learning/rlhf"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Ouyang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "the next chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ", we build everything from this chapter in code, from the blocks to the training loop."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "He et al., Deep Residual Learning for Image Recognition",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1512.03385"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "He et al., Identity Mappings in Deep Residual Networks",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1603.05027"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ba et al., Layer Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1607.06450"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang and Sennrich, Root Mean Square Layer Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.07467"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., On Layer Normalization in the Transformer Architecture",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.04745"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks and Gimpel, Gaussian Error Linear Units (GELUs)",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1606.08415"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, GLU Variants Improve Transformer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.05202"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Jiang et al., Mixtral of Experts",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2401.04088"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Improving Language Understanding by Generative Pre-Training",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Language Models are Unsupervised Multitask Learners",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GPT-2 reference implementation",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Open and Efficient Foundation Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Llama Team, The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., A Neural Probabilistic Language Model",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/v3/bengio03a.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., Scheduled Sampling for Sequence Prediction with Recurrent Neural Networks",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1506.03099"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Training Language Models to Follow Instructions with Human Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, CrossEntropyLoss",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/2.14/generated/torch.nn.CrossEntropyLoss.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Automatic Differentiation",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For further reading, "
+        },
+        {
+          "text": "Geva et al.",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2012.14913"
+        },
+        {
+          "text": " investigate feed-forward layers as key-value memories. The visual explanations in "
+        },
+        {
+          "text": "The Illustrated GPT-2",
+          "kind": "link",
+          "href": "https://jalammar.github.io/illustrated-gpt2/"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "3Blue1Brown's lesson on multilayer perceptrons",
+          "kind": "link",
+          "href": "https://www.youtube.com/watch?v=9-Jl0dxWQs8"
+        },
+        {
+          "text": " offer another way to work through the architecture."
+        }
+      ]
+    }
+  ]
+}

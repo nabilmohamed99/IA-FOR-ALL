@@ -19,11 +19,16 @@ type Props={params:Promise<{locale:string;path:string[]}>};
 type Course=(typeof courses)[number];
 type Chapter=(typeof chapters)[number];
 
-export function generateStaticParams() {
+export async function generateStaticParams() {
+  const quizzes=await Promise.all(chapters.filter(item=>item.quiz).map(async(item)=>{
+    const id=`${item.course}/${item.id}/chapter-quiz`;
+    if(item.lessons.length||(await privatePage(id,"en"))?.page.kind==="quiz") return {path:id.split("/")};
+    return null;
+  }));
   return [
     ...courses.map((item)=>({path:[item.id]})),
     ...chapters.map((item)=>({path:[item.course,item.id]})),
-    ...chapters.filter((item)=>item.quiz && item.lessons.length).map((item)=>({path:[item.course,item.id,"chapter-quiz"]})),
+    ...quizzes.filter((item)=>item!==null),
     ...lessons.map((item)=>({path:item.id.split("/")})),
   ];
 }

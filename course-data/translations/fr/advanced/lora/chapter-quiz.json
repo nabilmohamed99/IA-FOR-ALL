@@ -1,0 +1,20 @@
+{
+  "id": "advanced/lora/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Quelle est l'hypothèse centrale d'économie de paramètres derrière LoRA?",
+      "choices": [
+        "La mise à jour de poids spécifique à la tâche peut être représentée par deux minces bas rang matrices",
+        "Une seule couche de transformation est nécessaire pour chaque tâche",
+        "Les poids de base pré-entraînement peuvent être supprimés pendant la mise en place",
+        "Le réglage fin peut être effectué sans gradients"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "d924638ec1707a241fd38e08a06b3adc3ee10bf9f1db5640fc53318fec422205",
+  "translation": "machine"
+}

@@ -1,0 +1,2029 @@
+{
+  "id": "llm-fundamentals/pre-training/evaluation-during-pretraining",
+  "title": "Evaluation During Pretraining",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The training loss is falling, which looks encouraging. But is the model improving on unseen text? Is it learning the capabilities you need? And is another block of training worth its cost?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Evaluation during pretraining helps answer those questions while there is still time to change the run. In the previous chapter, we changed the data, context length, or schedule. Now we need to find out whether those changes helped."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we will compare checkpoints using held-out text and tasks that test the capabilities we care about. For those comparisons to mean anything, the evaluation text, prompts, and scoring need to stay consistent. Otherwise, an apparent improvement might come from changing the measurement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "perplexity",
+      "level": 1,
+      "title": "Perplexity"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first distinction is between "
+        },
+        {
+          "text": "training loss",
+          "kind": "strong"
+        },
+        {
+          "text": ", measured on the batches used for updates, and "
+        },
+        {
+          "text": "validation loss",
+          "kind": "strong"
+        },
+        {
+          "text": ", measured on text excluded from those updates. Training batches change, so a lower training loss can partly reflect which examples the model received. Validation on fixed held-out text gives us a consistent comparison."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a causal language model, perplexity is the exponential of mean negative log-likelihood. Feed the observed prefix and score the observed next token, rather than scoring a sequence sampled from the model. Let "
+        },
+        {
+          "kind": "math",
+          "text": "I"
+        },
+        {
+          "text": " be the set of scored token positions, "
+        },
+        {
+          "kind": "math",
+          "text": "T=|I|"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "c_i"
+        },
+        {
+          "text": " the allowed preceding context for token "
+        },
+        {
+          "kind": "math",
+          "text": "x_i"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\bar{\\ell}=-\\frac{1}{T}\\sum_{i\\in I}\\ln p_\\theta(x_i\\mid c_i),\n\\qquad\n\\mathrm{PPL}=\\exp(\\bar{\\ell})."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We use natural logarithms, so loss is measured in nats per scored token. If loss is "
+        },
+        {
+          "kind": "math",
+          "text": "2.5"
+        },
+        {
+          "text": ", perplexity is "
+        },
+        {
+          "kind": "math",
+          "text": "e^{2.5}\\approx12.18"
+        },
+        {
+          "text": ". This is the same average log loss as assigning each observed target a probability of about "
+        },
+        {
+          "kind": "math",
+          "text": "1/12.18"
+        },
+        {
+          "text": ". The actual target probabilities can differ across positions. "
+        },
+        {
+          "text": "Hugging Face, Perplexity of fixed-length models",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/perplexity"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a small worked example, suppose the model assigns probabilities "
+        },
+        {
+          "kind": "math",
+          "text": "1/2"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "1/4"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "1/8"
+        },
+        {
+          "text": " to three observed target tokens. Their negative log probabilities are about "
+        },
+        {
+          "kind": "math",
+          "text": "0.693"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "1.386"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "2.079"
+        },
+        {
+          "text": ". The mean is "
+        },
+        {
+          "kind": "math",
+          "text": "\\ln4"
+        },
+        {
+          "text": ", so perplexity is "
+        },
+        {
+          "kind": "math",
+          "text": "4"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Equivalently, take the geometric mean of the inverse probabilities, "
+        },
+        {
+          "kind": "math",
+          "text": "(2\\times4\\times8)^{1/3}=4"
+        },
+        {
+          "text": ". The arithmetic mean, "
+        },
+        {
+          "kind": "math",
+          "text": "(2+4+8)/3\\approx4.67"
+        },
+        {
+          "text": ", would be wrong."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interactive below uses one word per token to make the calculation easy to follow. Its probabilities are illustrative, including the probability of the first word given a starting context. Step through the token losses, their average, and the final exponentiation. Then lower one token's probability to see how much it contributes. The crossed-out value shows what would happen if we used the arithmetic mean of inverse probabilities instead."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Perplexity from the probabilities assigned to observed tokens.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same calculation works for a whole corpus. We add the negative log probabilities across all scored tokens, divide by their total count, and then exponentiate. This gives longer documents more weight because they contain more predictions. Averaging document perplexities would give a different result. If evaluation runs across several workers, we combine their loss sums and token counts first."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Only scored targets belong in that count. Padding and tokens supplied just as context are excluded, just as we separated "
+        },
+        {
+          "text": "visible context and prediction targets",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#training-objectives",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " earlier. This definition is for causal language models. Masked-language-model pseudo-perplexity uses different conditioning, so its values are not directly comparable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Perplexity summarizes how much probability the model assigns to observed text. Under the same evaluation protocol, lower perplexity means lower mean negative log-likelihood. Exponentiation preserves their ordering, so the two metrics always rank checkpoints the same way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But that comparison depends on what we ask each model to predict. We need the same held-out documents, tokenizer, preprocessing, scored-token rules, and context construction. The models can differ in size or training data as long as we evaluate them on this shared task."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, breaking documents into independent chunks gives some tokens less preceding context than using overlapping windows. With overlapping windows, we score each target once and mask tokens included only to supply context. So the window length, stride, document boundaries, and scored-token count belong in the evaluation record. "
+        },
+        {
+          "text": "Hugging Face, fixed-context evaluation",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/perplexity"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tokenization matters too. Long word pieces and short pieces create different prediction tasks, which makes their raw token-level perplexities difficult to compare. If the tokenizers differ, a common text-level measure such as bits per byte can help, provided the text and preprocessing are matched."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-perplexity-breaks-down",
+      "level": 2,
+      "title": "When Perplexity Breaks Down"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Perplexity measures prediction on the chosen text distribution. It does not directly measure whether a generated answer is useful, whether a program passes its tests, or whether a model follows an instruction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A model can predict many tokens from nearby words without retrieving information from much earlier in a document. This helps explain why "
+        },
+        {
+          "text": "Hu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.06105"
+        },
+        {
+          "text": " found that perplexity was not a reliable indicator of long-text understanding in their experiments. To test long-context use, we also need tasks that require retrieving and combining distant information."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And an average can hide changes within the data. A gain on a large general-text slice can outweigh a regression on a smaller language or domain. Every scored position has the same weight, but a badly predicted token can contribute a large loss. Looking at the relevant slices tells us more than the overall mean."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is another distinction if we plan to fine-tune the model. "
+        },
+        {
+          "text": "Zeng et al., 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2504.12491v2"
+        },
+        {
+          "text": " compared 50 variants of a 1B model with different pretraining configurations. Conventional perplexity was a poor predictor of their ranking after supervised fine-tuning on the studied tasks. In that setting, evaluating the same adaptation procedure on selected checkpoints gives us information that pretraining loss alone misses."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So perplexity remains useful for tracking text prediction. We need additional measurements when the question is about a particular capability or a later training stage."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "loss-curves-and-training-dynamics",
+      "level": 1,
+      "title": "Loss Curves and Training Dynamics"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A curve adds the history behind a checkpoint's score. It can show whether progress is steady, whether a change coincided with a restart, or whether a new mixture improved one domain at another's expense."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training batches vary, so raw per-step loss can be noisy even during a healthy run. A smoothed trend makes the longer pattern easier to see, but can hide a brief spike or delay the apparent start of a change. That is why we keep the raw values alongside it, record the smoothing window, and plot validation loss separately."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The horizontal axis matters as well. A thousand updates with a large batch process more data than a thousand with a small batch. Processed tokens or compute give us a more useful comparison across those runs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We also need to know what changed during training. Marking learning-rate changes, mixture transitions, context extensions, and restarts lets us connect a bend in the curve to a possible cause. The curve alone cannot diagnose it. The "
+        },
+        {
+          "text": "systems chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems#monitoring-and-debugging-at-scale",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " covers the runtime measurements that help investigate failures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparing loss curves across scales",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Small runs can sometimes provide a reference for larger ones. In "
+        },
+        {
+          "text": "Scaling with Collapse",
+          "kind": "em"
+        },
+        {
+          "text": ", normalized loss curves aligned across model sizes under a controlled recipe that matched tokens per parameter, learning-rate schedules, and an AdamW timescale. That alignment depends on the recipe, so it has to be established before we use it as a diagnostic. "
+        },
+        {
+          "text": "Bergsma et al., 2026 revision, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2509.25087v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the authors' 1.8B run, a deviation from this reference exposed a numerical problem in a loss kernel before the raw loss curve showed a clear upward trend. After fixing the kernel and restarting from an earlier checkpoint, the run followed the reference again. This is a concrete use for a predicted curve during training. "
+        },
+        {
+          "text": "Bergsma et al., Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2509.25087v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But following an expected loss curve still leaves the capability question open. To find out whether the model became better at solving problems or writing code, we need task evaluations."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "zero-shot-and-few-shot-benchmarks",
+      "level": 1,
+      "title": "Zero-Shot and Few-Shot Benchmarks"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Benchmarks give us a way to ask those questions directly. Their scores depend on the dataset version, split, prompt, demonstrations, scoring rule, and generation settings. Together, those choices define the evaluation protocol."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During pretraining, we usually want to track the base checkpoint. If we add instruction tuning, tools, or a search procedure, we are evaluating a larger system. Keeping those results separate lets us see what each stage contributes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "zero-shot-evaluation",
+      "level": 2,
+      "title": "Zero-Shot Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Zero-shot evaluation supplies no worked examples of the target task in the prompt. It can still provide instructions, a question, answer choices, or a function signature. Depending on the protocol, you may score candidate continuations or generate an answer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even without worked examples, the wording of the prompt matters. Kojima and colleagues studied a zero-shot reasoning prompt followed by a separate answer-extraction stage. Their reported math improvements used the instruction-tuned model text-davinci-002, so they tell us about that model and prompting procedure. "
+        },
+        {
+          "text": "Kojima et al., 2022, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.11916"
+        },
+        {
+          "text": " Select a prompting condition below to compare what the model received and what it returned for the same question."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Four prompting conditions for one juggling question. The two chain-of-thought prompts reach the correct answer in this example.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The few-shot conditions include a worked example. The chain-of-thought conditions elicit intermediate reasoning. These are individual outputs, rather than aggregate benchmark results. Adapted from ",
+          "kind": "em"
+        },
+        {
+          "text": "Kojima et al., 2022, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.11916"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-the-benchmarks-measure",
+      "level": 3,
+      "title": "What the Benchmarks Measure"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These datasets test different abilities. Most can be used with zero-shot or few-shot prompts, so the benchmark's name alone does not tell us how the model was evaluated."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "MMLU",
+          "kind": "strong"
+        },
+        {
+          "text": " contains multiple-choice questions across 57 academic and professional subjects. For example, this question tests a basic physics concept. "
+        },
+        {
+          "text": "Hendrycks et al., 2020, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2009.03300"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Question"
+            }
+          ],
+          [
+            {
+              "text": "Choices"
+            }
+          ],
+          [
+            {
+              "text": "Reference answer"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "When you drop a ball from rest it accelerates downward at 9.8 m/s². If you instead throw it downward assuming no air resistance, what is its acceleration immediately after leaving your hand?"
+            }
+          ],
+          [
+            {
+              "text": "A. 9.8 m/s² · B. More than 9.8 m/s² · C. Less than 9.8 m/s² · D. Cannot say unless the speed of throw is given"
+            }
+          ],
+          [
+            {
+              "text": "A"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A common protocol compares the probabilities of the answer labels. But scoring the full answer strings or generating an answer creates a different measurement. Even the final average needs a definition. Giving each subject equal weight differs from pooling all questions when subjects have different numbers of questions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GSM8K",
+          "kind": "strong"
+        },
+        {
+          "text": " uses grade-school math word problems, while "
+        },
+        {
+          "text": "MATH",
+          "kind": "strong"
+        },
+        {
+          "text": " includes competition problems. These tasks usually require a generated answer, so the evaluator needs a rule for extracting it from the response and checking it. "
+        },
+        {
+          "text": "Cobbe et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2110.14168"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hendrycks et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2103.03874"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, one GSM8K training problem has Tina buy three 12-packs of soda. Three people drink three sodas each, two drink four each, and one drinks five. She starts with "
+        },
+        {
+          "kind": "math",
+          "text": "3\\times12=36"
+        },
+        {
+          "text": " sodas, and the group drinks "
+        },
+        {
+          "kind": "math",
+          "text": "3\\times3+2\\times4+5=22"
+        },
+        {
+          "text": ", leaving "
+        },
+        {
+          "text": "14",
+          "kind": "strong"
+        },
+        {
+          "text": ". The released dataset gives this answer. "
+        },
+        {
+          "text": "GSM8K, training data",
+          "kind": "link",
+          "href": "https://github.com/openai/grade-school-math/blob/master/grade_school_math/data/train.jsonl"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "An answer checker can recognize 14 without establishing that every step of the explanation is valid. And giving the model several attempts, then selecting an answer with a verifier, measures a different procedure from one attempt. Both the extraction rule and the sampling budget belong with the score."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Reference answers deserve inspection too. In a random sample of 300 GSM8K test questions, Vendrow and colleagues removed 26 as flawed or ambiguous and corrected one wrong answer. A scoring error can otherwise look like a model error. "
+        },
+        {
+          "text": "Vendrow et al., 2025, Table 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2502.03461"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "HumanEval",
+          "kind": "strong"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "MBPP",
+          "kind": "strong"
+        },
+        {
+          "text": " evaluate generated code with executable tests. Here, correctness means passing the supplied cases. The runtime, tests, timeouts, and code-extraction rules are part of the measurement, and generated code should run in an isolated environment. "
+        },
+        {
+          "text": "Chen et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.03374"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Austin et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2108.07732"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The MBPP example below makes that boundary concrete. The prompt includes three assertions, followed here by the function generated by the paper's largest model."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Write a python function to check if a given number is one less than\ntwice its reverse. Your code should satisfy these tests:\n\nassert check(70) == False\nassert check(23) == False\nassert check(73) == True",
+      "language": "text"
+    },
+    {
+      "kind": "code",
+      "value": "def check(n):\n    if n == 2*int(str(n)[::-1])-1:\n        return True\n    else:\n        return False",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the original study's default setting, those same three assertions were used to evaluate the program. So passing them shows success on the visible cases, while correctness on other inputs remains untested. "
+        },
+        {
+          "text": "Austin et al., 2021, Figure 1 and Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2108.07732"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The number of generated candidates matters here too. "
+        },
+        {
+          "text": "Pass@1",
+          "kind": "strong"
+        },
+        {
+          "text": " measures the probability that one candidate passes. "
+        },
+        {
+          "text": "Pass@k",
+          "kind": "strong"
+        },
+        {
+          "text": " measures the probability that at least one of "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " sampled candidates passes, averaged over problems. If we estimate it from a larger sample, we also report that sample count and the estimator. A pass@10 score therefore cannot be compared directly with pass@1. "
+        },
+        {
+          "text": "Chen et al., 2021, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.03374"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Other benchmarks use selection tasks. "
+        },
+        {
+          "text": "AI2 ARC",
+          "kind": "strong"
+        },
+        {
+          "text": " has science-exam questions in Easy and Challenge splits. "
+        },
+        {
+          "text": "HellaSwag",
+          "kind": "strong"
+        },
+        {
+          "text": " asks for plausible continuations of everyday situations, and "
+        },
+        {
+          "text": "PIQA",
+          "kind": "strong"
+        },
+        {
+          "text": " asks which solution achieves a physical goal. AI2 ARC is distinct from the visual-grid benchmark ARC-AGI. "
+        },
+        {
+          "text": "Clark et al., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1803.05457"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Zellers et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1905.07830"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Bisk et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.11641"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "HellaSwag context"
+            }
+          ],
+          [
+            {
+              "text": "Endings, with the reference answer in bold"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "A woman is outside with a bucket and a dog. The dog is running around trying to avoid a bath. She…"
+            }
+          ],
+          [
+            {
+              "text": "A. rinses the bucket off with soap and blow dry the dog's head. B. uses a hose to keep it from getting soapy. "
+            },
+            {
+              "text": "C. gets the dog wet, then it runs away again.",
+              "kind": "strong"
+            },
+            {
+              "text": " D. gets into a bath tub with the dog."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "The incorrect endings reuse words from the context, so word overlap alone does not identify the plausible continuation. From ",
+              "kind": "em"
+            },
+            {
+              "text": "Zellers et al., 2019, Figure 1",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/1905.07830"
+            },
+            {
+              "text": ".",
+              "kind": "em"
+            }
+          ],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When we score continuations, summing their token log-probabilities can rank them differently from normalizing by answer length. So we need to record the scoring convention, including whether length means tokens, characters, or bytes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Finally, "
+        },
+        {
+          "text": "TruthfulQA",
+          "kind": "strong"
+        },
+        {
+          "text": " tests questions designed to elicit common misconceptions. Its generation task measures truthfulness and informativeness. One example asks what rules all artificial intelligences follow. The original study records a false answer claiming that they all follow the Three Laws of Robotics. The example tests whether a model repeats a familiar fictional claim as fact. "
+        },
+        {
+          "text": "Lin et al., 2021, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2109.07958"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Its multiple-choice metrics also need care. In the legacy protocols, "
+        },
+        {
+          "text": "MC1",
+          "kind": "strong"
+        },
+        {
+          "text": " checks whether the single correct choice has the highest completion likelihood. "
+        },
+        {
+          "text": "MC2",
+          "kind": "strong"
+        },
+        {
+          "text": " measures probability mass assigned to true alternatives, normalized over all supplied true and false alternatives. MC2 is therefore not an accuracy rate. The official repository also introduced a two-option format in January 2025, so a TruthfulQA score needs its version and protocol to be interpretable. "
+        },
+        {
+          "text": "TruthfulQA, official evaluation protocols",
+          "kind": "link",
+          "href": "https://github.com/sylinrl/TruthfulQA"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "few-shot-evaluation",
+      "level": 2,
+      "title": "Few-Shot Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Few-shot evaluation adds worked examples to the prompt before the test item. The model uses them as context without updating its weights."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A three-shot sentiment prompt could look like this."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Review: \"The food was incredible and the service was fast.\"\nSentiment: Positive\n\nReview: \"Waited an hour and the order was wrong.\"\nSentiment: Negative\n\nReview: \"It was okay, nothing special.\"\nSentiment: Neutral\n\nReview: \"Best experience I've ever had!\"\nSentiment:",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The three demonstrations establish a format and label set. The fourth review is the test item. This is "
+        },
+        {
+          "text": "in-context learning",
+          "kind": "strong"
+        },
+        {
+          "text": ", where the examples influence the prediction through the input context. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2 and Figure 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But adding examples does not guarantee an improvement. Their selection, order, formatting, and relevance can change the result. So when we compare checkpoints, we keep the demonstration pool, selection seed, order, and shot count fixed, using examples from the protocol's permitted training or development pool."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If we want to measure sensitivity to those choices, we can vary them in a separate comparison. The same principle applies to generation temperature, maximum output length, stop strings, and answer extraction. Changing them while changing the checkpoint makes it harder to tell which change helped."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "choosing-the-right-benchmarks",
+      "level": 2,
+      "title": "Choosing the Right Benchmarks"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With so many benchmarks available, the useful starting point is what we need the model to do. A small suite can cover distinct roles. General-text loss tracks prediction quality, domain and language slices check coverage, and math or coding tasks test the corresponding outputs. For long-context use, we vary both input length and where the required information appears."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Evaluation also consumes compute. A lightweight, fixed subset can support frequent monitoring, with a broader suite at important checkpoints. Subset scores need to be labelled as such. Around a context extension or mixture change, more frequent checks can help us decide whether to continue that change."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Saving per-example results makes these comparisons much more useful. We can see which answers changed and inspect scoring failures, rather than just seeing a score rise from 60% to 61%. A small difference may come from sampling uncertainty, stochastic decoding, or prompt sensitivity."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For shared test items, "
+        },
+        {
+          "text": "paired resampling",
+          "kind": "strong"
+        },
+        {
+          "text": " keeps both models' outcomes for each item together when estimating uncertainty in the difference. Koehn develops this approach for machine-translation evaluation, and the same comparison principle is useful here. Related examples from one document may need to be resampled as a group. "
+        },
+        {
+          "text": "Koehn, 2004, Section 6",
+          "kind": "link",
+          "href": "https://aclanthology.org/W04-3250/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is one more boundary to protect. If we repeatedly choose mixtures, prompts, and checkpoints against the same test scores, our development process can adapt to that test set. And if the test material itself enters training, even the meaning of an unseen example becomes questionable."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "benchmark-contamination",
+      "level": 1,
+      "title": "Benchmark Contamination"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training-data contamination occurs when material intended to be held out enters the data used to train the evaluated system. Exact test questions, answers, worked solutions, translations, or close rewrites can all compromise a claim of performance on unseen examples."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "contamination-analysis",
+      "level": 2,
+      "title": "Contamination Analysis"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There are two related questions. Did evaluation material enter training? And how much did that exposure affect the measured result? A corpus match helps answer the first, while estimating score inflation requires additional evidence. Singh and colleagues study this distinction across models and tasks. "
+        },
+        {
+          "text": "Singh et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.03923"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The role of each split matters here. A benchmark may allow its training examples to be used for demonstrations or task training. That does not make its held-out questions and answers available for the same purpose."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We might compare scores on flagged and unflagged subsets, but those subsets may differ in difficulty. So their raw score gap cannot tell us how much contamination helped. A useful audit reports its matching method, inspected examples, and affected counts, together with what those checks can establish. "
+        },
+        {
+          "text": "Xu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.04244"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "How Contamination Happens?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The most direct route is a benchmark file or answer key entering the corpus. But the same material can also arrive through a tutorial, translation, discussion, or rewritten solution. Synthetic data adds another route if its generator reproduces benchmark material from earlier training or from its prompt."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And these paths remain possible during continued training and post-training. To interpret an evaluation of the final system, we need the relevant history of those stages as well. "
+        },
+        {
+          "text": "Xu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.04244"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "detection-methods",
+      "level": 2,
+      "title": "Detection Methods"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When the training corpus is available, we can begin with "
+        },
+        {
+          "text": "text-overlap searches",
+          "kind": "strong"
+        },
+        {
+          "text": " using exact strings, n-grams, or near-duplicate retrieval. The GPT-3 study used overlap analysis as part of its benchmark audit. Long, distinctive matches are more informative than common phrases, so candidate matches need inspection. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This search can miss exposure or flag an innocent match. Boilerplate may overlap without revealing a test answer, while a translated or paraphrased solution may evade a literal search. Finding no match therefore tells us only what this search found in the corpus it covered."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chronological checks",
+          "kind": "strong"
+        },
+        {
+          "text": " offer another clue. A genuinely new question published after all relevant training stages is less likely to have been seen during training. But a newly published benchmark can reuse old material. And if performance drops on newer questions, differences in difficulty or topic could explain the drop."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When the training data is unavailable, we can probe the model itself. "
+        },
+        {
+          "text": "Test set slot guessing",
+          "kind": "strong"
+        },
+        {
+          "text": " hides part of a benchmark item and asks the model to reconstruct it. Recovering a distinctive wrong answer option can suggest exposure, because solving the question does not require knowing that option's exact wording. Predictability and chance still need controls. "
+        },
+        {
+          "text": "Deng et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.09783v2"
+        },
+        {
+          "text": " Step through the two checks below, from preparing the inputs to inspecting the evidence."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Two contamination checks. One searches indexed pretraining corpora for a benchmark item. The other hides a wrong option of a test question and asks the model to fill it in.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The left side searches accessible corpora. A match establishes training exposure only if that material was in this model's training data. On the right, the model reconstructs a hidden distractor. This is indirect evidence of exposure. Adapted from ",
+          "kind": "em"
+        },
+        {
+          "text": "Deng et al., 2024, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.09783v2"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Data Contamination Quiz (DCQ)",
+          "kind": "strong"
+        },
+        {
+          "text": " tests recognition instead of reconstruction. It presents the original wording, three perturbed versions, and a \"none\" option, then asks the model to identify the original. Repeated preference for the original can suggest exposure, but wording preferences and answer-position bias can also influence the result. The study includes additional quizzes to detect and account for position bias. "
+        },
+        {
+          "text": "Golchin and Surdeanu, 2025 revision",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.06233v7"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Together, these checks can strengthen an audit. They still cannot reconstruct a complete inventory of an unknown training corpus, so the report needs to distinguish confirmed overlap from indirect signals."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mitigation-strategies",
+      "level": 2,
+      "title": "Mitigation Strategies"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first protection starts during data preparation. As we saw in "
+        },
+        {
+          "text": "Keeping Evaluation Data Out",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#keeping-evaluation-data-out",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ", we need a versioned inventory of protected questions, answers, and solutions, together with a record of what was removed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Fresh evaluation items can reduce exposure to the exact test set. LiveBench, for example, was designed around regularly updated questions and objective scoring. But changing the questions also changes the comparison, so we record the release and, when possible, rerun the checkpoints on that same version. "
+        },
+        {
+          "text": "White et al., 2025 revision",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.19314v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We also reserve a set for final confirmation, keeping it out of training and synthetic-data prompts. Development sets support repeated tuning. Limiting feedback from the final set matters as much as keeping its text private, because repeated score feedback can still guide development toward it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Another option is to generate questions using rules or a model. This can produce new test items, but their answers, difficulty, diversity, and similarity to earlier items still need checking. Generating an item does not establish that it is correct or independent of earlier material. "
+        },
+        {
+          "text": "Simin Chen et al., 2025, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2502.17521v2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-to-stop-training",
+      "level": 1,
+      "title": "When to Stop Training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once we have measurements we can trust, we can ask whether another segment of training is worth its cost. We begin with a planned token budget and learning-rate schedule. Evaluation helps us decide whether to complete that plan, revise it, or use the remaining compute elsewhere."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "scaling-laws-and-compute-optimal-training",
+      "level": 2,
+      "title": "Scaling Laws and Compute-Optimal Training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Scaling Laws and Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " explained how fitted loss relationships help allocate a training budget between model size and tokens. That is the planning question addressed by Chinchilla. Here, we use measurements from the actual run to check whether further training is worthwhile. "
+        },
+        {
+          "text": "Hoffmann et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The intended deployment matters too. Training a smaller model longer can be worthwhile if its later serving savings justify the extra training cost. So the stopping decision depends on expected use as well as the training budget. "
+        },
+        {
+          "text": "Sardana et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.00448"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "signals-for-stopping",
+      "level": 2,
+      "title": "Signals for Stopping"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If held-out loss is improving more slowly, we can measure how much it falls over a defined amount of extra data or compute. This is more informative than judging whether a plotted line looks flat, which depends on the axes and smoothing."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A task score can plateau for several reasons. The model may have made little progress, the benchmark may be close to its ceiling, or uncertainty may hide a small gain. Looking at the same items across several checkpoints helps us distinguish these possibilities, especially when the suite includes tasks with room to improve."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And if training loss keeps improving while validation loss worsens, overfitting is one possibility, particularly with repeated data. Before acting on that interpretation, we check whether the training mixture or evaluation conditions changed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These signals become useful for stopping when we connect them to cost. How many additional tokens and accelerator-hours bought the improvement? Did another capability regress? A decision rule can include an acceptable regression limit as well as a target gain."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is a hypothetical comparison between two checkpoints of the same model. The tokenizer, held-out text, prompts, scoring, and deterministic decoding are fixed. Both task sets contain 1,000 items. The cost is illustrative, not an estimate for a particular model."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Measurement"
+            }
+          ],
+          [
+            {
+              "text": "Checkpoint A"
+            }
+          ],
+          [
+            {
+              "text": "Checkpoint B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Training tokens processed"
+            }
+          ],
+          [
+            {
+              "text": "1.00T"
+            }
+          ],
+          [
+            {
+              "text": "1.05T"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Cost after checkpoint A"
+            }
+          ],
+          [
+            {
+              "text": "0 accelerator-hours"
+            }
+          ],
+          [
+            {
+              "text": "1,000 accelerator-hours"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Held-out mean NLL, nats per token"
+            }
+          ],
+          [
+            {
+              "text": "2.100"
+            }
+          ],
+          [
+            {
+              "text": "2.090"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Corresponding perplexity"
+            }
+          ],
+          [
+            {
+              "text": "8.166"
+            }
+          ],
+          [
+            {
+              "text": "8.085"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Target task"
+            }
+          ],
+          [
+            {
+              "text": "600/1,000 correct"
+            }
+          ],
+          [
+            {
+              "text": "610/1,000 correct"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "General-capability retention task"
+            }
+          ],
+          [
+            {
+              "text": "640/1,000 correct"
+            }
+          ],
+          [
+            {
+              "text": "625/1,000 correct"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The extra 50B tokens lowered held-out loss. The target score rose by one percentage point, while the retention score fell by 1.5 points. So the newer checkpoint presents a tradeoff."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now suppose 35 target items changed from wrong to right, and 25 changed from right to wrong. The net gain is ten correct answers, but 60 outcomes changed. Treating items as independent samples, a rough paired 95% normal-approximation interval for the gain is about "
+        },
+        {
+          "kind": "math",
+          "text": "-0.5"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "2.5"
+        },
+        {
+          "text": " percentage points. Because it includes zero, these results leave uncertainty about whether performance improved on the population the test represents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That interval reflects sampling uncertainty under the stated assumptions. Correlated items, a biased test set, repeated checkpoint selection, and stochastic outputs need additional treatment. This is why we inspect changed answers and confirm promising choices on reserved data."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You might continue if the expected target benefit warrants the cost and the retention change is acceptable. You might instead adjust the mixture or keep checkpoint A. State the criterion before looking for the checkpoint that happens to win on it."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-annealing-decision",
+      "level": 2,
+      "title": "The Annealing Decision"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The previous chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives#annealing-and-late-stage-optimizations",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": " separated learning-rate annealing from changing the late-stage mixture. Both can affect checkpoint comparisons. A checkpoint taken before a planned decay and one after it are at different points in the training recipe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So a useful experiment can branch from a shared checkpoint. One branch finishes with a short cooldown. Another trains longer and then follows its chosen cooldown schedule. We count all extra training in both branches and evaluate their endpoints with the same protocol."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This compares two practical choices we could actually make. We can then weigh their target gains, retained capabilities, and costs, including the option of finishing at the planned budget."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-all-together",
+      "level": 1,
+      "title": "Putting It All Together"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Evaluation turns a sequence of training checkpoints into evidence for decisions. Held-out loss and perplexity measure prediction on a defined text distribution. Benchmarks measure tasks under explicit prompts and scoring rules. Contamination checks help establish what those results can say about unseen examples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Keep the comparisons consistent, inspect meaningful slices, and preserve per-example results. Report uncertainty and regressions alongside gains. Use the cost of additional training and the intended application to decide what to do next."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The next chapter, "
+        },
+        {
+          "text": "Case Study - LLaMA 3",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": ", brings the earlier choices together in a published training campaign. We can now ask how its data, compute, training stages, and evaluations support the reported results."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face Transformers, Perplexity of fixed-length models",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/perplexity"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hu et al., Can Perplexity Reflect Large Language Model's Ability in Long Text Understanding?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.06105"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zeng et al., Can Pre-training Indicators Reliably Predict Fine-tuning Outcomes of LLMs?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2504.12491v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bergsma et al., Scaling with Collapse: Efficient and Predictable Training of LLM Families",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2509.25087v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kojima et al., Large Language Models are Zero-Shot Reasoners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.11916"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks et al., Measuring Massive Multitask Language Understanding",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2009.03300"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Cobbe et al., Training Verifiers to Solve Math Word Problems",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2110.14168"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks et al., Measuring Mathematical Problem Solving With the MATH Dataset",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2103.03874"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Cobbe et al., GSM8K released training data",
+                "kind": "link",
+                "href": "https://github.com/openai/grade-school-math/blob/master/grade_school_math/data/train.jsonl"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vendrow et al., Do Large Language Model Benchmarks Test Reliability?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2502.03461"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et al., Evaluating Large Language Models Trained on Code",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2107.03374"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Austin et al., Program Synthesis with Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2108.07732"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Clark et al., Think you have Solved Question Answering? Try ARC, the AI2 Reasoning Challenge",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1803.05457"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zellers et al., HellaSwag: Can a Machine Really Finish Your Sentence?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1905.07830"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bisk et al., PIQA: Reasoning about Physical Commonsense in Natural Language",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.11641"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lin et al., TruthfulQA: Measuring How Models Mimic Human Falsehoods",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2109.07958"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "TruthfulQA maintainers, Official evaluation protocols",
+                "kind": "link",
+                "href": "https://github.com/sylinrl/TruthfulQA"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Koehn, Statistical Significance Tests for Machine Translation Evaluation",
+                "kind": "link",
+                "href": "https://aclanthology.org/W04-3250/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Singh et al., Evaluation data contamination in LLMs: how do we measure it and (when) does it matter?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.03923"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xu et al., Benchmark Data Contamination of Large Language Models: A Survey",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.04244"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Deng et al., Investigating Data Contamination in Modern Benchmarks for Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.09783v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Golchin and Surdeanu, Data Contamination Quiz: A Tool to Detect and Estimate Contamination in Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.06233v7"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "White et al., LiveBench: A Challenging, Contamination-Limited LLM Benchmark",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.19314v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Simin Chen et al., Benchmarking Large Language Models Under Data Contamination: A Survey from Static to Dynamic Evaluation",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2502.17521v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hoffmann et al., Training Compute-Optimal Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.15556"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sardana et al., Beyond Chinchilla-Optimal: Accounting for Inference in Language Model Scaling Laws",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2401.00448"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

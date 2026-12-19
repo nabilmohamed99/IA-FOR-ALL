@@ -1,0 +1,2489 @@
+{
+  "id": "llm-fundamentals/architecture/layers-of-understanding",
+  "title": "Couches de compréhension",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ", l'attention a donné à chaque position une mise à jour construite à partir des positions qu'elle peut voir. À,sat, cette mise à jour a attiré sur,The,,cat, et,sat, elle-même, et un ajout résiduel a ramené dans la représentation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais l'attention seule n'est pas un bloc de transformateur. Chaque bloc passe également chaque position à travers un petit réseau neuronal, le "
+        },
+        {
+          "text": "réseau de transmission",
+          "kind": "strong"
+        },
+        {
+          "text": ", et utilisations "
+        },
+        {
+          "text": "raccords résiduels",
+          "kind": "strong"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "normalisation",
+          "kind": "strong"
+        },
+        {
+          "text": " pour garder une pile profonde à la fois en train et en empilant les blocs comme celui-ci, 12 d'entre eux dans le plus petit GPT-2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce chapitre met ces morceaux ensemble. Nous commençons par ce que les couches de gerbage font, puis regardez chaque partie du bloc, assemblez-le, et suivez la pile jusqu'à une prédiction. Enfin, nous voyons comment cette prédiction devient un signal d'entraînement, et où le reste du cours prend de là."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-information-flows-through-layers",
+      "level": 1,
+      "title": "Comment l'information circule par les couches"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Reste avec,Le chat assis sur le tapis,. Pour cette illustration, nous traiterons chaque mot comme un jeton, comme nous l'avons fait dans l'exemple de l'attention."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque position a une représentation dans chaque couche. Dans une même opération d'attention, les requêtes, les clés et les valeurs proviennent des représentations entrant dans cette opération. Une position n'utilise pas immédiatement la sortie nouvellement calculée d'une autre position à partir de la même opération."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un itinéraire possible,,sat, reçoit des informations de,cat, dans la couche 1. Dans la couche 2,, sur, reçoit des informations de la représentation mise à jour à,sat, et dans la couche 3,,mat, reçoit des informations de la représentation mise à jour à,on,."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous trace ce parcours par lui-même, un calque à la fois. Ensuite, passez à la deuxième vue et cliquez sur n'importe quelle boîte pour voir chaque boîte qui peut l'atteindre, ou montre la connexion directe de,cat, à,mat,."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Six positions dans l'entrée et trois couches, montrant une route de chat à tapis et chaque boîte qui peut atteindre un choix",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque étape porte des informations d'une position antérieure à une dernière, donc elle respecte le masque causal. Et chaque couche peut également utiliser d'autres connexions autorisées.,mat, pourrait s'occuper directement à,cat, dans la première couche."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez ce que la profondeur change et ce qu'elle ne change pas. Après le calque 1,,mat, peut déjà dessiner sur les six positions, donc plus de calques n'en ajoutent pas de nouveaux. Ils ajoutent des routes, plus de moyens pour que l'information d'une position soit combinée avec d'autres informations avant qu'elle n'arrive."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est une voie possible par le calcul, et non une trace mesurée de la façon dont un modèle particulier traite cette phrase. Le point est que les couches ultérieures peuvent combiner des informations que les couches précédentes ont déjà combinées. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 3.2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle ne copie pas les mots d'une position à l'autre. Il transforme les représentations numériques. Nous avons vu comment l'attention relie les positions, mais nous devons aussi comprendre comment chaque mise à jour rejoint la représentation qui est déjà là."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-residual-connection",
+      "level": 1,
+      "title": "La connexion résiduelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il et al. (2016) ont constaté qu'un réseau de 56 couches, un sans raccourcis, avait une erreur plus élevée sur CIFAR-10 que sur 20 couches, même sur ses propres données de formation. Ainsi, le problème n'était pas sur-ajustement. Le réseau plus profond aurait pu en principe copier le réseau plus faible et passer son entrée à travers les couches supplémentaires sans changement. La formation n'a tout simplement pas trouvé cette solution. "
+        },
+        {
+          "text": "He et coll., 2016, Section 1 et Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1512.03385"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Connexions résiduelles",
+          "kind": "strong"
+        },
+        {
+          "text": " donner au calcul un chemin direct autour d'une transformation. Si l'entrée est "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " et la transformation produit "
+        },
+        {
+          "kind": "math",
+          "text": "F(x)"
+        },
+        {
+          "text": ", le résultat est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = x + F(x)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la mise à jour est zéro, l'entrée passe par un résultat inchangé. Il et al. ont soutenu que pousser une mise à jour vers zéro est plus facile que de faire reproduire une pile de couches sa propre entrée. "
+        },
+        {
+          "text": "He et al., 2016, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1512.03385"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le même chemin direct donne également des gradients autour de la transformation pendant la formation. Dans un document de suivi, les mêmes auteurs ont montré que lorsque le raccourci copie simplement son entrée, le gradient atteignant n'importe quel calque inclut un terme passé tout droit du dernier calque. Il est donc peu probable qu'il soit annulé, même lorsque les poids sont petits. Nous avons vu comment les gradients conduisent l'entraînement en "
+        },
+        {
+          "text": "l'introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "He et al., 2016b, section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1603.05027"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La connexion résiduelle pour sat. Attention lit l'entrée de sat et retourne une mise à jour, et la mise à jour est ajoutée à l'entrée.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le chiffre reprend la mise à jour de "
+        },
+        {
+          "text": "chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#updating-the-token-representation",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". Attention a produit une mise à jour pour,sat, et la connexion résiduelle l'a ajouté à l'entrée, donc la première coordonnée est partie de "
+        },
+        {
+          "kind": "math",
+          "text": "0.3"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "0.3 + 0.094 = 0.394"
+        },
+        {
+          "text": ". Dans un bloc complet, le réseau de flux vers l'avant ajoute ensuite une deuxième mise à jour de la même manière."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a une limite à l'idée de préserver l'entrée. Les deux vecteurs sont ajoutés ensemble, de sorte qu'ils ne restent pas des copies séparées que les couches ultérieures peuvent toujours récupérer. Une mise à jour peut renforcer, réduire ou même annuler un composant. La connexion résiduelle fournit un chemin direct, mais elle ne garantit pas que toutes les informations survivent inchangées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un bloc de transformateur, les connexions résiduelles enveloppent à la fois la sous-couche attention et la sous-couche alimentation-avant. Chaque mise à jour doit avoir la même forme que la représentation à laquelle elle est ajoutée."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "layer-normalization",
+      "level": 1,
+      "title": "Normalisation des couches"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme la transformation et les mises à jour résiduelles s'accumulent, l'échelle des valeurs peut varier. "
+        },
+        {
+          "text": "Normalisation des couches",
+          "kind": "strong"
+        },
+        {
+          "text": " donne à l'opération suivante une entrée avec une échelle plus contrôlée en normalisant les caractéristiques dans le vecteur de chaque jeton. Il a été introduit comme moyen pour aider à stabiliser la formation du réseau neuronal. "
+        },
+        {
+          "text": "Ba et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1607.06450"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un vecteur "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " avec "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " caractéristiques, nous calculons d'abord sa moyenne et la variance."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mu = \\frac{1}{d}\\sum_{i=1}^{d}x_i, \\qquad \\sigma^2 = \\frac{1}{d}\\sum_{i=1}^{d}(x_i-\\mu)^2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, nous soustrayez la moyenne, divisez par la racine carrée de la variance plus un petit nombre positif "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": ", et appliquez une échelle apprise et un changement."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{LN}(x)_i = \\gamma_i\\frac{x_i-\\mu}{\\sqrt{\\sigma^2+\\epsilon}}+\\beta_i"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les petits "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " maintient le dénominateur non zéro. Chaque fonction a son propre gain appris "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma_i"
+        },
+        {
+          "text": " et biais "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_i"
+        },
+        {
+          "text": ". Dans un module LayerNorm, ces paramètres sont partagés entre les positions de jeton, mais chaque jeton obtient sa propre moyenne et la variance. Nous ne sommes pas en moyenne à travers la phrase. "
+        },
+        {
+          "text": "Mise en œuvre du GPT-2 ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "norm",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que le vecteur d'un jeton soit "
+        },
+        {
+          "kind": "math",
+          "text": "[2.0, 0.5, -1.0, 1.5]"
+        },
+        {
+          "text": ". Sa moyenne est "
+        },
+        {
+          "kind": "math",
+          "text": "0.75"
+        },
+        {
+          "text": ", sa variance est "
+        },
+        {
+          "kind": "math",
+          "text": "1.3125"
+        },
+        {
+          "text": ", et son écart type est approximativement "
+        },
+        {
+          "kind": "math",
+          "text": "1.14564"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir juste l'étape de normalisation, laissez-nous "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma_i=1"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta_i=0"
+        },
+        {
+          "text": ", et ignorent les petits "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " pour ce calcul."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\frac{[2.0,\\ 0.5,\\ -1.0,\\ 1.5]-0.75}{\\sqrt{1.3125}}\n\\approx [1.09,\\ -0.22,\\ -1.53,\\ 0.65]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant l'échelle apprise et le déplacement, la moyenne est nulle et la variance est proche de celle lorsque "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " est faible par rapport à la variance initiale. Cela ne limite pas les valeurs à l'intervalle de 0 à 1."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le gain appris et le biais permettent alors au modèle d'ajuster l'échelle de chaque fonction et de compenser. Après cette étape, la sortie n'a pas besoin de la moyenne zéro ou variance d'unité. La normalisation aide à contrôler le calcul, mais ne garantit pas que la formation sera toujours stable."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'ajout de la même quantité à chaque fonction soulève le moyen par cette quantité, et la soustraction la reprend. C'est pourquoi le signal de position dans "
+        },
+        {
+          "text": "le chapitre de codage positionnel",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": " disparaîtrait dans GPT-2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "De nombreux modèles récents, dont Lama, utilisent une variante plus simple appelée "
+        },
+        {
+          "text": "RMSNorm",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui saute la soustraction moyenne et ne redessine que, donc il garderait ce changement. "
+        },
+        {
+          "text": "Objectifs de formation et détails architecturaux",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Zhang et Sennrich, 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.07467"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous exécute ces étapes sur notre vecteur exemple. Déplacez les curseurs, changez chaque fonction en même temps, ou passez à RMSNorm."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un vecteur à quatre caractéristiques avant et après la normalisation, avec la soustraction moyenne et la division par la propagation indiquée comme étapes distinctes",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'ajout de la même quantité à chaque fonction laisse la sortie LayerNorm inchangée, car la soustraction moyenne la supprime. RMSNorm la maintient, puisqu'elle ne divise que par la racine moyenne carrée. Doubler ou harceler chaque fonction laisse les deux sorties presque inchangées, parce que la division défaire l'échelle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-feed-forward-network",
+      "level": 1,
+      "title": "Le réseau de l'alimentation en marche arrière"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans GPT-2, la normalisation prépare le vecteur de chaque position pour la transformation suivante. L'attention est l'une de ces transformations. L'autre est le "
+        },
+        {
+          "text": "réseau de transmission",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou "
+        },
+        {
+          "text": "FNF",
+          "kind": "strong"
+        },
+        {
+          "text": ". Bien que l'attention combine l'information entre les positions, la FN applique une transformation apprise séparément au vecteur de chaque jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les mêmes paramètres FFN sont utilisés à chaque position dans un bloc. Les différents blocs ont leurs propres paramètres. Ainsi, chaque jeton est traité séparément ici, mais il arrive avec le contexte que l'attention a déjà apporté dans sa représentation. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À l'intérieur, la FFN est un petit réseau neuronal avec un "
+        },
+        {
+          "text": "couche cachée",
+          "kind": "strong"
+        },
+        {
+          "text": ". Nous n'avons pas encore eu besoin de couches cachées. Le réseau que nous avons formé dans "
+        },
+        {
+          "text": "l'introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " a connecté ses entrées directement à ses sorties. Donc, avant de regarder la FFN elle-même, voyons ce qu'une couche cachée ajoute, et pourquoi il a besoin de quelque chose entre ses étapes linéaires."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "hidden-layers",
+      "level": 2,
+      "title": "Calques cachées"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que nos entrées ne soient que les coordonnées horizontales et verticales d'un point, et nous voulons décider à qui appartient le groupe."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Deux groupes de points séparés par une ligne droite. La ligne est où une somme pondérée des deux coordonnées, plus un biais, franchit le seuil.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, une limite droite peut séparer les deux groupes. Un modèle qui calcule une somme pondérée des deux coordonnées, ajoute un biais et compare le résultat avec un seuil peut représenter cette limite."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais que se passe-t-il quand un groupe entoure l'autre?"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Aucune ligne droite ne sépare ces deux groupes, l'un à l'intérieur d'un anneau de l'autre. Une limite apprise par une couche cachée de quatre neurones ReLU entoure le groupe interne avec des segments droits.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Aucune ligne droite ne peut séparer le groupe central de l'anneau environnant. La limite indiquée ici utilise plusieurs segments droits pour enfermer le centre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, pourrions-nous résoudre cela en ajoutant un calque caché entre les entrées et la sortie?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ouvrir "
+        },
+        {
+          "text": "cette version du terrain de jeux",
+          "kind": "link",
+          "href": "https://playground.tensorflow.org/#activation=linear&batchSize=10&dataset=circle&regDataset=reg-plane&learningRate=0.03&regularizationRate=0&noise=0&networkShape=4&seed=0.29420&showTestData=false&discretize=false&percTrainData=50&x=true&y=true&xTimesY=false&xSquared=false&ySquared=false&cosX=false&sinX=false&cosY=false&sinY=false&collectStats=false&problem=classification&initZero=false&hideText=false"
+        },
+        {
+          "text": ". Il a une couche cachée avec quatre neurones, mais son activation est réglée à "
+        },
+        {
+          "text": "Linéaire",
+          "kind": "strong"
+        },
+        {
+          "text": ". Essayez de le faire fonctionner. Ajouter ces neurones ne laisse toujours pas la limite envelopper le groupe central."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La raison devient plus claire si on écrit le calcul. En utilisant des vecteurs de rangée, comme dans le chapitre attention, une couche linéaire calcule"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = xW + b"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En termes stricts, y compris le biais fait de cette transformation une "
+        },
+        {
+          "text": "Affine",
+          "kind": "em"
+        },
+        {
+          "text": ". Les descriptions de réseaux neuraux l'appellent communément une couche linéaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, laissez le calque caché calculer "
+        },
+        {
+          "kind": "math",
+          "text": "h = xW_1 + b_1"
+        },
+        {
+          "text": ", et la couche de sortie calculent "
+        },
+        {
+          "kind": "math",
+          "text": "y = hW_2 + b_2"
+        },
+        {
+          "text": ". Suppléant "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " donne"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = (xW_1 + b_1)W_2 + b_2"
+    },
+    {
+      "kind": "math",
+      "value": "y = x(W_1W_2) + (b_1W_2 + b_2)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le produit "
+        },
+        {
+          "kind": "math",
+          "text": "W_1W_2"
+        },
+        {
+          "text": " est juste une autre matrice de poids, et "
+        },
+        {
+          "kind": "math",
+          "text": "b_1W_2 + b_2"
+        },
+        {
+          "text": " est un autre vecteur de biais. Ainsi, les deux couches réduisent encore à "
+        },
+        {
+          "kind": "math",
+          "text": "y = xW' + b'"
+        },
+        {
+          "text": ". Ajouter plus de couches de ce genre ne change pas ce résultat."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour notre classificateur, en utilisant seulement les deux coordonnées brutes, un seuil de sortie fixe donne encore une limite droite. Nous avons besoin de quelque chose entre la transformation linéaire qui les empêche de s'en coller en une seule."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En "
+        },
+        {
+          "text": "cette troisième configuration de terrain de jeux",
+          "kind": "link",
+          "href": "https://playground.tensorflow.org/#activation=relu&batchSize=10&dataset=circle&regDataset=reg-plane&learningRate=0.03&regularizationRate=0&noise=0&networkShape=4&seed=0.29420&showTestData=false&discretize=false&percTrainData=50&x=true&y=true&xTimesY=false&xSquared=false&ySquared=false&cosX=false&sinX=false&cosY=false&sinY=false&collectStats=false&problem=classification&initZero=false&hideText=false"
+        },
+        {
+          "text": ", le calque caché utilise à la place "
+        },
+        {
+          "text": "ReLU",
+          "kind": "strong"
+        },
+        {
+          "text": ", une activation non linéaire. Cela donne au modèle une façon de former une limite à partir de plusieurs segments droites. L'entraînement doit encore trouver des poids utiles, donc changer l'activation ne garantit pas un résultat parfait."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce que ReLU, court pour Rectified Linear Unit, fait est assez simple."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "f(x) = \\max(0, x)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la sortie de notre équation linéaire est négative, ReLU la force à être 0. S'il est positif, il la laisse exactement comme il est."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez une ligne droite sur un graphique. Appliquer ReLU fait la partie en dessous de zéro plat, tout en laissant la partie positive inchangée. Lorsque la ligne croise zéro, le résultat a un "
+        },
+        {
+          "text": "charnière",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une charnière est limitée, mais une couche cachée contient plusieurs neurones avec des poids et des biais différents. Pour une entrée unidimensionnelle, chacun peut placer une charnière à un point différent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le visuel ci-dessous, chaque neurone a une position de charnière et un poids de sortie. Le tracé montre la sortie de chaque neurone comme une ligne en tirets et leur somme en jaune."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Trois neurones ReLU avec charnières et poids réglables, leurs sorties et la somme linéaire par pièce",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Entre deux virages, la somme est une ligne droite, donc trois neurones donnent au plus quatre morceaux. Chaque charnière ici fait face à la même façon de garder les contrôles peu. Une couche entraînée apprend également la pente et la direction de chaque neurone."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec deux coordonnées d'entrée, ces pièces deviennent des régions d'une surface. Un seuil de classification à travers cette surface peut produire une limite avec des coins, comme celui entourant le groupe central au-dessus. Un réseau fini ReLU peut approximativement des limites courbes de cette façon sans dessiner un cercle lisse exact. Passez au-dessus des neurones cachés dans la cour de jeux pour voir les différents modèles qu'ils contribuent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "inside-the-feed-forward-network",
+      "level": 2,
+      "title": "À l'intérieur du réseau de transmissions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La FFN applique cette structure au vecteur de chaque jeton. Une transformation linéaire massique le vecteur du jeton en un vecteur caché plus large. Une activation non linéaire est appliquée, et une seconde transformation linéaire la massifie à sa largeur originale."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En utilisant encore des vecteurs de rangée, nous pouvons écrire ceci comme"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{FFN}(x) = \\phi(xW_1+b_1)W_2+b_2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "\\phi"
+        },
+        {
+          "text": " est la fonction d'activation. "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " et la largeur cachée est "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\mathrm{ff}}"
+        },
+        {
+          "text": ", alors "
+        },
+        {
+          "kind": "math",
+          "text": "W_1"
+        },
+        {
+          "text": " a une forme "
+        },
+        {
+          "kind": "math",
+          "text": "d\\times d_{\\mathrm{ff}}"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "W_2"
+        },
+        {
+          "text": " a une forme "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\mathrm{ff}}\\times d"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le transformateur original utilisé ReLU. GPT-2 utilise plutôt "
+        },
+        {
+          "text": "GÉLÉRATION",
+          "kind": "strong"
+        },
+        {
+          "text": ", court pour l'unité linéaire d'erreur Gunyan. Sa définition exacte est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{GELU}(x)=x\\Phi(x)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La fonction "
+        },
+        {
+          "kind": "math",
+          "text": "\\Phi(x)"
+        },
+        {
+          "text": " est la probabilité qu'une variable normale normale aléatoire soit au maximum "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": ". Sa valeur augmente sans heurts de près de zéro à près d'un. Multiplier par elle donne une activation en douceur qui permet de petites sorties négatives, plutôt que de régler chaque entrée négative à zéro."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous trace les deux activations. Faites glisser l'entrée, zoomez près de zéro ou montrez le facteur "
+        },
+        {
+          "kind": "math",
+          "text": "\\Phi(x)"
+        },
+        {
+          "text": " par lequel GELU multiplie."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "ReLU et GELU tracés ensemble, avec la valeur de chacun à une entrée choisie et l'approximation de GPT-2 de GELU",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Loin de zéro, les deux courbes coïncident presque. Près de zéro, elles diffèrent, et GELU plonge à sa valeur la plus basse, environ "
+        },
+        {
+          "kind": "math",
+          "text": "-0.17"
+        },
+        {
+          "text": " au "
+        },
+        {
+          "kind": "math",
+          "text": "x\\approx-0.75"
+        },
+        {
+          "text": ", avant de se lever."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Bien que la définition utilise une fonction de probabilité, l'application de GELU est déterministe. Il n'y a pas de décision aléatoire de conserver ou de rejeter une valeur. GPT-2 évalue une approximation standard de cette fonction. "
+        },
+        {
+          "text": "Hendrycks et Gimpel, 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1606.08415"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Mise en œuvre du GPT-2 ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "gelu",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " et ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "mlp",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un jeton dans le réseau de transmission de petite taille GPT-2. Ses 768 nombres sont multipliés par W1 en 3 072 nombres, passés par GELU, et multipliés par W2 retour à 768.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La figure montre les dimensions utilisées par la plus petite configuration GPT-2. La FFN étend un vecteur 768-dimensionnel à 3 072 dimensions, applique l'activation et cartographie le résultat à 768 dimensions. Le retour à la largeur originale permet un ajout résiduel. Le facteur de quatre est un choix architectural, et non une exigence pour chaque modèle de langue. "
+        },
+        {
+          "text": "Mise en œuvre du GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce vecteur caché plus large donne aux FFN des combinaisons de fonctionnalités plus apprises pour travailler avec. L'activation non linéaire est ce qui empêche sa deux forme linéaire de collapser dans un seul, tout comme dans la couche cachée au-dessus. L'attention elle-même est également non linéaire parce que ses poids dépendent des entrées par le biais de softmax. La FNF ajoute un type différent de transformation, appliqué à chaque position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette partie du bloc contient également de nombreux paramètres. "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\mathrm{ff}}=4d"
+        },
+        {
+          "text": ", les deux FFN matrices contiennent "
+        },
+        {
+          "kind": "math",
+          "text": "8d^2"
+        },
+        {
+          "text": " poids. La requête, la clé, la valeur et la sortie des séries de l'attention multi-tête standard contiennent "
+        },
+        {
+          "kind": "math",
+          "text": "4d^2"
+        },
+        {
+          "text": " La FNF représente donc les deux tiers de ces pondérations matricielles combinées, ce qui exclut les biais, les paramètres de normalisation et les couches d'intégration et de vocabulaire-sortie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles récents ont changé cette sous-couche de deux façons. Lama remplace l'activation par "
+        },
+        {
+          "text": "SwiGLU",
+          "kind": "strong"
+        },
+        {
+          "text": ", une variante fermée qui ajoute une troisième matrice de poids. Et dans un "
+        },
+        {
+          "text": "mélange d'experts",
+          "kind": "strong"
+        },
+        {
+          "text": ", chaque bloc contient plusieurs FNF et un routeur envoie chaque jeton à quelques-uns d'entre eux. Mixtral, par exemple, a huit par bloc et utilise deux. Nous revenons à la fois dans "
+        },
+        {
+          "text": "Objectifs de formation et détails architecturaux",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "Mélange d'experts",
+          "kind": "link",
+          "href": "/en/advanced/mixture-of-experts/mixture-of-experts-moe",
+          "lessonId": "advanced/mixture-of-experts/mixture-of-experts-moe"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Jiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.04088"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-complete-transformer-block",
+      "level": 1,
+      "title": "Le bloc complet du transformateur"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On peut maintenant regrouper ces opérations. Leur ordre varie selon les architectures. La normalisation de couche appliquée par le transformateur original après chaque ajout résiduel. GPT-2 utilise "
+        },
+        {
+          "text": "Pré-Norm",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui applique la normalisation avant chaque attention ou transformation FNF. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Mise en œuvre du GPT-2 ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "block",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la commande GPT-2, un bloc fonctionne par les étapes suivantes."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Normaliser les représentations entrantes."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Appliquer l'attention causale multi-têtes, en utilisant des positions antérieures et la position actuelle."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ajouter la mise à jour de l'attention aux représentations entrantes."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Normaliser ce résultat mis à jour en utilisant un second LayerNorm."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Appliquer la PPN séparément à chaque position."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ajouter la mise à jour de la PPN à la représentation de l'étape 3."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si "
+        },
+        {
+          "kind": "math",
+          "text": "X"
+        },
+        {
+          "text": " détient les vecteurs de jeton entrants, nous pouvons écrire les deux mises à jour résiduelles comme"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "U = X + \\operatorname{Attention}(\\operatorname{LN}_1(X))"
+    },
+    {
+      "kind": "math",
+      "value": "Y = U + \\operatorname{FFN}(\\operatorname{LN}_2(U))"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LayerNorm et la FNF fonctionnent séparément sur chaque ligne. Attention relie les positions autorisées. Les deux modules LayerNorm ont différents paramètres appris, et le terme attention inclut la projection de sortie que nous avons traitée dans le chapitre précédent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi normaliser en premier? Xiong et al. (2020) ont montré que lorsque la normalisation intervient après chaque ajout, les gradients proches de la sortie sont importants au début de l'entraînement, c'est pourquoi la commande nécessite un réchauffement de taux d'apprentissage. Pré-Norm évite cela, et Lama normalise l'entrée de chaque sous-couche de la même manière. "
+        },
+        {
+          "text": "Xiong et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.04745"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Touvron et al., 2023, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous compare trois arrangements des mêmes parties. Il montre Post-Norm, Pre-Norm et parallèle à tour de rôle par lui-même d'abord. Ensuite, passez entre eux et suivez le chemin direct d'entrée à sortie."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Bloc monoplace dans les arrangements post-norm, pré-norm et parallèles, avec le chemin direct de l'entrée à la sortie mis en évidence",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans Pre-Norm, le chemin direct ne contient que des ajouts, de sorte que chaque bloc ajoute une mise à jour à ce qu'il a reçu."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le bloc parallèle, utilisé par PaLM, normalise l'entrée et lance l'attention et la FFN côte à côte. Ses auteurs rapportent environ 15 % de formation plus rapide à grande échelle, car les deux multiplicateurs d'entrée peuvent être fusionnés. "
+        },
+        {
+          "text": "Chowdhery et al., 2022, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2204.02311"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La sortie "
+        },
+        {
+          "kind": "math",
+          "text": "Y"
+        },
+        {
+          "text": " La plus petite configuration de GPT-2 a 12 blocs, la GPT-3 175B a 96 et la Llama 3 405B a 126. Chaque bloc a ses propres paramètres appris. "
+        },
+        {
+          "text": "Configuration GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Brown et al., 2020, tableau 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Équipe de Lama, 2024, Tableau 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-final-prediction",
+      "level": 1,
+      "title": "La prévision finale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après la pile de blocs, comment transformer le vecteur de la dernière position en prédiction?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une prompte telle que,Le chat assis sur la position finale, la position finale a été traitée en utilisant le contexte précédent. Sa représentation est ce que le modèle utilise pour prédire le jeton suivant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans GPT-2, un LayerNorm final vient après le dernier bloc. Une projection linéaire puis massique le vecteur résultant à une partition, ou "
+        },
+        {
+          "text": "logit",
+          "kind": "strong"
+        },
+        {
+          "text": ", pour chaque jeton dans le vocabulaire. Softmax convertit ces scores en probabilités. GPT-2 n'apprend pas une matrice séparée pour cette projection. Il réutilise la matrice d'intégration de jeton de "
+        },
+        {
+          "text": "le chapitre d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ", donc chaque logit est le produit point du vecteur final avec que jeton est intégré. "
+        },
+        {
+          "text": "Mise en œuvre du GPT-2 ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "model",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant un chemin de jeton IDs à prochaine probabilités. Mais nous avons principalement supposé que les poids produisent déjà des résultats utiles. Comment ces poids arrivent là?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-the-stack",
+      "level": 1,
+      "title": "Entraînement de la pile"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la configuration de préformation de modèle de base que nous étudions, la tâche est "
+        },
+        {
+          "text": "prédiction du prochain signe",
+          "kind": "strong"
+        },
+        {
+          "text": ". Nous donnons au modèle un certain texte et le formons pour attribuer la probabilité au jeton qui vient ensuite. Le texte lui-même fournit la cible, comme nous l'avons vu dans "
+        },
+        {
+          "text": "l'introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ", donc nous n'avons pas besoin de quelqu'un pour étiquetter chaque phrase. "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/v3/bengio03a.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérons notre phrase, "
+        },
+        {
+          "text": "Le chat était assis sur le tapis.",
+          "kind": "strong"
+        },
+        {
+          "text": " Après,Le chat assis sur le, plusieurs continuations sont plausibles.,Mat, est un, mais, plancher, ou un adjective comme,petit, pourrait également suivre. L'exemple de l'entraînement se trouve contenir,mat, donc c'est la suite utilisée pour calculer la perte d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "measuring-a-prediction",
+      "level": 2,
+      "title": "Mesure d'une prévision"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans l'introduction, nous avons mesuré l'erreur du modèle de film en classant la différence entre chaque probabilité et sa cible. Un modèle de langue donne une probabilité à chaque jeton dans son vocabulaire, 50,257 d'entre eux dans GPT-2, mais seulement un de ces jetons vient réellement la suite. Nous mesurons donc la prédiction par la probabilité qu'elle donne qu'un jeton. "
+        },
+        {
+          "text": "Radford et al., 2019, section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez le contexte est "
+        },
+        {
+          "text": "L'artiste a peint une belle,",
+          "kind": "strong"
+        },
+        {
+          "text": " et le jeton suivant observé est,sunset,. Pour cet exemple, traitez chaque mot affiché comme un jeton unique dans un vocabulaire simplifié."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Probabilités de la prochaine page après L'artiste peint une belle. Peinture obtient 0.35, portrait 0.20, paysage 0.15, image 0.10, coucher du soleil 0.08, fleur 0.05 et le reste du vocabulaire 0.07. Le texte continue en fait avec coucher du soleil.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les probabilités affichées s'ajoutent à "
+        },
+        {
+          "kind": "math",
+          "text": "0.93"
+        },
+        {
+          "text": ", laissant "
+        },
+        {
+          "kind": "math",
+          "text": "0.07"
+        },
+        {
+          "text": " pour le vocabulaire omis. La figure utilise des étiquettes de mots entiers pour cet exemple simplifié. Le vocabulaire d'un modèle réel contient également des jetons qui ne sont que des parties de mots."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle donne la cible,, le coucher du soleil, la probabilité "
+        },
+        {
+          "kind": "math",
+          "text": "0.08"
+        },
+        {
+          "text": ". Pour transformer cela en un signal d'entraînement, nous utilisons "
+        },
+        {
+          "text": "perte d'entropie croisée",
+          "kind": "strong"
+        },
+        {
+          "text": ". Avec un jeton cible observé, la perte est le logarithme négatif de la probabilité attribuée à cette cible."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\ell = -\\ln p_\\theta(y\\mid \\text{context})"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": " est le jeton cible et "
+        },
+        {
+          "kind": "math",
+          "text": "\\theta"
+        },
+        {
+          "text": " représente les paramètres du modèle. Nous utilisons le logarithme naturel."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\ell = -\\ln(0.08) \\approx 2.53"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si le modèle assigné,sunset, probabilité "
+        },
+        {
+          "kind": "math",
+          "text": "0.90"
+        },
+        {
+          "text": ", la perte serait plutôt"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\ell = -\\ln(0.90) \\approx 0.11"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, donner à la cible observée plus de probabilité réduit cette perte. Il n'importe pas quel autre jeton a été classé en premier. Et la perte continue d'améliorer gratifiante même lorsque la cible est déjà le choix principal du modèle. Attribuer la probabilité "
+        },
+        {
+          "kind": "math",
+          "text": "0.4"
+        },
+        {
+          "text": " donne une perte différente de l'attribuer à la probabilité "
+        },
+        {
+          "kind": "math",
+          "text": "0.9"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Minimiser cette perte est le même que rendre le texte observé aussi probable que possible dans le modèle, qui est la façon dont GPT-1 énonce son objectif de préformation. En pratique, les implémentations calculent l'entropie croisée directement à partir des logits pour la stabilité numérique, mais l'expression basée sur la probabilité ci-dessus décrit le même objectif. "
+        },
+        {
+          "text": "Radford et al., 2018, section 3.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Documentation sur les entropies croisées de PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/2.14/generated/torch.nn.CrossEntropyLoss.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D'ici, la formation suit "
+        },
+        {
+          "text": "la boucle de l'introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#following-one-training-example",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Défaut de propagation",
+          "kind": "strong"
+        },
+        {
+          "text": " calcule les changements de perte avec chaque paramètre, en travaillant à l'envers de la projection du vocabulaire à travers les blocs du transformateur vers les embeddings. Un optimisation utilise ensuite ces gradients pour mettre à jour les paramètres. "
+        },
+        {
+          "text": "Didacticiel de différenciation automatique PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le processus de formation combine des pertes de plusieurs positions avant de faire une mise à jour de paramètre. Dans une configuration simple, nous avons moyen sur les positions symboliques qui ont des objectifs de formation."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L = \\frac{1}{N}\\sum_{i=1}^{N}\\ell_i"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " est le nombre de positions de jetons supervisées dans le lot. "
+        },
+        {
+          "text": "Documentation sur les entropies croisées de PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/2.14/generated/torch.nn.CrossEntropyLoss.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Remarquez les changements de formation. Les poids d'attention que nous avons calculés dans "
+        },
+        {
+          "text": "chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " sont calculés à partir des entrées actuelles. La formation modifie les paramètres utilisés pour les produire, plutôt que de stocker un poids d'attention permanent pour chaque paire de mots."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "teacher-forcing",
+      "level": 2,
+      "title": "Enseignants forçants"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais quels jetons entrent dans le contexte pendant que nous nous formons? Dans la configuration de préformation que nous décrivons, le contexte vient du "
+        },
+        {
+          "text": "séquence de formation observée",
+          "kind": "strong"
+        },
+        {
+          "text": ". Nous ne substituons pas les jetons prévus du modèle dans ce contexte. "
+        },
+        {
+          "text": "forçage des enseignants",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Bengio et al., 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1506.03099"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que le texte de formation soit "
+        },
+        {
+          "text": "Le chat s'est assis sur le tapis et a dormi,",
+          "kind": "strong"
+        },
+        {
+          "text": ". Même si le modèle assigne, président, la plus haute probabilité après,Le chat assis sur la, la prochaine prédiction est formé en utilisant le contexte se terminant dans,mat,. Nous utilisons toujours les probabilités prévues du modèle pour calculer la perte. Ce qui reste fixe est l'entrée de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme ces entrées sont déjà connues, un transformateur peut calculer les prédictions pour de nombreuses positions en parallèle dans chaque couche. Il n'a pas besoin de générer un jeton avant de préparer la prochaine entrée. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Utilisons la séquence plus courte "
+        },
+        {
+          "text": "Le chat était assis sur le tapis,",
+          "kind": "strong"
+        },
+        {
+          "text": " et, pour plus de clarté, traitons chaque mot comme un jeton. Sans ajouter de jetons de début ou de fin, ses cinq paires de jetons d'entraînement adjacents sont"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Position de l'entrée"
+            }
+          ],
+          [
+            {
+              "text": "Contexte disponible à cette position"
+            }
+          ],
+          [
+            {
+              "text": "Cible du prochain jeton"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Les"
+            }
+          ],
+          [
+            {
+              "text": "Les"
+            }
+          ],
+          [
+            {
+              "text": "chat"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "chat"
+            }
+          ],
+          [
+            {
+              "text": "Le chat"
+            }
+          ],
+          [
+            {
+              "text": "assis"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "assis"
+            }
+          ],
+          [
+            {
+              "text": "Le chat était assis"
+            }
+          ],
+          [
+            {
+              "text": "sur"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "sur"
+            }
+          ],
+          [
+            {
+              "text": "Le chat s'est assis"
+            }
+          ],
+          [
+            {
+              "text": "des"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "des"
+            }
+          ],
+          [
+            {
+              "text": "Le chat s'est assis sur le"
+            }
+          ],
+          [
+            {
+              "text": "Tapis"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc la séquence d'entrée est "
+        },
+        {
+          "text": "The cat sat on the",
+          "kind": "code"
+        },
+        {
+          "text": ", alors que la séquence de la cible alignée est "
+        },
+        {
+          "text": "cat sat on the mat",
+          "kind": "code"
+        },
+        {
+          "text": ". Chaque cible est décalée d'un jeton avant sa position d'entrée. Ces cinq prédictions peuvent contribuer à la perte dans un seul pas avant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais si le calcul de formation gère plusieurs positions ensemble, ce qui empêche une position d'utiliser la cible qu'elle est censée prédire? C'est le travail du masque causal de "
+        },
+        {
+          "text": "chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#preventing-future-leakage-with-masking",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". La position d'entrée, sat, peut s'occuper de,Le,,cat, et lui-même, et sa sortie prédit, sur, qu'il ne peut pas voir. La même restriction s'applique à chaque couche. "
+        },
+        {
+          "text": "Vaswani et al., 2017, section 3.2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant la génération, les futurs jetons ne sont pas fournis par une séquence d'entraînement. Une fois un jeton choisi, il devient partie du contexte pour la prochaine prédiction, comme dans "
+        },
+        {
+          "text": "la boucle de génération de l'introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#how-text-generation-works",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". C'est une utilisation différente du même modèle de jeton suivant. "
+        },
+        {
+          "text": "Bengio et al., 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1506.03099"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-this-goes-next",
+      "level": 1,
+      "title": "Où ça va?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est le cœur de la préformation. Le reste du cours s'y construit dans deux directions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première est la formation à l'échelle. "
+        },
+        {
+          "text": "Objectifs de formation et détails architecturaux",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " compare la prédiction du prochain bout avec d'autres objectifs et examine les détails architecturaux des modèles actuels. "
+        },
+        {
+          "text": "Élargissement des lois et optimisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " couvre les optimisations comme Adam, les horaires de cours et les tailles de lots. "
+        },
+        {
+          "text": "Formation Ingénierie des données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " regarde ce que le texte entre, et "
+        },
+        {
+          "text": "Évaluation en préformation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " à la façon dont la perte de validation et les points de repère nous indiquent si la formation fonctionne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La deuxième est de transformer le résultat en assistant. Un modèle formé seulement de cette façon est un "
+        },
+        {
+          "text": "modèle de base",
+          "kind": "strong"
+        },
+        {
+          "text": ". Il poursuit le texte, de sorte qu'une question peut être suivie de plus de questions plutôt que d'une réponse. "
+        },
+        {
+          "text": "Après la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": " change cela, d'abord avec "
+        },
+        {
+          "text": "Conseils d'administration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": " sur des exemples de bonnes réponses, puis avec "
+        },
+        {
+          "text": "optimisation des préférences",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": " Le côté renforcement-apprentissage de cette histoire, RLHF, obtient "
+        },
+        {
+          "text": "son propre chapitre",
+          "kind": "link",
+          "href": "/en/advanced/reinforcement-learning/rlhf",
+          "lessonId": "advanced/reinforcement-learning/rlhf"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Ouyang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "le chapitre suivant",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ", nous construisons tout de ce chapitre en code, des blocs à la boucle d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et coll., L'attention est tout ce dont vous avez besoin",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "He et coll., Deep Residual Learning for Image Recognition",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1512.03385"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "He et coll., Cartographic d'identité dans les réseaux de résidus profonds",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1603.05027"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ba et coll., Normalisation des couches",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1607.06450"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang et Sennrich, normalisation de la couche carrée moyenne des racines",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.07467"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., Normalisation des couches dans l'architecture du transformateur",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.04745"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks et Gimpel, Unités linéaires d'erreur Gunyan (UGLU)",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1606.08415"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, GLU Variants Améliorateur",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.05202"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Jiang et al., Mixtral d'experts",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2401.04088"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Améliorer la compréhension linguistique par une préformation génératrice",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Les modèles linguistiques sont des apprenants multitâches non supervisés",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GPT-2 implémentation de référence",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Modèles linguistiques de la Fondation ouverts et efficaces",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Équipe de Lama, Le troupeau de modèles de Lama 3",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., Un modèle de langage probabiliste neuronal",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/v3/bengio03a.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., échantillonnage programmé pour la prévision de séduction avec des réseaux neuronaux récurrents",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1506.03099"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Formation de modèles linguistiques à suivre des instructions avec rétroaction humaine",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, CrossEntropyLoss",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/2.14/generated/torch.nn.CrossEntropyLoss.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Différenciation automatique",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour plus de détails, voir: "
+        },
+        {
+          "text": "Geva et al.",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2012.14913"
+        },
+        {
+          "text": " étudier les couches de flux vers l'avant comme mémoire de valeur clé. "
+        },
+        {
+          "text": "Le GPT-2 illustré",
+          "kind": "link",
+          "href": "https://jalammar.github.io/illustrated-gpt2/"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "3Blue1Brown leçon sur les perceptrons multicouches",
+          "kind": "link",
+          "href": "https://www.youtube.com/watch?v=9-Jl0dxWQs8"
+        },
+        {
+          "text": " offrir une autre façon de travailler à travers l'architecture."
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "94b186a4346d0c3732e1ed0e0007b535ab3abae6071913303814d0957960290a",
+  "translation": "machine"
+}

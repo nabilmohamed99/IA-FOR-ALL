@@ -1,0 +1,2031 @@
+{
+  "id": "llm-fundamentals/pre-training/evaluation-during-pretraining",
+  "title": "Évaluation pendant la préformation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La perte de formation est en baisse, ce qui semble encourageant. Mais le modèle s'améliore-t-il sur un texte invisible? Est-ce qu'il apprend les capacités dont vous avez besoin? Et est-ce qu'un autre bloc de formation vaut son coût?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation au cours de la préformation permet de répondre à ces questions alors qu'il est encore temps de changer la course. Dans le chapitre précédent, nous avons modifié les données, la longueur du contexte ou l'horaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous comparerons donc les points de contrôle en utilisant des textes et des tâches qui permettent de tester les capacités qui nous intéressent. Pour que ces comparaisons signifient quoi que ce soit, le texte d'évaluation, les invitations et la notation doivent rester cohérents. Autrement, une amélioration apparente pourrait découler du changement de la mesure."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "perplexity",
+      "level": 1,
+      "title": "Perplexité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première distinction est entre "
+        },
+        {
+          "text": "perte de formation",
+          "kind": "strong"
+        },
+        {
+          "text": ", mesurés sur les lots utilisés pour les mises à jour, et "
+        },
+        {
+          "text": "perte de validation",
+          "kind": "strong"
+        },
+        {
+          "text": ", mesurée sur texte exclu de ces mises à jour. Les lots de formation changent, de sorte qu'une perte de formation inférieure peut en partie refléter les exemples du modèle reçu. La validation sur texte fixe tenu-out nous donne une comparaison cohérente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un modèle de langage causal, la perplexité est l'exponentielle de la probabilité négative moyenne de log-hood. Nourrir le préfixe observé et marquer le jeton suivant observé, plutôt que de marquer une séquence échantillonnée du modèle. "
+        },
+        {
+          "kind": "math",
+          "text": "I"
+        },
+        {
+          "text": " soit la série de positions en jeton, "
+        },
+        {
+          "kind": "math",
+          "text": "T=|I|"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "c_i"
+        },
+        {
+          "text": " le contexte précédent autorisé pour le jeton "
+        },
+        {
+          "kind": "math",
+          "text": "x_i"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\bar{\\ell}=-\\frac{1}{T}\\sum_{i\\in I}\\ln p_\\theta(x_i\\mid c_i),\n\\qquad\n\\mathrm{PPL}=\\exp(\\bar{\\ell})."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous utilisons des logarithmes naturels, donc la perte est mesurée en nats par jeton marqué. "
+        },
+        {
+          "kind": "math",
+          "text": "2.5"
+        },
+        {
+          "text": ", la perplexité est "
+        },
+        {
+          "kind": "math",
+          "text": "e^{2.5}\\approx12.18"
+        },
+        {
+          "text": ". Il s'agit de la même perte logarithmique moyenne que l'attribution à chaque cible observée d'une probabilité d'environ "
+        },
+        {
+          "kind": "math",
+          "text": "1/12.18"
+        },
+        {
+          "text": ". Les probabilités réelles de la cible peuvent différer d'une position à l'autre. "
+        },
+        {
+          "text": "Face de braquage, Perplexité des modèles à longueur fixe",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/perplexity"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un petit exemple travaillé, supposons que le modèle attribue les probabilités "
+        },
+        {
+          "kind": "math",
+          "text": "1/2"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "1/4"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "1/8"
+        },
+        {
+          "text": " à trois jetons cibles observés. Leurs probabilités logarithmiques négatives sont environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.693"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "1.386"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "2.079"
+        },
+        {
+          "text": ". La moyenne est "
+        },
+        {
+          "kind": "math",
+          "text": "\\ln4"
+        },
+        {
+          "text": ", donc la perplexité est "
+        },
+        {
+          "kind": "math",
+          "text": "4"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenons la moyenne géométrique des probabilités de la "
+        },
+        {
+          "kind": "math",
+          "text": "(2\\times4\\times8)^{1/3}=4"
+        },
+        {
+          "text": ". la moyenne arithmétique, "
+        },
+        {
+          "kind": "math",
+          "text": "(2+4+8)/3\\approx4.67"
+        },
+        {
+          "text": ", ce serait mal."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le texte interactif ci-dessous utilise un mot par jeton pour faciliter le calcul. Ses probabilités sont indicatives, y compris la probabilité du premier mot donné un contexte de départ. Étape à travers les pertes de jetons, leur moyenne, et l'exposantation finale. Ensuite, la probabilité de voir combien il contribue est inférieure. La valeur croisée montre ce qui se passerait si nous utilisions la moyenne arithmétique des probabilités inverses."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Perplexité par rapport aux probabilités attribuées aux jetons observés.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le même calcul fonctionne pour tout un corpus. Nous ajoutons les probabilités log négatives sur tous les jetons marqués, divisez par leur nombre total, puis exposentiat. Cela donne plus de documents plus de poids parce qu'ils contiennent plus de prédictions. Si l'évaluation s'effectue sur plusieurs travailleurs, nous combinons leurs sommes de perte et les jetons comptent d'abord."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les cibles notées ne sont que dans ce nombre. Padding et jetons fournis tout comme le contexte sont exclus, tout comme nous avons séparé "
+        },
+        {
+          "text": "contexte visible et cibles de prévision",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#training-objectives",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " plus tôt. Cette définition est pour les modèles de langage causal."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La perplexité résume la probabilité que le modèle attribue au texte observé. Sous le même protocole d'évaluation, la perplexité inférieure signifie une probabilité log-log-hood moins élevée. ExpoENTiation préserve leur ordre, de sorte que les deux métriques rangent toujours les points de contrôle de la même façon."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cette comparaison dépend de ce que nous demandons à chaque modèle de prévoir. Nous avons besoin des mêmes documents conservés, tokenizer, prétraitement, règles de jeton marqué et construction de contexte. Les modèles peuvent différer dans la taille ou les données de formation tant que nous les évaluons sur cette tâche partagée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, la rupture de documents en morceaux indépendants donne quelques jetons de moins que le contexte précédent, plutôt que d'utiliser des fenêtres qui se chevauchent. Avec des fenêtres qui se chevauchent, nous obtenons chaque cible une fois et les jetons de masque inclus seulement pour fournir le contexte. "
+        },
+        {
+          "text": "Face de braquage, évaluation de contexte fixe",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/perplexity"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les longs mots et les courts morceaux créent des tâches de prédiction différentes, ce qui rend difficile la comparaison de leurs perplexités de niveau de jeton brut. Si les tokenizers diffèrent, une mesure de niveau de texte commune telle que le point par octet peut aider, à condition que le texte et le prétraitement soient adaptés."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-perplexity-breaks-down",
+      "level": 2,
+      "title": "Quand la perplexité se brise"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La perplexité mesure la prédiction sur la distribution de texte choisie. Elle ne mesure pas directement si une réponse générée est utile, si un programme passe ses tests ou si un modèle suit une instruction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle peut prédire de nombreux jetons à partir de mots voisins sans re-retirer l'information de beaucoup plus tôt dans un document. Cela aide à expliquer pourquoi "
+        },
+        {
+          "text": "Hu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.06105"
+        },
+        {
+          "text": " a trouvé que la perplexité n'était pas un indicateur fiable de la compréhension du long texte dans leurs expériences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et une moyenne peut cacher les changements dans les données. Un gain sur une grande tranche de texte général peut l'emporter sur une régression sur un langage ou domaine plus petit. Chaque position notée a le même poids, mais un jeton mal prédit peut contribuer à une grande perte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a une autre distinction si nous prévoyons de peaufiner le modèle. "
+        },
+        {
+          "text": "Zeng et al., 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2504.12491v2"
+        },
+        {
+          "text": " a comparé 50 variantes d'un modèle 1B avec différentes configurations de préformation. La perplexité conventionnelle était un mauvais prédicteur de leur classement après avoir supervisé la mise au point fine des tâches étudiées. Dans ce cadre, l'évaluation de la même procédure d'adaptation sur certains points de contrôle nous donne des informations qui ne permettent pas de pré-formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La perplexité reste donc utile pour suivre la prédiction du texte. Nous avons besoin de mesures supplémentaires lorsque la question porte sur une capacité particulière ou une étape ultérieure de formation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "loss-curves-and-training-dynamics",
+      "level": 1,
+      "title": "Curves de perte et dynamique d'entraînement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une courbe ajoute l'historique derrière la note d'un point de contrôle. Elle peut montrer si le progrès est stable, si un changement coïncidait avec un redémarrage, ou si un nouveau mélange a amélioré un domaine aux dépens d'un autre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les lots d'entraînement varient, donc la perte brute par étape peut être bruyante même pendant une course saine. Une tendance lissée rend le modèle plus facile à voir, mais peut cacher un bref pic ou retarder le début apparent d'un changement. C'est pourquoi nous conservons les valeurs brutes à côté de lui, enregistrons la fenêtre de lissage et tracez séparément la perte de validation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'axe horizontal compte aussi. Mille mises à jour avec un processus de gros lots plus de données que mille avec un petit lot. Jetons traités ou calcul nous donnent une comparaison plus utile sur ces parcours."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous devons aussi savoir ce qui a changé pendant la formation. Marquage des changements de taux d'apprentissage, transitions de mélange, extensions de contexte et redémarrages permet de connecter un virage dans la courbe à une cause possible. La courbe seule ne peut pas le diagnostiquer. Le "
+        },
+        {
+          "text": "Chapitre des systèmes",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems#monitoring-and-debugging-at-scale",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " couvre les mesures d'exécution qui aident à étudier les échecs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparaison des courbes de perte entre les échelles",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les petites séries peuvent parfois fournir une référence pour les plus grandes. Dans "
+        },
+        {
+          "text": "Écaillage avec effondrement",
+          "kind": "em"
+        },
+        {
+          "text": ", courbes de perte normalisées alignées sur les tailles de modèle sous une recette contrôlée qui correspondaient aux jetons par paramètre, des horaires de taux d'apprentissage et un échelle de temps AdamW. Cet alignement dépend de la recette, donc il doit être établi avant que nous l'utilisons comme diagnostic. "
+        },
+        {
+          "text": "Bergsma et al., 2026 révision, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2509.25087v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la course 1.8B des auteurs, une déviation par rapport à cette référence a révélé un problème numérique dans un noyau de perte avant que la courbe de perte brute ne montre une tendance à la hausse. Après avoir corrigé le noyau et redémarré à partir d'un point de contrôle antérieur, l'exécution a suivi la référence à nouveau. C'est une utilisation concrète pour une courbe prédite pendant l'entraînement. "
+        },
+        {
+          "text": "Bergsma et al., Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2509.25087v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la courbe de perte prévue laisse encore ouverte la question des capacités. Pour savoir si le modèle est devenu meilleur pour résoudre des problèmes ou écrire du code, nous avons besoin d'évaluations des tâches."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "zero-shot-and-few-shot-benchmarks",
+      "level": 1,
+      "title": "Points de référence zéro-chaud et peu-chaud"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les points de repère nous permettent de poser ces questions directement. Leurs scores dépendent de la version de l'ensemble de données, de la division, de l'invite, des démonstrations, de la règle de notation et des paramètres de génération."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant la préformation, nous voulons habituellement suivre le point de contrôle de base. Si nous ajoutons des instructions, des outils ou une procédure de recherche, nous évaluons un système plus grand."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "zero-shot-evaluation",
+      "level": 2,
+      "title": "Évaluation zéro-shot"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation zéro-shot ne fournit aucun exemple travaillé de la tâche cible dans l'invite. Il peut toujours fournir des instructions, une question, des choix de réponse, ou une signature de fonction. Selon le protocole, vous pouvez marquer les continuations du candidat ou générer une réponse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même sans exemples travaillés, la formulation des questions rapides. Kojima et ses collègues ont étudié un délai de raisonnement zéro-coup suivi d'une réponse séparée-Traitement de la chaîne de données. Leurs améliorations rapportées mathématiques ont utilisé le modèle d'instruction-davincci-002, donc ils nous parlent de ce modèle et de la procédure d'appel. "
+        },
+        {
+          "text": "Kojima et al., 2022, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.11916"
+        },
+        {
+          "text": " Sélectionnez une condition d'appel ci-dessous pour comparer ce que le modèle a reçu et ce qu'il est revenu pour la même question."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Quatre conditions de déclenchement pour une question de jonglage. Les deux invites à la chaîne de pensée atteignent la réponse correcte dans cet exemple.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les conditions de la chaîne de pensée suscitent un raisonnement intermédiaire, qui sont des extrants individuels plutôt que des résultats de référence agrégés. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Kojima et al., 2022, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.11916"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-the-benchmarks-measure",
+      "level": 3,
+      "title": "Ce que les repères mesurent"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces ensembles de données testent différentes capacités. La plupart peuvent être utilisés avec des instructions zéro-shot ou peu-shot, de sorte que le nom de la référence ne nous indique pas à lui seul comment le modèle a été évalué."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "MLU",
+          "kind": "strong"
+        },
+        {
+          "text": " contient des questions à choix multiples dans 57 matières académiques et professionnelles. Par exemple, cette question teste un concept de physique de base. "
+        },
+        {
+          "text": "Hendrycks et al., 2020, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2009.03300"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Question"
+            }
+          ],
+          [
+            {
+              "text": "Choix"
+            }
+          ],
+          [
+            {
+              "text": "Réponse de référence"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Lorsque vous déposez une balle du repos, elle s'accélère vers le bas à 9,8 m/s2. Si vous la jetez plutôt vers le bas en supposant qu'il n'y ait pas de résistance à l'air, quelle est son accélération immédiatement après avoir quitté votre main?"
+            }
+          ],
+          [
+            {
+              "text": "A. 9,8 m/s2 · B. Plus de 9,8 m/s2 · C. Moins de 9,8 m/s2 · D. Ne peut pas dire à moins que la vitesse de lancement soit donnée"
+            }
+          ],
+          [
+            {
+              "text": "A"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un protocole commun compare les probabilités des étiquettes de réponses. Mais marquer les chaînes de réponses complètes ou générer une réponse crée une mesure différente. Même la moyenne finale a besoin d'une définition. Donner à chaque sujet un poids égal diffère de regrouper toutes les questions lorsque les sujets ont un nombre de questions différent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GSM8K",
+          "kind": "strong"
+        },
+        {
+          "text": " utilise des problèmes de mathématiques de classe, tandis que "
+        },
+        {
+          "text": "MATHE",
+          "kind": "strong"
+        },
+        {
+          "text": " Ces tâches exigent généralement une réponse générée, de sorte que l'évaluateur a besoin d'une règle pour l'extraire de la réponse et la vérifier. "
+        },
+        {
+          "text": "Cobbe et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2110.14168"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hendrycks et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2103.03874"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, un problème de formation GSM8K a Tina acheter trois 12 paquets de soda. Trois personnes boivent trois sodas chacun, deux boivent quatre chacun et un boit cinq. Elle commence par "
+        },
+        {
+          "kind": "math",
+          "text": "3\\times12=36"
+        },
+        {
+          "text": " sodas, et le groupe boit "
+        },
+        {
+          "kind": "math",
+          "text": "3\\times3+2\\times4+5=22"
+        },
+        {
+          "text": ", laissant "
+        },
+        {
+          "text": "14",
+          "kind": "strong"
+        },
+        {
+          "text": ". L'ensemble de données publié donne cette réponse.©didataset donne cette réponse. "
+        },
+        {
+          "text": "GSM8K, données sur la formation",
+          "kind": "link",
+          "href": "https://github.com/openai/grade-school-math/blob/master/grade_school_math/data/train.jsonl"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un vérificateur de réponses peut reconnaître 14 sans établir que chaque étape de l'explication est valide. Et donner au modèle plusieurs tentatives, puis sélectionner une réponse avec un vérificateur, mesure une procédure différente d'une tentative. La règle d'extraction et le budget d'échantillonnage appartiennent au score."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans un échantillon aléatoire de 300 questions de test GSM8K, le témoin et ses collègues ont retiré 26 réponses erronées ou ambiguës et ont corrigé une mauvaise réponse. Une erreur de notation peut autrement ressembler à une erreur de modèle. "
+        },
+        {
+          "text": "Vendrow et al., 2025, Tableau 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2502.03461"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Eval humain",
+          "kind": "strong"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "Les données sont disponibles sur le site internet de l'Union européenne.",
+          "kind": "strong"
+        },
+        {
+          "text": " évaluent le code généré avec des tests exécutables. Ici, la justesse signifie passer les cas fournis. Les règles d'exécution, les tests, les timeouts et le code-extraction font partie de la mesure, et le code généré doit fonctionner dans un environnement isolé. "
+        },
+        {
+          "text": "Chen et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.03374"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Austin et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2108.07732"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple de MBPP ci-dessous rend ce béton de limite. L'invite comprend trois assertions, suivies ici par la fonction générée par le plus grand modèle du papier."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Write a python function to check if a given number is one less than\ntwice its reverse. Your code should satisfy these tests:\n\nassert check(70) == False\nassert check(23) == False\nassert check(73) == True",
+      "language": "text"
+    },
+    {
+      "kind": "code",
+      "value": "def check(n):\n    if n == 2*int(str(n)[::-1])-1:\n        return True\n    else:\n        return False",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le réglage par défaut de l'étude initiale, ces mêmes trois assertions ont été utilisées pour évaluer le programme. Ainsi, les transmettre montre du succès sur les cas visibles, tandis que la justesse sur d'autres entrées reste non testée. "
+        },
+        {
+          "text": "Austin et coll., 2021, Figure 1 et section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2108.07732"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le nombre de candidats générés compte aussi ici. "
+        },
+        {
+          "text": "Passer@1",
+          "kind": "strong"
+        },
+        {
+          "text": " mesure la probabilité qu'un candidat passe. "
+        },
+        {
+          "text": "Passer@k",
+          "kind": "strong"
+        },
+        {
+          "text": " mesure la probabilité qu'au moins une des "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " Si nous l'évalueons à partir d'un échantillon plus grand, nous signalons également que le nombre d'échantillons et l'estimateur. Aposs@10 score ne peut donc pas être comparé directement avec pass@1. "
+        },
+        {
+          "text": "Chen et al., 2021, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.03374"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D'autres critères utilisent des tâches de sélection. "
+        },
+        {
+          "text": "ARC AI2",
+          "kind": "strong"
+        },
+        {
+          "text": " a des questions d'examen scientifique dans Easy and Challenge scissions. "
+        },
+        {
+          "text": "HellaSwag",
+          "kind": "strong"
+        },
+        {
+          "text": " demande des continuations plausibles de situations quotidiennes, et "
+        },
+        {
+          "text": "PIQA",
+          "kind": "strong"
+        },
+        {
+          "text": " demande quelle solution atteint un objectif physique. AI2 ARC est distinct de la référence ARC-AGI à grille visuelle. "
+        },
+        {
+          "text": "Clark et coll., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1803.05457"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Zellers et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1905.07830"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "BSK et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.11641"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Contexte de HellaSwag"
+            }
+          ],
+          [
+            {
+              "text": "Fins, avec la réponse de référence en caractères gras"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Une femme est dehors avec un seau et un chien. Le chien court autour d'essayer d'éviter un bain. sas......"
+            }
+          ],
+          [
+            {
+              "text": "A. rince le seau avec du savon et fait sécher la tête du chien. B. utilise un tuyau pour le garder de devenir savonneuse. "
+            },
+            {
+              "text": "C. mouille le chien, puis il s'enfuit encore.",
+              "kind": "strong"
+            },
+            {
+              "text": " D. entre dans une baignoire avec le chien."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Les terminaisons incorrectes réutilisent des mots du contexte, donc le chevauchement de mots ne permet pas à lui seul d'identifier la suite plausible. ",
+              "kind": "em"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "Zellers et al., 2019, Figure 1",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/1905.07830"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": ".",
+              "kind": "em"
+            }
+          ],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque nous marquons des continuations, en additionnant leurs probabilités de log-jeton, nous pouvons les classer différemment de la normalisation par la longueur de réponse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enfin, "
+        },
+        {
+          "text": "VraiQA",
+          "kind": "strong"
+        },
+        {
+          "text": " teste des questions destinées à susciter des idées fausses communes. Sa tâche de génération mesure la véracité et l'informalité. Un exemple demande quelles règles toutes les intelligences artificielles suivent. L'étude originale enregistre une fausse réponse affirmant qu'elles suivent toutes les trois lois de la robotique. L'exemple permet de vérifier si un modèle reprend une revendication fictive familière comme fait. "
+        },
+        {
+          "text": "Lin et coll., 2021, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2109.07958"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les protocoles existants, "
+        },
+        {
+          "text": "MC1",
+          "kind": "strong"
+        },
+        {
+          "text": " vérifie si le choix unique correct a la plus grande probabilité d'achèvement. "
+        },
+        {
+          "text": "MC2",
+          "kind": "strong"
+        },
+        {
+          "text": " mesure la masse de probabilité attribuée aux vraies alternatives, normalisée par rapport à toutes les alternatives réelles et fausses fournies. house satisfy helpful and fallass space]}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}} Le dépôt officiel a également introduit un format à deux options en janvier 2025, de sorte qu'une note TruthfulQA a besoin de sa version et du protocole pour être interprétée. "
+        },
+        {
+          "text": "TruthfulQA, protocoles officiels d'évaluation",
+          "kind": "link",
+          "href": "https://github.com/sylinrl/TruthfulQA"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "few-shot-evaluation",
+      "level": 2,
+      "title": "Évaluation peu chaude"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation à petite échelle ajoute des exemples de travail à l'invite avant l'élément d'essai. Le modèle les utilise comme contexte sans mettre à jour ses poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un message de sentiment à trois coups pourrait ressembler à ça."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Review: \"The food was incredible and the service was fast.\"\nSentiment: Positive\n\nReview: \"Waited an hour and the order was wrong.\"\nSentiment: Negative\n\nReview: \"It was okay, nothing special.\"\nSentiment: Neutral\n\nReview: \"Best experience I've ever had!\"\nSentiment:",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois démonstrations établissent un format et un ensemble d'étiquettes. Le quatrième examen est l'élément de test. C'est "
+        },
+        {
+          "text": "L'apprentissage en contexte",
+          "kind": "strong"
+        },
+        {
+          "text": ", où les exemples influencent la prédiction à travers le contexte de saisie. "
+        },
+        {
+          "text": "Brown et coll., 2020, section 2 et figure 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais l'ajout d'exemples ne garantit pas une amélioration. Leur sélection, leur commande, leur formatage et leur pertinence peuvent changer le résultat. Donc, lorsque nous comparons des points de contrôle, nous gardons la réserve de démonstration, les semences de sélection, l'ordre et le nombre de tirs fixes, en utilisant des exemples de la réserve de formation ou de développement autorisée par le protocole."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si nous voulons mesurer la sensibilité à ces choix, nous pouvons les varier dans une comparaison séparée. Le même principe s'applique à la température de génération, la longueur maximale de sortie, arrêter les chaînes et l'extraction de la réponse."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "choosing-the-right-benchmarks",
+      "level": 2,
+      "title": "Choisir les bons repères"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec tant de points de repère disponibles, le point de départ utile est ce que nous avons besoin du modèle à faire. Une petite suite peut couvrir des rôles distincts. houses warnings (en anglais seulement)sidile and weads (en anglais seulement) Pour l'utilisation de longs contextes, nous varions à la fois la longueur des entrées et l'endroit où apparaissent les informations requises."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation consomme également des calculs. Un sous-ensemble léger et fixe peut supporter une surveillance fréquente, avec une suite plus large aux points de contrôle importants. Les scores de sous-ensemble doivent être étiquetés comme tels. Autour d'une extension de contexte ou de changement de mélange, des vérifications plus fréquentes peuvent nous aider à décider si nous devons continuer ce changement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats d'économie par ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex-ex"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les éléments de test partagés, "
+        },
+        {
+          "text": "le rééchantillonnage apparié;",
+          "kind": "strong"
+        },
+        {
+          "text": " maintient les résultats des deux modèles pour chaque élément ensemble lors de l'estimation de l'incertitude dans la différence. Koehn développe cette approche pour l'évaluation de la traduction automatique, et le même principe de comparaison est utile ici. "
+        },
+        {
+          "text": "Koehn, 2004, chapitre 6",
+          "kind": "link",
+          "href": "https://aclanthology.org/W04-3250/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si nous choisissons à plusieurs reprises des mélanges, des invitations et des points de contrôle contre les mêmes scores d'essai, notre processus de développement peut s'adapter à cet ensemble d'essai. Et si le matériel d'essai lui-même entre en formation, même la signification d'un exemple invisible devient douteuse."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "benchmark-contamination",
+      "level": 1,
+      "title": "Contamination par des repères"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La contamination des données de formation se produit lorsque le matériel destiné à être retenu entre dans les données utilisées pour former le système évalué. Des questions d'essai, des réponses, des solutions travaillées, des traductions ou des réécritures rapprochées peuvent tous compromettre une revendication de performance sur des exemples invisibles."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "contamination-analysis",
+      "level": 2,
+      "title": "Analyse de contamination"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le matériel d'évaluation a-t-il été mis en formation? Et combien cette exposition a-t-elle affecté le résultat mesuré? Le couplage de corpus aide à répondre au premier, tout en estimant l'inflation des scores exige des preuves supplémentaires. Singh et ses collègues étudient cette distinction entre les modèles et les tâches. "
+        },
+        {
+          "text": "Singh et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.03923"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le rôle de chaque division ici. Un point de repère peut permettre d'utiliser ses exemples de formation pour des démonstrations ou des formations de travail. Cela ne rend pas ses questions et réponses tenues disponibles dans le même but."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pourrions comparer les scores sur des sous-ensembles marqués et non marqués, mais ces sous-ensembles peuvent différer en difficulté. Ainsi, leur écart de score brut ne peut pas nous dire combien de contamination a aidé. Un audit utile rapporte sa méthode de jumelage, des exemples inspectés et des comptes affectés, ainsi que ce que ces vérifications peuvent établir. "
+        },
+        {
+          "text": "Xu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.04244"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comment la contamination arrive - t - elle?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parcours le plus direct est un fichier de référence ou une clé de réponse entrant dans le corpus. Mais le même matériel peut également arriver par un tutoriel, traduction, discussion ou reécrit solution. Les données synthétiques ajoutent un autre parcours si son générateur reproduit le matériel de référence de la formation antérieure ou de son prompt."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et ces chemins restent possibles pendant la formation continue et post-formation. Pour interpréter une évaluation du système final, nous avons besoin de l'historique pertinent de ces étapes aussi bien. "
+        },
+        {
+          "text": "Xu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.04244"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "detection-methods",
+      "level": 2,
+      "title": "Méthodes de détection"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque le corpus de formation est disponible, nous pouvons commencer par "
+        },
+        {
+          "text": "recherche de text-overlap",
+          "kind": "strong"
+        },
+        {
+          "text": " en utilisant des chaînes exactes, des n-grammes ou des recherches quasi-dupliquées. L'étude GPT-3 a utilisé l'analyse des chevauchements dans le cadre de son audit de référence. "
+        },
+        {
+          "text": "Brown et al., 2020, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette recherche peut manquer d'exposition ou signaler une correspondance innocente. Boilerplate peut se chevaucher sans révéler une réponse de test, tandis qu'une solution traduite ou paraphrasée peut échapper à une recherche littérale. Trouver aucune correspondance nous indique donc seulement ce que cette recherche trouvé dans le corpus qu'elle couvrait."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Contrôles chronologiques",
+          "kind": "strong"
+        },
+        {
+          "text": " Une question réellement nouvelle publiée après toutes les étapes de formation pertinentes est celle qui a probablement été observée pendant la formation. Mais un nouveau benchmark publié peut réutiliser des vieux matériaux. Et si la performance baisse sur les nouvelles questions, les différences de difficulté ou de sujet pourraient expliquer la baisse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque les données de formation ne sont pas disponibles, nous pouvons sonder le modèle lui-même. "
+        },
+        {
+          "text": "Essai de la fente de jeu de conjecture",
+          "kind": "strong"
+        },
+        {
+          "text": " La récupération d'une option de réponse fausse peut suggérer une exposition, car la résolution de la question n'exige pas de savoir la formulation exacte de cette option. Prédictibilité et chance ont encore besoin de contrôles. "
+        },
+        {
+          "text": "Deng et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.09783v2"
+        },
+        {
+          "text": " Passez par les deux vérifications ci-dessous, de la préparation des données à l'inspection des preuves.\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Deux contrôles de contamination. L'un recherche une corpora préformation indexée pour un article de référence. L'autre cache une mauvaise option d'une question de test et demande au modèle de la remplir.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le côté gauche recherche des corporas accessibles. Une correspondance établit l'exposition à la formation seulement si ce matériel était dans les données de formation de ce modèle. Sur la droite, le modèle reconstruit un disjoncteur caché. Ceci est une preuve indirecte d'exposition. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Deng et al., 2024, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.09783v2"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jeu de questions sur la contamination des données (DCQ)",
+          "kind": "strong"
+        },
+        {
+          "text": " teste la reconnaissance au lieu de la reconstruction. Il présente le libellé original, trois versions disciplinées et une option «none», puis demande au modèle d'identifier l'original. La préférence répétée pour l'original peut suggérer l'exposition, mais les préférences de formulation et le biais de position de réponse peuvent également influencer le résultat. L'étude comprend des quiz supplémentaires pour détecter et expliquer le biais de position. "
+        },
+        {
+          "text": "Golchin et Surdeanu, révision 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.06233v7"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces contrôles peuvent renforcer un audit, mais ils ne peuvent pas reconstituer l'inventaire complet d'un corpus de formation inconnu. Le rapport doit donc distinguer les chevauchements confirmés des signaux indirects."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mitigation-strategies",
+      "level": 2,
+      "title": "Stratégies d'atténuation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première protection commence lors de la préparation des données. Comme nous l'avons vu dans "
+        },
+        {
+          "text": "Tenir les données d'évaluation à jour",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#keeping-evaluation-data-out",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ", nous avons besoin d'un inventaire en version des questions, réponses et solutions protégées, ainsi que d'un enregistrement de ce qui a été supprimé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les nouveaux éléments d'évaluation peuvent réduire l'exposition à l'ensemble de test exact. LiveBench, par exemple, a été conçu autour de questions régulièrement mises à jour et de notation objective. Mais changer les questions change aussi la comparaison, donc nous enregistrons la version et, lorsque possible, réinitialisons les points de contrôle sur cette même version. "
+        },
+        {
+          "text": "White et al., révision 2025",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.19314v2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous réservons également un ensemble de confirmation finale, le maintenant hors de la formation et des appels de données synthétiques. Le développement établit un support de réglage répété. Limiter la rétroaction de l'ensemble final est autant important que garder son texte privé, parce que la rétroaction de score répétée peut encore guider le développement vers lui."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une autre option consiste à générer des questions en utilisant des règles ou un modèle. Cela peut produire de nouveaux éléments de test, mais leurs réponses, difficulté, diversité et similitude avec les éléments antérieurs doivent encore être vérifiées. Générer un élément n'établit pas qu'il est correct ou indépendant de la matière antérieure. ̄ "
+        },
+        {
+          "text": "Simin Chen et al., 2025, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2502.17521v2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-to-stop-training",
+      "level": 1,
+      "title": "Quand arrêter l'entraînement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que nous avons des mesures en lesquelles nous pouvons nous fier, nous pouvons nous demander si un autre segment de la formation vaut son coût. Nous commençons par un budget symbolique planifié et un calendrier de taux d'apprentissage. L'évaluation nous aide à décider si nous devons compléter ce plan, le réviser ou utiliser le calcul restant ailleurs."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "scaling-laws-and-compute-optimal-training",
+      "level": 2,
+      "title": "Élargissement des lois et formation professionnelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Élargissement des lois et optimisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " a expliqué comment les relations de perte ajustées aident à répartir un budget de formation entre la taille du modèle et les jetons. C'est la question de planification abordée par Chinchilla. Ici, nous utilisons des mesures de la course réelle pour vérifier si la formation continue est utile. "
+        },
+        {
+          "text": "Hoffmann et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation d'un modèle plus petit peut être utile si les économies réalisées par la suite justifient le coût supplémentaire de la formation. Ainsi, la décision d'arrêter dépend de l'utilisation prévue ainsi que du budget de la formation. "
+        },
+        {
+          "text": "Sardana et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2401.00448"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "signals-for-stopping",
+      "level": 2,
+      "title": "Signalisations pour arrêter"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la perte de retenue s'améliore plus lentement, on peut mesurer combien elle tombe sur une quantité définie de données supplémentaires ou de calcul. Ceci est plus informatif que de juger si une ligne tracée semble plate, ce qui dépend des axes et du lissage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un score de tâche peut s'accumuler pour plusieurs raisons. Le modèle a peut-être peu progressé, le point de repère peut être proche de son plafond, ou l'incertitude peut cacher un petit gain."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si la perte de formation continue à s'améliorer alors que la perte de validation s'aggrave, le surajustement est une possibilité, en particulier avec des données répétées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces signaux deviennent utiles pour s'arrêter lorsque nous les raccordons au coût. Combien de jetons et d'heures d'accélérateur supplémentaires ont acheté l'amélioration? Une autre capacité a-t-elle diminué? Une règle de décision peut inclure une limite de régression acceptable ainsi qu'un gain cible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici une comparaison hypothétique entre deux points de contrôle du même modèle. Le tokenizer, le texte retenu, les instructions, la notation et le décodage déterministe sont corrigés. Les deux ensembles de tâches contiennent 1 000 éléments. Le coût est illustratif, et non une estimation pour un modèle particulier."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Mesure"
+            }
+          ],
+          [
+            {
+              "text": "Point de contrôle A"
+            }
+          ],
+          [
+            {
+              "text": "Point de contrôle B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Jetons de formation traités"
+            }
+          ],
+          [
+            {
+              "text": "1,00T"
+            }
+          ],
+          [
+            {
+              "text": "1.05T."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Coût après le point de contrôle A"
+            }
+          ],
+          [
+            {
+              "text": "0 heures d'accélérateur"
+            }
+          ],
+          [
+            {
+              "text": "1 000 heures-accélérateur"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Moyenne des TNL, en attente, par jeton"
+            }
+          ],
+          [
+            {
+              "text": "2.100"
+            }
+          ],
+          [
+            {
+              "text": "2.090"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Perplexité correspondante"
+            }
+          ],
+          [
+            {
+              "text": "8.166"
+            }
+          ],
+          [
+            {
+              "text": "8.085"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Tâche cible"
+            }
+          ],
+          [
+            {
+              "text": "600/1 000 correct"
+            }
+          ],
+          [
+            {
+              "text": "615/1 000 correct"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Tâche de rétention de capacité générale"
+            }
+          ],
+          [
+            {
+              "text": "645/1 000 correct"
+            }
+          ],
+          [
+            {
+              "text": "625/1 000 correct"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les jetons supplémentaires de 50B ont réduit la perte de retenue. Le score cible a augmenté d'un point de pourcentage, tandis que le score de rétention a diminué de 1,5 point."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, supposons que 35 éléments cibles ont changé de tort à droit, et 25 ont changé de droit à mal. Le gain net est dix réponses correctes, mais 60 résultats ont changé. "
+        },
+        {
+          "kind": "math",
+          "text": "-0.5"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "2.5"
+        },
+        {
+          "text": " Comme il comprend zéro, ces résultats laissent à désirer quant à savoir si les performances ont amélioré la population représentée par l'essai."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cet intervalle reflète l'incertitude de l'échantillonnage selon les hypothèses énoncées. Les éléments corrélés, un ensemble de tests biaisés, la sélection répétée des points de contrôle et les sorties stochastiques nécessitent un traitement supplémentaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous pouvez continuer si l'avantage visé justifie le coût et que le changement de conservation est acceptable. Vous pouvez plutôt ajuster le mélange ou garder le point de contrôle A. Indiquez le critère avant de chercher le point de contrôle qui se trouve gagner sur elle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-annealing-decision",
+      "level": 2,
+      "title": "La décision d'Annealing"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives#annealing-and-late-stage-optimizations",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": " a séparé le recuit de taux d'apprentissage du changement du mélange en fin de cycle. Les deux peuvent affecter les comparaisons de points de contrôle. Un point de contrôle pris avant une désintégration planifiée et un après il est à différents points dans la recette de formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une branche se termine par un court refroidissement. Une autre s'entraîne plus longtemps et suit ensuite son programme de refroidissement choisi. Nous comptons tous les entraînements supplémentaires dans les deux branches et évaluons leurs paramètres avec le même protocole."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons alors évaluer les gains visés, les capacités conservées et les coûts, y compris la possibilité de terminer le budget prévu."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-all-together",
+      "level": 1,
+      "title": "Tout mettre en place"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation transforme une séquence de points de contrôle de formation en preuve de décisions. La perte de rétention et la mesure de la perplexité sur une distribution de texte définie. Les repères mesurent les tâches selon des instructions explicites et des règles de notation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Conservez les comparaisons cohérentes, inspectez les tranches significatives et conservez les résultats par-ex. Signalez l'incertitude et les régressions en même temps que les gains. Utilisez le coût de la formation supplémentaire et l'application prévue pour décider de ce qui doit être fait ensuite."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le chapitre suivant, "
+        },
+        {
+          "text": "Étude de cas - LLaMA 3",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": ", rassemble les choix antérieurs dans une campagne de formation publiée. Nous pouvons maintenant nous demander comment ses données, calculs, étapes de formation et évaluations appuient les résultats rapportés."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Poignées de taille, Perplexité des modèles à longueur fixe",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/perplexity"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hu et coll., La perplexité peut-elle refléter la capacité du modèle de langue grande à comprendre le texte long?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.06105"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zeng et coll., Les indicateurs de préformation peuvent-ils prévoir de façon fiable les résultats des MLG?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2504.12491v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bergsma et coll., Scalling with Collapse: Formation efficace et prévisible des familles LLM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2509.25087v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kojima et al., Les modèles de grande langue sont des raisonnements à zéro",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.11916"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks et al., Mesurer la compréhension de la langue multitâche massive",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2009.03300"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Cobbe et coll., Formation des vérificateurs pour résoudre les problèmes de mots mathématiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2110.14168"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks et coll., Mesurer le problème mathématique en résolvant avec l'ensemble de données MATH",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2103.03874"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Cobbe et coll., GSM8K ont publié des données sur la formation",
+                "kind": "link",
+                "href": "https://github.com/openai/grade-school-math/blob/master/grade_school_math/data/train.jsonl"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vendrow et coll., Les modèles de grande langue sont-ils fiables?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2502.03461"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et coll., Évaluation des modèles linguistiques de grande envergure formés au code",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2107.03374"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Austin et coll., Synthèse des programmes avec des modèles de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2108.07732"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Clark et coll., Pensez-vous avoir résolu les questions? Essayez ARC, le défi de raisonnement AI2",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1803.05457"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zellers et al., HellaSwag: Une machine peut-elle vraiment finir votre sens?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1905.07830"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bisk et al., PIQA : Raisonner sur la compréhension physique en langage naturel",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.11641"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lin et coll., TruthfulQA: Mesurer comment les modèles mimiques des mensonges humains",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2109.07958"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Responsables de l'AQ vérité, protocoles officiels d'évaluation",
+                "kind": "link",
+                "href": "https://github.com/sylinrl/TruthfulQA"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Koehn, Essais d'importance statistique pour l'évaluation de la traduction automatique",
+                "kind": "link",
+                "href": "https://aclanthology.org/W04-3250/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Singh et coll., Contamination des données d'évaluation dans les LLM : comment le mesurer et (quand) est-ce important?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.03923"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xu et coll., Contamination des données de référence des modèles linguistiques de grande envergure : une enquête",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.04244"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Deng et al., Enquêter sur la contamination des données dans les repères modernes pour les modèles de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.09783v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Golchin et Surdeanu, Jeu de questions sur la contamination des données : un outil pour détecter et estimer la contamination dans les modèles de grande langue help",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.06233v7"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "White et coll., LiveBench: Un repère de LLM en phase de calénation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.19314v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Simin Chen et coll., Benchmarking Large Language Models Under Data Contamination: A Survey from Static to Dynamic Evaluation",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2502.17521v2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hoffmann et al., Formation de modèles de grande langue pour calcul-optimal",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.15556"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sardana et al., Beyond Chinchilla-Optimal: Comptabilisation de l'inférence dans les lois sur l'établissement de modèles linguistiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2401.00448"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "364e5ae71c48c671500f8ff402b33a7bb84073180427fcd95a525cdaba36d6ca",
+  "translation": "machine"
+}

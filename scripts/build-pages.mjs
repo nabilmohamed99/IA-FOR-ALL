@@ -1,10 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { access, readdir, rename, writeFile } from "node:fs/promises";
+import { access, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
 const next=resolve(root,"node_modules/next/dist/bin/next");
+const manifest=JSON.parse(await readFile(resolve(root,"course-data/manifest.json"),"utf8"));
+const pages=manifest.pages.filter(page=>["imported","partial"].includes(page.status));
+if(!pages.length||manifest.totals.missingTranslations) throw new Error("The bilingual course dataset is incomplete.");
 const result=spawnSync(process.execPath,[next,"build","--webpack"],{
   cwd:root,
   stdio:"inherit",
@@ -32,6 +35,15 @@ for(const entry of files) {
   await rename(filename,flattened);
 }
 await Promise.all(["fr/index.html","en/index.html","icon.svg"].map(file=>access(resolve(output,file))));
+for(const page of pages) {
+  for(const locale of ["fr","en"]) {
+    const filename=resolve(output,locale,"courses",page.id,"index.html");
+    const html=await readFile(filename,"utf8");
+    if(!html.includes(`lang="${locale}" data-testid="full-lesson-content"`)) {
+      throw new Error(`The complete lesson is missing from the public export: ${locale}/${page.id}`);
+    }
+  }
+}
 
 await writeFile(resolve(output,"index.html"),`<!doctype html>
 <html lang="fr">
@@ -40,4 +52,4 @@ await writeFile(resolve(output,"index.html"),`<!doctype html>
 </html>
 `);
 await writeFile(resolve(output,".nojekyll"),"");
-console.log("GitHub Pages export verified in out/.");
+console.log(`GitHub Pages export verified: ${pages.length*2} complete bilingual content pages.`);

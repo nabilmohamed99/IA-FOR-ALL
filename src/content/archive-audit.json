@@ -129,7 +129,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 19,
       "formulas": 55,
       "code": 3,
@@ -152,7 +152,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 15,
       "formulas": 0,
       "code": 2,
@@ -175,7 +175,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 7,
       "formulas": 35,
       "code": 3,
@@ -198,7 +198,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 7,
       "formulas": 67,
       "code": 0,
@@ -221,7 +221,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 20,
       "formulas": 88,
       "code": 0,
@@ -244,7 +244,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 13,
       "formulas": 66,
       "code": 0,
@@ -267,7 +267,7 @@
         "html_seul"
       ],
       "status": "imported",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 19,
       "formulas": 46,
       "code": 31,
@@ -290,7 +290,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -313,7 +313,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 20,
       "formulas": 4,
       "code": 0,
@@ -336,7 +336,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 28,
       "formulas": 81,
       "code": 6,
@@ -359,7 +359,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 19,
       "formulas": 46,
       "code": 3,
@@ -382,7 +382,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 16,
       "formulas": 20,
       "code": 1,
@@ -405,7 +405,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 24,
       "formulas": 21,
       "code": 1,
@@ -428,7 +428,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 13,
       "formulas": 54,
       "code": 0,
@@ -451,7 +451,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 18,
       "formulas": 23,
       "code": 3,
@@ -474,7 +474,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 17,
       "formulas": 14,
       "code": 0,
@@ -497,7 +497,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -520,7 +520,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 9,
       "formulas": 19,
       "code": 10,
@@ -543,7 +543,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 21,
       "formulas": 0,
       "code": 5,
@@ -566,7 +566,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 15,
       "formulas": 22,
       "code": 4,
@@ -589,7 +589,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 20,
       "formulas": 1,
       "code": 3,
@@ -612,7 +612,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 34,
       "formulas": 0,
       "code": 1,
@@ -635,7 +635,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -658,7 +658,7 @@
         "html_seul"
       ],
       "status": "imported",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 31,
       "formulas": 13,
       "code": 9,
@@ -681,7 +681,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -704,7 +704,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -727,7 +727,7 @@
         "html_seul"
       ],
       "status": "imported",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 24,
       "formulas": 226,
       "code": 0,
@@ -750,7 +750,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -773,7 +773,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 31,
       "formulas": 1,
       "code": 0,
@@ -796,7 +796,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -819,7 +819,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -842,7 +842,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 25,
       "formulas": 112,
       "code": 4,
@@ -865,7 +865,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 41,
       "formulas": 183,
       "code": 5,
@@ -888,7 +888,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 0,
       "formulas": 0,
       "code": 0,
@@ -911,7 +911,7 @@
         "html_seul"
       ],
       "status": "partial",
-      "missingFrench": true,
+      "missingFrench": false,
       "headings": 8,
       "formulas": 153,
       "code": 5,
@@ -932,7 +932,7 @@
     "images": 100,
     "uniqueImages": 99,
     "embeds": 160,
-    "missingTranslations": 35,
+    "missingTranslations": 0,
     "errors": 0
   }
 }

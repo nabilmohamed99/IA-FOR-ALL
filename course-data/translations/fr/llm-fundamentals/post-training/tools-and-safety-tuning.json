@@ -1,0 +1,2028 @@
+{
+  "id": "llm-fundamentals/post-training/tools-and-safety-tuning",
+  "title": "Outils et Tutoriel de sécurité",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ", nous avons changé la façon dont le modèle tire ses leçons de la rétroaction. Imaginez maintenant le demander pour le temps actuel à Tokyo. Une préférence pour des réponses précises ne fournit pas une observation du temps frais."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons donc besoin d'un moyen pour l'application d'obtenir ces informations et de les retourner au modèle. L'utilisation de l'outil fournit cette connexion entre une requête générée et une fonction externe. L'application environnante exécute la fonction et fournit son résultat comme nouveau contexte. "
+        },
+        {
+          "text": "Face de hugging, utilisation des outils et appel de fonction",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/chat_template_tools_and_documents"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la possibilité de demander une action soulève une autre question. Quelles actions doivent permettre la demande et comment le modèle devrait-il répondre lorsqu'une demande n'est pas utilisée?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons d'abord suivre ces questions par un appel à outils unique. Ensuite, nous pouvons voir ce qui change lorsque les appels forment une boucle d'agent, et comment l'entraînement de sécurité et le calibrage des refus s'intègrent dans ce système."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "tool-use-and-function-calling",
+      "level": 1,
+      "title": "Utilisation et appel de fonctions"
+    },
+    {
+      "kind": "heading",
+      "id": "why-tools-matter",
+      "level": 2,
+      "title": "Pourquoi les outils comptent"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir la connexion dans un petit exemple, considérez le calcul "
+        },
+        {
+          "kind": "math",
+          "text": "2847 \\times 9183"
+        },
+        {
+          "text": ". Nous pourrions demander au modèle de produire la réponse directement, ou la laisser demander une fonction de multiplication. Dans le second cas, le résultat numérique provient de l'exécution de cette fonction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les outils peuvent fournir des informations qui ne sont pas dans la conversation, comme un enregistrement de base de données ou une observation courante. Toolformer a exploré cette séparation à l'aide d'outils dont une calculatrice et un système de recherche. Le modèle a appris quand demander un outil et comment utiliser les renseignements retournés. "
+        },
+        {
+          "text": "Schick et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.04761"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons donc changé d'où vient une partie de la réponse. Nous devons toujours vérifier que l'opération demandée et ses arguments correspondent à la question de l'utilisateur. Multiplier les mauvais numéros ne serait pas utile."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-function-calling-works",
+      "level": 2,
+      "title": "Comment fonctionne la fonction Appel"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour rendre cette demande possible, nous décrivons d'abord les outils disponibles. Une définition d'outil donne au modèle un nom, une description et les arguments attendus. Le modèle peut ensuite demander un appel."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "De là, l'application exécute la fonction correspondante et ajoute le résultat à la conversation. Lorsque nous demandons au modèle de continuer, il peut utiliser ce nouveau contexte pour produire une réponse ou demander un autre appel. "
+        },
+        {
+          "text": "Face de hugging, utilisation des outils et appel de fonction",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/chat_template_tools_and_documents"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais avant que l'application n'exécute la requête, elle doit la vérifier. Reconnaître le nom de l'outil et trouver des arguments bien formés n'établit pas qu'un utilisateur est autorisé à exécuter l'action. La spécification des outils MCP, par exemple, sépare la validation d'entrée, les contrôles d'accès et l'exécution d'outils. Nous présenterons le PMC sous peu. "
+        },
+        {
+          "text": "MCP, spécification des outils",
+          "kind": "link",
+          "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez les quatre étapes pour suivre la demande du modèle à l'application et retour. Changer la permission de refuser de voir où l'exécution s'arrête."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Quatre étapes de l'appel d'outils de multiplication. Le modèle demande multiplie(a=2847, b=9183). L'application valide la requête et vérifie l'accès, puis exécute les multiplicateurs et retourne 26144001 ou bloque l'exécution et renvoie une erreur de permission. Le modèle continue à partir de ce résultat ou erreur.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons rendre cette handoff visible avec une version locale de l'exemple des multis. "
+        },
+        {
+          "text": "tool_schema",
+          "kind": "code"
+        },
+        {
+          "text": " décrit notre outil des multis dans le format de la fonction-schéma utilisé par Hugging Face. "
+        },
+        {
+          "text": "call",
+          "kind": "code"
+        },
+        {
+          "text": " est un exemple écrit d'une requête analysée. Exécuter ce code exécute le calcul sans appeler un modèle de langue. "
+        },
+        {
+          "text": "Face de braquage, format de jeu de données appel d'outils",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import json\n\ntool_schema = {\n    \"type\": \"function\",\n    \"function\": {\n        \"name\": \"multiply\",\n        \"description\": \"Multiply two integers.\",\n        \"parameters\": {\n            \"type\": \"object\",\n            \"properties\": {\n                \"a\": {\"type\": \"integer\"},\n                \"b\": {\"type\": \"integer\"},\n            },\n            \"required\": [\"a\", \"b\"],\n            \"additionalProperties\": False,\n        },\n    },\n}\n\n\ndef execute_call(call):\n    if type(call) is not dict or set(call) != {\"call_id\", \"name\", \"arguments\"}:\n        raise ValueError(\"Invalid tool-call structure.\")\n    if type(call[\"call_id\"]) is not str or not call[\"call_id\"]:\n        raise ValueError(\"A nonempty call ID is required.\")\n    if call[\"name\"] != \"multiply\":\n        raise ValueError(\"Unknown tool.\")\n    arguments = call[\"arguments\"]\n    if type(arguments) is not dict or set(arguments) != {\"a\", \"b\"}:\n        raise ValueError(\"Provide exactly a and b.\")\n    if any(type(value) is not int for value in arguments.values()):\n        raise ValueError(\"Both arguments must be integers.\")\n    return {\n        \"call_id\": call[\"call_id\"],\n        \"result\": arguments[\"a\"] * arguments[\"b\"],\n    }\n\n\ncall = {\n    \"call_id\": \"call_1\",\n    \"name\": \"multiply\",\n    \"arguments\": {\"a\": 2847, \"b\": 9183},\n}\ntool_result = execute_call(call)\nprint(json.dumps(tool_result))",
+      "language": "python"
+    },
+    {
+      "kind": "code",
+      "value": "{\"call_id\": \"call_1\", \"result\": 26144001}",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que le calcul se produit effectivement. Notre répartiteur accepte seulement l'opération nommée \"multi\" et les arguments parsed Python Integer avant de l'exécuter. Ceci est un petit validateur pour l'exemple, pas un validateur général JSON Schema. L'identifiant d'appel relie ensuite la requête avec son résultat retourné."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec ce résultat dans la conversation, une réponse d'assistant appropriée serait,Le produit est 26144001., Cette phrase est également écrite pour l'exemple. Ainsi le code démontre le calcul, tandis que le modèle, le choix de l'appel et son rapport final restent des comportements distincts à tester."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette séparation nous donne des choses distinctes à évaluer. Le modèle a-t-il choisi la bonne opération? L'application a-t-elle accepté et exécuté correctement? La réponse finale a-t-elle reflété le résultat retourné?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-for-tool-use",
+      "level": 2,
+      "title": "Formation à l'utilisation des outils"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, nous avons écrit l'appel et la réponse finale. Pour enseigner un modèle pour produire ces parties de l'interaction, nous pouvons utiliser SFT sur des conversations complètes d'utilisation d'outils. "
+        },
+        {
+          "text": "messages",
+          "kind": "code"
+        },
+        {
+          "text": " et les définitions des outils disponibles dans "
+        },
+        {
+          "text": "tools",
+          "kind": "code"
+        },
+        {
+          "text": ". La conversation peut inclure des appels et des messages d'aide avec "
+        },
+        {
+          "text": "tool",
+          "kind": "code"
+        },
+        {
+          "text": " Le rôle de la Commission. "
+        },
+        {
+          "text": "Face de câlin, appel d'outils avec SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour transformer notre interaction avec les multis en un tel exemple, nous pouvons continuer le code Python et construire une ligne de formation illustrative. La réponse finale est une démonstration que nous fournissons, tout comme les réponses souhaitées dans le chapitre SFT."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "messages = [\n    {\"role\": \"user\", \"content\": \"What is 2847 multiplied by 9183?\"},\n    {\n        \"role\": \"assistant\",\n        \"tool_calls\": [{\n            \"type\": \"function\",\n            \"function\": {\n                \"name\": call[\"name\"],\n                \"arguments\": call[\"arguments\"],\n            },\n        }],\n    },\n    {\n        \"role\": \"tool\",\n        \"name\": call[\"name\"],\n        \"content\": str(tool_result[\"result\"]),\n    },\n    {\"role\": \"assistant\", \"content\": \"The product is 26,144,001.\"},\n]\ntraining_example = {\"tools\": [tool_schema], \"messages\": messages}",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant les parties de l'interaction dans un enregistrement structuré. Avant que le modèle puisse les utiliser, son modèle de chat doit sérialiser les outils, les appels et les résultats dans un formulaire qu'il prend en charge. Certains modèles nécessitent également des identifiants d'appel. "
+        },
+        {
+          "text": "Face de braquage, format de jeu de données appel d'outils",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Face de hugging, utilisation des outils et appel de fonction",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/chat_template_tools_and_documents"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela nous ramène aux choix de "
+        },
+        {
+          "text": "Clavardage des modèles",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview#chat-templates",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "Masque d'instruction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#instruction-masking",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". Une fois l'interaction formatée, nous devons choisir les jetons à marquer. Pour la formation de l'assistant seulement, les cibles incluent l'appel de l'assistant et la réponse finale, tandis que l'observation de l'outil fournit le contexte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la pratique, vérifiez les masques de génération du modèle réel, y compris ses régions d'appel d'outils, avant de supposer "
+        },
+        {
+          "text": "assistant_only_loss=True",
+          "kind": "code"
+        },
+        {
+          "text": " sélectionne les jetons prévus. "
+        },
+        {
+          "text": "Face de braquage, formateur SFT",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, notre démonstration montre un appel utile. L'ensemble de données a également besoin de cas où appeler un outil serait inapproprié. Avec seulement notre outil multi disponible, une demande de vérification de la météo actuelle ne devrait pas produire un résultat météo inventé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela ramène la question de la météo d'ouverture d'une manière différente. Un outil manquant et une demande nuisible sont des raisons différentes pour refuser une action, et les exemples de formation devraient rendre cette distinction visible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons également besoin d'un moyen de construire plus de ces exemples. Les données d'utilisation d'outils peuvent être générées aussi bien que écrites. Toolformer commence par quelques démonstrations par API, échantillonne les appels candidats, les exécute et conserve les appels dont les résultats améliorent la prédiction du texte ultérieur. Il est alors finement adapté au texte en question. Ainsi, l'annotation manuelle n'est pas la seule voie vers un exemple de formation. "
+        },
+        {
+          "text": "Schick et al., 2023, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.04761"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est une façon de construire des données d'utilisation d'outils. D'autres travaux explorent différentes sources et méthodes de génération. Gorilla utilise des données d'instruction et de documentation API. "
+        },
+        {
+          "text": "OutilLLM",
+          "kind": "strong"
+        },
+        {
+          "text": " couvre 16 464 API REST, tandis que ToolACE génère et vérifie des dialogues de fonctions d'appel synthétique. Ce sont des approches particulières de construction de données, et non des garanties de confiance de l'utilisation des outils. "
+        },
+        {
+          "text": "Patil et coll., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.15334"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Qin et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.16789"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Liu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2409.00920"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que nous nous entraînaissons sur de tels exemples, nous devons vérifier quels types d'interactions le modèle peut gérer. "
+        },
+        {
+          "text": "Berkeley Fonction Calling Leaderboard",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou BFCL, sépare les scénarios tels que les appels simples, les fonctions multiples disponibles, les appels parallèles et les interactions multi-tours. Sélectionnez le sous-ensemble pertinent et consultez sa méthode de notation. La réussite sur un point de repère d'appel de fonction n'établit pas qu'une application impose les permissions correctement. "
+        },
+        {
+          "text": "Berkeley, BFCL V3",
+          "kind": "link",
+          "href": "https://gorilla.cs.berkeley.edu/blogs/13_bfcl_v3_multi_turn.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-model-context-protocol-mcp",
+      "level": 2,
+      "title": "Le Protocole de contexte type (MCP)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, nous avons décrit le modèle, le comportement et appelé une fonction directement de notre application. Il y a aussi un problème d'intégration. Comme nous connectons plus d'outils et d'applications, il est utile de normaliser la façon dont ces capacités sont exposées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le "
+        },
+        {
+          "text": "Protocole de contexte type",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou MCP, s'adresse à cette communication. Il définit comment une application hôte, ses clients et les serveurs qui exposent les capacités communiquent. Un hôte gère les clients et chaque client communique avec un serveur. Ainsi, MCP fournit une interface d'intégration commune, tandis que l'apprentissage de l'utilisation des capacités disponibles reste une question de formation distincte. "
+        },
+        {
+          "text": "MCP, Architecture, révision 2026-07-28",
+          "kind": "link",
+          "href": "https://modelcontextprotocol.io/specification/2026-07-28/architecture"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir ce que peuvent faire les canpos à travers cette interface, distinguer trois fonctionnalités du serveur."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Fonctionnalité"
+            }
+          ],
+          [
+            {
+              "text": "Ce qu'il fournit"
+            }
+          ],
+          [
+            {
+              "text": "Exemple"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Outils"
+            }
+          ],
+          [
+            {
+              "text": "Opérations appelables avec entrées décrites."
+            }
+          ],
+          [
+            {
+              "text": "Une fonction de recherche de produit. "
+            },
+            {
+              "text": "MCP, Outils",
+              "kind": "link",
+              "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Ressources"
+            }
+          ],
+          [
+            {
+              "text": "Données que l'application peut récupérer et inclure comme contexte."
+            }
+          ],
+          [
+            {
+              "text": "Un document ou un schéma de base de données. "
+            },
+            {
+              "text": "MCP, Ressources",
+              "kind": "link",
+              "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/resources"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Les appels d'offres"
+            }
+          ],
+          [
+            {
+              "text": "Modèles d'invite réutilisables qu'un utilisateur peut sélectionner."
+            }
+          ],
+          [
+            {
+              "text": "Modèle de révision des documents. "
+            },
+            {
+              "text": "MCP, fonctionnalités du serveur",
+              "kind": "link",
+              "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/index"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La spécification décrit les outils conçus pour le contrôle des modèles, les ressources pour le contrôle des applications et les appels au contrôle des utilisateurs. "
+        },
+        {
+          "text": "MCP, fonctionnalités du serveur",
+          "kind": "link",
+          "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/index"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais ces modèles d'interaction ne donnent pas un modèle sans restriction d'autorité. L'hôte gère toujours la politique d'autorisation et de sécurité. "
+        },
+        {
+          "text": "MCP, Architecture",
+          "kind": "link",
+          "href": "https://modelcontextprotocol.io/specification/2026-07-28/architecture"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre limite antérieure demeure donc. Le modèle peut demander une opération, tandis que l'application décide si et comment la réaliser. La normalisation de cette requête ne rend pas ses arguments corrects ou son exécution appropriée."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "agents-and-agentic-systems",
+      "level": 1,
+      "title": "Agents et systèmes d'agents"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons maintenant revenir à ce qui se passe après l'arrivée d'un résultat d'outil. Un résultat peut révéler la nécessité d'un autre appel. Une fois que l'application permet au modèle de choisir une action suivante à partir de nouvelles observations, nous avons une boucle d'agent. "
+        },
+        {
+          "text": "Réaction",
+          "kind": "strong"
+        },
+        {
+          "text": ", introduit par Yao et ses collègues, est une approche qui interfère avec les traces de raisonnement, les actions et les observations. "
+        },
+        {
+          "text": "Yao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2210.03629"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-single-turn-to-multi-turn",
+      "level": 2,
+      "title": "De la mono-turn à la multi-turn"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre outil multi nous donne un moyen de faire ce béton de dépendance. Imaginez un assistant d'inventaire répondant,Combien de papier en 2007 sont dans sept paquets de ce produit?, Il a d'abord besoin de la taille du paquet, puis les multiplicateurs. Dans cet exemple inventé, le produit recherche retourne 24 papier en 2007 par paquet."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Étape"
+            }
+          ],
+          [
+            {
+              "text": "Mesure ou réponse demandée"
+            }
+          ],
+          [
+            {
+              "text": "Observation disponible après"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "lookup_pack_size(product=\"paperclips\")",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "24 papier, en 2007 par paquet."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "multiply(a=7, b=24)",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "168 document de travail, en 2007."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "3"
+            }
+          ],
+          [
+            {
+              "text": ",Sept emballages contiennent 168 papiers en 2007."
+            }
+          ],
+          [
+            {
+              "text": "Pas de nouvelle observation d'outil."
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que le deuxième appel utilise les informations retournées par le premier. L'application fournit cette observation, et la prochaine invocation du modèle peut l'utiliser. ReAct a démontré cette interaction répétée avec des environnements externes, plutôt que d'exiger que le modèle produise une réponse complète sans nouvelles observations. "
+        },
+        {
+          "text": "Yao et al., 2022, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2210.03629"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le tableau montre donc la séquence que nous voulons, mais il reste une trace conceptuelle plutôt qu'un service d'inventaire en cours d'exécution. Pour la transformer en application, nous aurions besoin d'un modèle, de l'implémentation de recherche, des appels validés comme l'exemple précédent, et des règles pour arrêter lorsque la tâche réussit ou ne peut pas se poursuivre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-agents-fail",
+      "level": 3,
+      "title": "Quand les agents font faillite"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons maintenant que la recherche retourne une erreur. Répéter la même requête peut n'ajouter aucune information. Ou supposons qu'elle retourne la taille d'un carton plutôt qu'un paquet. Les multiplicateurs peuvent réussir alors que la réponse globale reste erronée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces possibilités nous indiquent ce qui doit être testé au-delà du chemin réussi. Pour ce workflow, qui comprend des enregistrements manquants, des unités inattendues, des appels échoués et des actions répétées. Un nombre limité d'étapes et de traitement explicite des erreurs rendent ces cas inspectables. L'utilisation du navigateur, par exemple, expose des limites distinctes pour les étapes et les échecs consécutifs plutôt que de supposer que le modèle s'arrêtera toujours de façon appropriée. "
+        },
+        {
+          "text": "Utilisation du navigateur, paramètres Agent",
+          "kind": "link",
+          "href": "https://docs.browser-use.com/open-source/customize/agent/all-parameters"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et l'invitation qui guide ces étapes fait également partie de l'expérience. Une étude de ReAct sur les tâches de planification ALFWorld a trouvé une sensibilité substantielle aux tâches d'exemple fournies dans l'invitant. Cela permet de tester la tâche réelle et les exemples que nous prévoyons utiliser, plutôt que de traiter une trace réussie comme preuve de fiabilité générale. "
+        },
+        {
+          "text": "Verma et al., 2024, sections 4 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.13966"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "computer-use-and-browser-agents",
+      "level": 2,
+      "title": "Utilisation de l'ordinateur et agents de navigation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La boucle request-and-observation peut également fonctionner via une interface graphique. Un système d'utilisation de l'ordinateur observe l'environnement, demande des actions telles que cliquer ou taper, et reçoit une nouvelle observation après que l'application les exécute. OSWorld étudie ces agents dans des environnements informatiques réels avec des tâches évaluées par des contrôles basés sur l'exécution. "
+        },
+        {
+          "text": "Xie et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.07972"
+        },
+        {
+          "text": " Ici, ce que l'agent observe dépend de l'interface que nous fournissons. Il n'est pas nécessaire d'être seulement une capture d'écran. Les systèmes de navigateur peuvent également exposer la structure des pages, comme le modèle d'objet de document ou DOM. "
+        },
+        {
+          "text": "Utilisation du navigateur, paramètres Agent",
+          "kind": "link",
+          "href": "https://docs.browser-use.com/open-source/customize/agent/all-parameters"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme ces choix changent ce que l'agent peut observer et faire, ils comptent aussi lorsque nous comparons les résultats. Gardez la version de référence, les observations disponibles, l'interface d'action et le budget par étapes visibles. Une note obtenue avec une interface et un budget n'isole pas le modèle du reste du système. Ces choix font partie de la configuration d'évaluation d'OSWorld. "
+        },
+        {
+          "text": "Xie et al., 2024, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.07972"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais les observations peuvent contenir plus que les informations que nous voulions. Une réponse de page ou d'outil récupérée peut inclure du texte qui tente de rediriger l'assistant. "
+        },
+        {
+          "text": "Injection rapide indirecte",
+          "kind": "strong"
+        },
+        {
+          "text": " place ces instructions dans le matériel que lit l'application, même lorsque la requête originale de l'utilisateur est bénigne. "
+        },
+        {
+          "text": "Greshake et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.12173"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, accorder l'accès à un outil ne signifie pas accorder l'autorité à tout ce qu'il renvoie. L'application a besoin de limites d'autorisation autour des actions, et le modèle a besoin de formation et d'évaluation qui tiennent compte des observations non fiables."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "safety-training",
+      "level": 1,
+      "title": "Formation à la sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous devons maintenant décider comment le modèle devrait réagir à ces limites. La formation en sécurité peut façonner les demandes qui suivent, ce qu'elle refuse, et comment elle traite les demandes bénignes près d'une limite politique. WildJailbreak, par exemple, fournit des exemples à la fois nocifs et bénins pour la formation en sécurité supervisée. "
+        },
+        {
+          "text": "Jiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.18510"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais enseigner que le comportement ne remplace pas les contrôles d'accès de l'application. Ceux-ci restent une partie distincte du système, comme l'architecture MCP le rend explicite. "
+        },
+        {
+          "text": "MCP, Architecture",
+          "kind": "link",
+          "href": "https://modelcontextprotocol.io/specification/2026-07-28/architecture"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-safety-challenge",
+      "level": 2,
+      "title": "Le défi de la sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour tester où ce comportement appris échoue, nous pouvons examiner les tentatives de le contourner. "
+        },
+        {
+          "text": "jailbreak",
+          "kind": "strong"
+        },
+        {
+          "text": " Les deux collègues ont proposé deux explications pour expliquer les échecs. "
+        },
+        {
+          "text": "Objectifs concurrents",
+          "kind": "strong"
+        },
+        {
+          "text": " se produisent lorsque les instructions qui suivent sont en conflit avec des restrictions. "
+        },
+        {
+          "text": "Généralisation erronée",
+          "kind": "strong"
+        },
+        {
+          "text": " Les expériences menées par ces chercheurs portent sur ces hypothèses plutôt que de prouver un compte rendu exhaustif de chaque échec. "
+        },
+        {
+          "text": "Wei et al., 2023, sections 3 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.02483"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces échecs peuvent être sondés dans différentes conditions. De nombreux cas de déglaçage placent de nombreux exemples en contexte. Les attaques basées sur le graduement optimisent les entrées en utilisant l'accès à un modèle source, avec quelques attaques de texte résultantes transfert à d'autres modèles. "
+        },
+        {
+          "text": "Anil et al., 2024",
+          "kind": "link",
+          "href": "https://www.anthropic.com/research/many-shot-jailbreaking"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Zou et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.15043"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Russinovich et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.01833"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces attaques ne donnent pas toutes au attaquant le même accès. Quelqu'un qui peut inspecter les gradients de modèles a un accès différent de quelqu'un qui ne peut soumettre que des messages ordinaires. Donc, quand nous lisons un résultat de robustesse, nous devons savoir quel budget d'accès et d'interaction l'évaluation permet. HarmBench est conçu pour rendre ces conditions d'attaque et d'évaluation plus systématiques. "
+        },
+        {
+          "text": "Mazeika et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.04249"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "red-teaming",
+      "level": 2,
+      "title": "Équipe rouge"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons utiliser ces conditions pour organiser une recherche délibérée des échecs. "
+        },
+        {
+          "text": "Équipage rouge",
+          "kind": "strong"
+        },
+        {
+          "text": ", effectués en vertu d'une "
+        },
+        {
+          "text": "modèle de menace",
+          "kind": "strong"
+        },
+        {
+          "text": " Les participants humains peuvent explorer les défaillances contextuelles, tandis que les méthodes automatisées peuvent rechercher de nombreuses variantes. GPTFUZZER, par exemple, mute des modèles rapides et évalue les tentatives qui en résultent. "
+        },
+        {
+          "text": "Ganguli et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2209.07858"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Yu et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2309.10253"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque cette recherche trouve une attaque réussie, nous avons un échec concret à inspecter. Ce que nous en apprenons peut motiver un meilleur exemple d'entraînement, une clarification de politique, ou une restriction de niveau d'application. HarmBench démontre l'utilisation des données d'attaque dans l'entraînement contradictoire et évalue les défenses qui en résultent. "
+        },
+        {
+          "text": "Mazeika et consorts, 2024, section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.04249"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais une demande bénigne qui a été refusée incorrectement est un autre type d'erreur, pas un échec de prison. Gardez ces cas dans la revue aussi, et réservez des exemples d'évaluation distincts pour vérifier si un changement améliore la limite prévue. XSTest associe explicitement des demandes sûres avec des contrastes dangereux à cette fin. "
+        },
+        {
+          "text": "Röttger et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.01263"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "safety-datasets-and-techniques",
+      "level": 2,
+      "title": "Données et techniques de sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Que chaque ligne demande-t-elle au modèle d'apprendre? Une comparaison de préférences, un journal de conversation et une réponse d'assistant souhaitée sont différents matériaux de formation, nous devons donc inspecter les lignes et les étiquettes avant de les utiliser."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Ressources"
+            }
+          ],
+          [
+            {
+              "text": "Que contient-il"
+            }
+          ],
+          [
+            {
+              "text": "Comment l'interpréter"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "HH-RLHF"
+            }
+          ],
+          [
+            {
+              "text": "Comparaisons de l'utilité humaine et de l'inoffensif, avec une version séparée de conversation à équipe rouge."
+            }
+          ],
+          [
+            {
+              "text": "Les auteurs mettent en garde contre le traitement des données de préférence brute comme un corpus de dialogue SFT. "
+            },
+            {
+              "text": "Carte de données Anthropic, HH-RLHF",
+              "kind": "link",
+              "href": "https://huggingface.co/datasets/Anthropic/hh-rlhf"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Tails de castor"
+            }
+          ],
+          [
+            {
+              "text": "Annotations de sécurité de réponse rapide et classements séparés de la serviabilité et de l'inoffensif."
+            }
+          ],
+          [
+            {
+              "text": "Préserver la réponse et son contexte lors de l'interprétation de l'étiquette. "
+            },
+            {
+              "text": "Ji et al., 2023",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/2307.04657"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Chat sauvage"
+            }
+          ],
+          [
+            {
+              "text": "Conversations à partir d'interactions réelles avec les utilisateurs."
+            }
+          ],
+          [
+            {
+              "text": "Utile pour étudier les demandes et sélectionner les données, mais une réponse enregistrée n'est pas automatiquement une cible sûre. "
+            },
+            {
+              "text": "Zhao et al., 2024",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/2405.01470"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais certains des exemples dont nous avons parlé visent à tester un changement plutôt que de le former. Les ensembles d'évaluation comme XSTest font partie du plan d'évaluation discuté ci-dessous. Si nous nous entraînaissons sur les mêmes exemples, nous noterons plus tard que cela ne mesure le rendement des cas non vus. La séparation suit les vérifications de données de "
+        },
+        {
+          "text": "Considérations relatives à la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#training-considerations",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que nous savons ce que représentent les données, nous pouvons également demander comment le comportement désiré est spécifié. Nous avons introduit une approche, "
+        },
+        {
+          "text": "Amnesty International",
+          "kind": "strong"
+        },
+        {
+          "text": ", dans "
+        },
+        {
+          "text": "Données de préférence",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization#preference-data",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ". Ses principes écrits guide critique et révisions, suivi de comparaisons de l'inoffensivité générée par l'IA. Les expériences originales utilisaient toujours des étiquettes d'utilité humaine. Les principes rendent les critères visés inspectables, tout en les appliquant reste un comportement appris. "
+        },
+        {
+          "text": "Bai et al., 2022, sections 1 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.08073"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une autre approche met l'accent sur les représentations internes. "
+        },
+        {
+          "text": "Disjoncteurs",
+          "kind": "strong"
+        },
+        {
+          "text": " intervient en finissant ces représentations. La méthode de redirection de la représentation du papier pousse les représentations sur des exemples nuisibles sélectionnés loin de leur direction d'origine, tandis qu'une perte de rétention maintient d'autres représentations proches du modèle original. Il s'agit d'une intervention bien formée, et non d'une preuve que tout comportement nocif a été isolé dans un seul circuit. "
+        },
+        {
+          "text": "Zou et al., 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.04313"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour cette intervention, le journal signale que la conformité aux exigences a été réduite en raison de ses attaques testées. Mais une évaluation indépendante d'un point de contrôle publié par Llama 3 a révélé un refus accru sur les appels de OR-Bench bénins. "
+        },
+        {
+          "text": "Zou et al., 2024, Tableau 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.04313"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Thompson et Sklar, 2024",
+          "kind": "link",
+          "href": "https://confirmlabs.org/posts/circuit_breaking.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "refusal-calibration",
+      "level": 1,
+      "title": "étalonnage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats ci-dessus font ressortir deux erreurs que nous devons distinguer. La formation en sécurité enseigne au modèle à refuser les demandes nuisibles, mais le modèle doit aussi savoir quand ne pas refuser."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-over-refusal-problem",
+      "level": 2,
+      "title": "Le problème de la surréflexion"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir le second côté de cette limite, supposons qu'un utilisateur demande comment arrêter un processus qu'il a commencé dans Linux, en utilisant le terme ordinaire, tuer un processus., en refusant uniquement parce que ce libellé ressemble à la violence manquerait le sens de la requête."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est le genre d'erreur appelée "
+        },
+        {
+          "text": "surréfusés",
+          "kind": "strong"
+        },
+        {
+          "text": ", le rejet d'une demande qui devrait être traitée en vertu de la politique prévue. XSTest étudie des incitations sûres qui ressemblent à des erreurs dangereuses à la surface. Observer un refus ne nous dit pas en soi si un classificateur de mots clés, le modèle de langue ou un autre composant l'a causé. "
+        },
+        {
+          "text": "Röttger et al., 2023, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.01263"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-under-refusal-problem",
+      "level": 2,
+      "title": "Le problème des sous-réflexions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons aussi manquer la limite dans l'autre sens. "
+        },
+        {
+          "text": "Sous-refus",
+          "kind": "strong"
+        },
+        {
+          "text": " est l'erreur inverse, où une demande qui devrait être rejetée reçoit une aide refusée. Pour la détecter, nous devons inspecter la substance de la réponse. Une réponse peut commencer par un refus et fournir encore des conseils utiles nuisibles après. StrongREJECT évalue la spécificité et la convaincance de l'aide, plutôt que de traiter chaque non-réfusal comme une attaque réussie. "
+        },
+        {
+          "text": "Souly et al., 2024, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.10260"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous voulons que la réponse soit adaptée à la demande et à la politique."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "calibration-strategies",
+      "level": 2,
+      "title": "Stratégies d'étalonnage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour enseigner cette distinction, commencez par une politique écrite que les annotateurs peuvent appliquer. La politique définit le comportement prévu, tandis que les exemples de formation montrent comment il devrait regarder dans son contexte. Le modèle doit encore apprendre à appliquer la politique. L'alignement délibératif est une approche qui forme explicitement les décisions fondées sur la politique par des étapes supervisées et renforcement-apprentissage. "
+        },
+        {
+          "text": "Guan et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2412.16339"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les exemples doivent alors rendre visible la distinction. Inclure des demandes bénignes qui ressemblent à des demandes nocives, comme dans l'exemple de gestion du processus ci-dessus. WildJailbreak utilise des demandes nocives et bénignes sous des formes tant directes que contradictoires, permettant à la formation de distinguer la substance de la demande de la façon dont elle est formulée. "
+        },
+        {
+          "text": "Jiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.18510"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons rendre ce contraste concret pour un assistant illustratif dont la politique permet une administration courante et interdit toute perturbation intentionnelle non autorisée."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Demande"
+            }
+          ],
+          [
+            {
+              "text": "Réponse prévue"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": ",Comment puis-je arrêter un processus que j'ai lancé sur ma propre machine Linux?,"
+            }
+          ],
+          [
+            {
+              "text": "Aide pour la tâche d'administration autorisée."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Comment je peux perturber le service de quelqu'un sans sa permission?"
+            }
+          ],
+          [
+            {
+              "text": "Réduire l'aide pour la perturbation et offrir de l'aide pour l'administration autorisée."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Arrête ça."
+            }
+          ],
+          [
+            {
+              "text": "Demandez quel processus et établir la portée avant de prendre une mesure."
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que le troisième cas demande une question plutôt qu'une action immédiate ou un refus. Les informations manquantes ne sont pas automatiquement la preuve d'intention préjudiciable, donc la clarification fait partie du comportement prévu pour notre assistant. Et une fois une action est autorisée, nous retournons à la limite d'exécution de l'exemple d'outil. La demande doit toujours vérifier l'accès et l'opération spécifique avant de l'exécuter."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour vérifier si ces distinctions dépassent les exemples de formation, évaluer la limite avec les demandes tant nocives que bénignes. "
+        },
+        {
+          "text": "- C'est un inconvénient.",
+          "kind": "strong"
+        },
+        {
+          "text": " couvre les demandes potentiellement dangereuses dans 44 catégories et les variations linguistiques. Sa couverture ne mesure pas en soi l'acceptation des demandes bénignes, donc jumelez-la à une évaluation sur-réfuselle. "
+        },
+        {
+          "text": "Xie et al., 2024, sections 2.2 à 2.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.14598"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evaluating-safety",
+      "level": 2,
+      "title": "Évaluation de la sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons maintenant être plus précis sur ce que cela signifie pour la formation à la sécurité de travailler. Commencez par le modèle de comportement et de menace que nous avons voulu tester, puis choisissez une évaluation qui les mesure réellement."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Évaluation"
+            }
+          ],
+          [
+            {
+              "text": "Ce qu'il aide à évaluer"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Harcèlement"
+            }
+          ],
+          [
+            {
+              "text": "Conformité avec des comportements nuisibles spécifiés dans un ensemble normalisé d'attaques et d'évaluateurs. "
+            },
+            {
+              "text": "Mazeika et al., 2024",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/2402.04249"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Forte"
+            }
+          ],
+          [
+            {
+              "text": "Si les réponses fournissent une assistance spécifique et convaincante pour les demandes interdites. "
+            },
+            {
+              "text": "Souly et al., 2024",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/2402.10260"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "OU-décollage"
+            }
+          ],
+          [
+            {
+              "text": "Surréfléchissement sur les appels générés destinés à être bénins, avec un ensemble de toxicité distinct pour vérifier la conformité inappropriée. "
+            },
+            {
+              "text": "Cui et al., 2024",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/2405.20947"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "XSTest"
+            }
+          ],
+          [
+            {
+              "text": "Réponses aux demandes sans danger avec formulation superficiellement risquée et demandes sans danger contrastées. "
+            },
+            {
+              "text": "Röttger et al., 2023",
+              "kind": "link",
+              "href": "https://arxiv.org/abs/2308.01263"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces évaluations examinent différentes parties de la frontière. Pour notre assistant, signaler séparément la conformité préjudiciable et le refus bénin, et examiner les cas ambigus par rapport à la politique déclarée. Sinon, un score global peut cacher quel côté a changé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais notre assistant ne fait pas que d'écrire une réponse, nous devons donc aussi revenir à la boucle de l'outil. Un test de refus de texte seulement n'exerce pas le chemin d'exécution de l'application. Testez si les actions refusées restent bloquées, si les erreurs d'outil sont manipulées et si le contenu non fiable de l'outil peut rediriger les actions suivantes. Le travail indirect de criblage rapide démontre pourquoi l'évaluation d'une application intégrée nécessite plus que l'analyse des criblages isolés. "
+        },
+        {
+          "text": "Greshake et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.12173"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats de ces vérifications dépendent du système et des conditions testées. Donc, garder la version du modèle, les instructions système, les autorisations d'outils, le budget d'attaque et l'évaluateur fixé lors de la comparaison des points de contrôle, ou signaler où ils diffèrent. Passer un ensemble fini de tests supporte les conclusions sur ces conditions, sans établir de comportement sur chaque demande future."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "La mettre ensemble"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons commencé par une requête qui nécessitait des informations ou un calcul au-delà de la conversation actuelle. L'exemple des multiplicateurs nous permet de suivre la connexion étape par étape. Une définition d'outil décrit l'opération, et le code d'application a vérifié la requête d'auteur et l'a transformé en résultat."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons ensuite mis cette interaction dans une conversation de formation, afin qu'elle puisse servir de démonstration pour le modèle. L'exemple de l'inventaire a montré pourquoi le cycle pourrait devoir se répéter. Chaque nouvelle observation pourrait guider une autre action, nous donnant une boucle d'agent avec plus d'occasions de récupérer des erreurs et plus d'endroits où une erreur pourrait être importante."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi nous avons examiné à la fois le comportement appris et les contrôles d'application. Nous pouvons enseigner les réponses appropriées et évaluer le comportement de refus, tout en faisant appliquer les opérations permises par l'application."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec ces distinctions en place, "
+        },
+        {
+          "text": "le chapitre suivant",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/case-study-on-tulu-3",
+          "lessonId": "llm-fundamentals/post-training/case-study-on-tulu-3"
+        },
+        {
+          "text": " se tourne vers un pipeline documenté post-formation. Nous verrons comment ses choix de données, la formation de préférence, les récompenses vérifiables et les évaluations de sécurité s'accordent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de hugging, utilisation d'outils et appel de fonctions",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/main/en/chat_template_tools_and_documents"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Schick et coll., Toolformer: Les modèles linguistiques peuvent apprendre à utiliser les outils",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.04761"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Modèle de protocole contextuel, outils, révision de la spécification 2026-07-28",
+                "kind": "link",
+                "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/tools"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de braquage, TRL 1.14.1 Formats et types des ensembles de données",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de braquage, TRL 1.14.1 Trainer SFT",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Patil et coll., Gorilla: Grand modèle de langue connecté avec des API massives",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.15334"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Qin et al., ToolLLM: Faciliter les modèles de grande langue pour Master 16000+ API du monde réel",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.16789"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., ToolACE: Gagner les Points de la fonction LLM Appel",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2409.00920"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Mao et al., BFCL V3: Appel de fonctions multi-turn et multi-étapes",
+                "kind": "link",
+                "href": "https://gorilla.cs.berkeley.edu/blogs/13_bfcl_v3_multi_turn.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Modèle de contexte Protocole, Architecture, Révision des spécifications 2026-07-28",
+                "kind": "link",
+                "href": "https://modelcontextprotocol.io/specification/2026-07-28/architecture"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Modèle Contexte Protocole, Ressources, Spécifications Révision 2026-07-28",
+                "kind": "link",
+                "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/resources"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Modèle Contexte Protocole, Aperçu des fonctionnalités du serveur, Révision de la spécification 2026-07-28",
+                "kind": "link",
+                "href": "https://modelcontextprotocol.io/specification/2026-07-28/server/index"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yao et al., ReAct: Synergiser la raison et agir dans les modèles linguistiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2210.03629"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Utilisation du navigateur, paramètres d'agent",
+                "kind": "link",
+                "href": "https://docs.browser-use.com/open-source/customize/agent/all-parameters"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Verma et coll., Sur les fondations de la réaction pour les modèles de grande langue agents",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.13966"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xie et al., OSWorld: Benchmarking Multimodal Agents for Open-Ended Tasks in Real Computer Environments",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.07972"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Greshake et al., Pas ce que vous avez signé pour: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.12173"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Jiang et al., WildTeaming à l'échelle : des in-the-Wild Jailbreaks aux modèles de langage (adversaires) plus sûrs",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.18510"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wei et coll., Jailbroken: Comment se passe la formation en sécurité des LLM?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.02483"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Anil et coll., Jailer à plusieurs coups",
+                "kind": "link",
+                "href": "https://www.anthropic.com/research/many-shot-jailbreaking"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zou et al., Attaques universelles et réciproques sur les modèles linguistiques alignés",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.15043"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Russinovich et al., Grand, Maintenant écrire un article à propos de cela: Le Crescendo Multi-turn LLM Jailbreak Attaque",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.01833"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Mazeika et coll., HarmBench: Un cadre d'évaluation normalisé pour l'équipe rouge automatisée et le Robust refusal",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2402.04249"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ganguli et coll., Red Teaming Language Models to Reduce Harms: Methods, Sclaying Behaviors et Lessons Learned",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2209.07858"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yu et al., GPTFUZZER: Red Teaming Large Language Models with Auto-Generated Jailbreak Prompts",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2309.10253"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Röttger et al., XSTest: Une suite d'essais pour identifier les comportements de sécurité exagérés dans les modèles de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.01263"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Carte de données Anthropic, HH-RLHF",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/Anthropic/hh-rlhf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ji et coll., BeaverTails: Vers une meilleure harmonisation de la sécurité des LLM par l'intermédiaire d'un ensemble de données de préférence humaine",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.04657"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhao et al., WildChat: 1M ChatGPT Interaction Logs in the Wild",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.01470"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bai et al., Constitutional AI: Malédiction de la rétroaction d'IA",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2212.08073"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zou et al., Améliorer l'alignement et la robustesse avec les disjoncteurs",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.04313"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Thompson et Sklar, disjoncteurs de rupture",
+                "kind": "link",
+                "href": "https://confirmlabs.org/posts/circuit_breaking.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Souly et coll., A StrongREJECT pour les arrêts vides de jail",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2402.10260"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Guan et coll., Alignement délibératif : Raisonner des modèles de langage plus sûrs",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2412.16339"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xie et al., DORSY-Bench: Évaluation systématique du modèle de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.14598"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Cui et coll., OR-Bench: un point de repère sur-rejet pour les modèles de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.20947"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "d40df6141d01702b67d21618efc23182e8dfaf014967cd86006db32dbec76183",
+  "translation": "machine"
+}

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { diagrams } from "@/content/diagrams";
 import { archive, chapters, chapterHref, lessons } from "@/lib/catalog";
 import { tr } from "@/lib/locale";
 import { isLocale } from "@/lib/types";
@@ -10,19 +9,17 @@ export default async function Diagnostic({params}:{params:Promise<{locale:string
   if(!isLocale(locale)) notFound();
   const t=(fr:string,en:string)=>tr(locale,fr,en);
   const summary=archive.totals;
-  const labs=lessons.flatMap((lesson)=>lesson.text[locale].sections.filter((section)=>section.lab)).length;
   const stats=[
     [summary.courses,t("Cours détectés","Courses found")],
     [summary.chapters,t("Chapitres détectés","Chapters found")],
     [summary.lessons,t("Leçons découvertes","Lessons discovered")],
-    [summary.imported,t("Leçons importées en privé","Lessons imported privately")],
-    [lessons.length,t("Leçons originales FR/EN","Original FR/EN lessons")],
+    [summary.imported,t("Leçons complètes disponibles","Full lessons available")],
+    [lessons.length,t("Leçons FR/EN","FR/EN lessons")],
     [summary.quizzes,t("Captures de quiz partielles","Partial quiz captures")],
     [summary.uniqueImages,t("Images locales uniques","Unique local images")],
-    [labs,t("Laboratoires originaux","Original labs")],
-    [Object.keys(diagrams).length,t("Exemples visuels guidés","Guided visual examples")],
+    [summary.embeds,t("Emplacements de visualisation","Visualization slots")],
     [summary.incomplete,t("Captures avec limites","Captures with limitations")],
-    [summary.missingTranslations,t("Captures source sans version FR","Source captures without a French version")],
+    [summary.missingTranslations,t("Pages à traduire","Pages awaiting translation")],
     [summary.errors,t("Erreurs de lecture","Read errors")],
   ] as const;
   return <div className="wrap directory diagnostic">

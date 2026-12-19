@@ -1,0 +1,20 @@
+{
+  "id": "advanced/linear-attention/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Pourquoi la suppression de softmax peut-elle rendre l'expression Q(KTV) moins chère que (QKT)V pour les séquences longues?",
+      "choices": [
+        "KTV crée un état de taille fixe au lieu d'une matrice N×N token-pair",
+        "Il supprime la plupart des jetons avant que l'attention soit calculée",
+        "Il calcule la même softmax dans le sens de la ligne sans comparaison des clés de requête",
+        "Il réduit le vocabulaire du modèle pendant l'inférence"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "85654d032164ef029ed2ddd7e055e2c85093cca30a38a48db3f4d4f4f8a0fea5",
+  "translation": "machine"
+}

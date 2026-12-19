@@ -1,0 +1,2820 @@
+{
+  "id": "llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+  "title": "Training Objectives and Architectural Details",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the overview, we followed how researchers learned to reuse pre-trained models. Along the way, two things kept changing. One was the prediction task a model is trained on. The other was a set of smaller changes inside the Transformer block."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They sound like separate topics, but they have something in common. Both decide what a training recipe actually asks of the model, and both are easy to blur together when we read a paper."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we will start with the objectives, where the question is what the model sees and what it is scored on. Then we will go back to the block we built in Foundations and look at four changes, RoPE, RMSNorm, SwiGLU and FlashAttention. Each one touches a different part of that familiar model."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-objectives",
+      "level": 1,
+      "title": "Training objectives"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what exactly is a training objective?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It is a prediction problem, plus a way to score the answer. And for language models, three questions pin it down. What text can the model see? Which tokens does it have to predict? And which of those predictions actually count toward the loss?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow each objective below from its input to the targets that contribute to the loss."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Three objectives on this chapter's examples, showing what the model reads and which predictions are scored.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The three objectives below answer those questions differently. Causal language modeling scores a next-token prediction at every position. Masked language modeling scores only a few selected original tokens. And T5-style span corruption scores a separate output sequence that holds the missing spans."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But all three can use the same loss, the cross-entropy we met in "
+        },
+        {
+          "text": "Training the Stack",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". The examples treat each word as one token, so we can see the structure. A real tokenizer may split them differently, and we leave out special tokens and padding unless they matter."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "causal-language-modelling-next-token-prediction",
+      "level": 2,
+      "title": "Causal Language Modelling (Next-token Prediction)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the objective we already implemented in the GPT-2 chapter. We shift a sequence by one position, so each input position predicts the token that follows it."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Input positions:    The   cat   sat   on    the\nPrediction targets: cat   sat   on    the   mat\nScored by the loss:  yes   yes   yes   yes   yes",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At the position holding "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", the model can use "
+        },
+        {
+          "text": "The",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " to predict "
+        },
+        {
+          "text": "sat",
+          "kind": "code"
+        },
+        {
+          "text": ". It cannot use "
+        },
+        {
+          "text": "sat",
+          "kind": "code"
+        },
+        {
+          "text": " or anything after it. The causal attention mask enforces that, even though all of these predictions are computed together in one pass. "
+        },
+        {
+          "text": "Radford et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So one sequence gives us a learning signal at every valid position. Getting those predictions right can draw on grammar, factual associations, style and relationships across the text. But a correct continuation of a familiar phrase does not prove that the model has learned a reliable reasoning procedure. That needs evaluations of its own."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At generation time, we pick a token from the model's output distribution, append it to the context and predict again. This is the same loop from Foundations. The context limit and a stopping rule still apply, so the model never generates an unlimited sequence in one go. There is also a deliberate restriction here. In “She went to the bank by the river,” the representation at "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " cannot use the later word "
+        },
+        {
+          "text": "river",
+          "kind": "code"
+        },
+        {
+          "text": ". A later position can use both, though."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So causal attention limits what one position can see. It does not stop the model from ever combining those two words."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "masked-language-modeling-mlm",
+      "level": 2,
+      "title": "Masked Language Modeling (MLM)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now what if we want a token's representation to use the text on both sides?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The obvious approach does not work. If every position can see the whole input and is asked to predict its own visible token, the model can simply copy it. BERT's answer was to hide the target. It selects some original tokens as prediction targets and changes what appears at those input positions. "
+        },
+        {
+          "text": "Devlin et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Original:       The   cat      sat   on   the   mat\nModel input:    The   [MASK]   sat   on   the   mat\nMLM target:           cat\nScored position:      yes",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The selected position can now use the visible context on both sides to predict "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ". There is a detail worth getting right, though. In BERT's original recipe, 15% of eligible input tokens were selected for prediction. Of those, 80% were replaced with "
+        },
+        {
+          "text": "[MASK]",
+          "kind": "code"
+        },
+        {
+          "text": ", 10% with a random token and 10% were left unchanged. "
+        },
+        {
+          "text": "Devlin et al., 2018, Section 3.1 and Appendix C.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step through the three possible inputs below and compare them with the target."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A selected position is shown as MASK, a random token, or itself, but its target is always the original word.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the target was always the original token. So a selected "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " stays the target whether the input shows "
+        },
+        {
+          "text": "[MASK]",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "dog",
+          "kind": "code"
+        },
+        {
+          "text": " or "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ". The loss never asks the model to classify a token as corrupted."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These percentages describe one recipe, not a law. The masking rate trades off how much context remains against how many predictions supply a learning signal, and later experiments found that higher rates could work better under other conditions. "
+        },
+        {
+          "text": "Wettig et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2202.08005"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And BERT is not trained with the left-to-right generation loop that GPT uses. That makes its standard pre-training setup different. It does not mean a BERT-based system cannot be part of question answering or a chatbot. The distinction is the prediction task the model itself was trained on."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "span-corruption",
+      "level": 2,
+      "title": "Span Corruption"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "T5 took a third route. Its span-corruption objective removes runs of tokens and replaces each run with its own sentinel token. The decoder then predicts the missing spans as a separate target sequence. "
+        },
+        {
+          "text": "Raffel et al., 2020, Section 3.1.4",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Original:      The cat sat on the mat and ate some food\nEncoder input: The cat <X> mat and <Y> food\nDecoder target: <X> sat on the <Y> ate some <Z>",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here "
+        },
+        {
+          "text": "<X>",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "<Y>",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "<Z>",
+          "kind": "code"
+        },
+        {
+          "text": " stand for distinct sentinel tokens, and the final sentinel marks the end of the removed spans. This small example shows the format, not the corruption rate used in real training."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Step through the target positions below to inspect which decoder inputs each prediction can use."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The encoder reads the corrupted input. The decoder reads the target shifted right by one and predicts each next target token.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The encoder can use the whole corrupted input. The decoder uses that encoder output plus the target tokens that come before the current one. During training, those earlier target tokens come from the correct sequence, just like teacher forcing in our GPT-2 implementation. And the decoder never sees future targets."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So an encoder-decoder model generates autoregressively too. Its encoder and decoder just have different visibility rules. And predicting missing spans does not mean predicting every token of a span in a single step."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "T5's final recipe used a noise density of 15% and a mean span length of three tokens. Replacing each span with one sentinel shortens the encoder input, and predicting only the removed material keeps the decoder target shorter than the full text."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are concrete efficiency choices. They are not evidence that masked language models cannot learn phrases. "
+        },
+        {
+          "text": "Raffel et al., 2020, Sections 3.3 and 3.7",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what actually contributes to the loss?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The three examples can share the same scoring rule. Let "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " be the set of scored prediction positions, "
+        },
+        {
+          "kind": "math",
+          "text": "t_i"
+        },
+        {
+          "text": " the correct target at position "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "p_i(t_i)"
+        },
+        {
+          "text": " the probability assigned to that target given the allowed context. The average token loss is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L=-\\frac{1}{|S|}\\sum_{i\\in S}\\log p_i(t_i)."
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Objective"
+            }
+          ],
+          [
+            {
+              "text": "Context available for a prediction"
+            }
+          ],
+          [
+            {
+              "text": "What is scored"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Causal LM"
+            }
+          ],
+          [
+            {
+              "text": "Tokens preceding the target"
+            }
+          ],
+          [
+            {
+              "text": "Valid next-token targets in the shifted sequence"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "BERT-style MLM"
+            }
+          ],
+          [
+            {
+              "text": "The corrupted input, with context on both sides"
+            }
+          ],
+          [
+            {
+              "text": "Original tokens at selected prediction positions"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "T5-style span corruption"
+            }
+          ],
+          [
+            {
+              "text": "Corrupted encoder input and preceding decoder targets"
+            }
+          ],
+          [
+            {
+              "text": "The decoder target sequence, including its sentinels"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the word “mask” covers three different things, and it helps to keep them apart. An "
+        },
+        {
+          "text": "attention mask",
+          "kind": "strong"
+        },
+        {
+          "text": " controls which positions can exchange information. A "
+        },
+        {
+          "text": "loss mask",
+          "kind": "strong"
+        },
+        {
+          "text": " controls which predictions enter the sum. And "
+        },
+        {
+          "text": "[MASK]",
+          "kind": "code"
+        },
+        {
+          "text": " is an input token used in a corruption procedure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Also, a position that is not scored can still help predict another position. So its representation still receives gradients through that prediction. “Not scored directly” does not mean “unable to learn.”"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-decoder-only-models",
+      "level": 1,
+      "title": "Why Decoder-Only Models?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why will the rest of this section focus on decoder-only models?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mostly because a causal decoder gives us one sequence format for everything, pre-training, prompting and generation. We can put a task description, some examples and a new question into the context, then simply continue it with an answer. Published models such as GPT-3 and Llama work this way. "
+        },
+        {
+          "text": "Brown et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is a useful design. But it is not proof that other architectures cannot generate text or learn in context. In a controlled comparison, Wang and colleagues found that causal decoders did best in their zero-shot setting right after self-supervised pre-training. After multitask fine-tuning, though, the strongest results came from a different combination of visibility and denoising objective. So the training stage and the evaluation setup changed the conclusion. "
+        },
+        {
+          "text": "Wang et al., 2022",
+          "kind": "link",
+          "href": "https://proceedings.mlr.press/v162/wang22u.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So it pays to keep architecture, objective and intended use separate. A decoder-only model is the focus of our worked recipe, while encoder-only and encoder-decoder models remain useful alternatives. Their strengths are best judged under the conditions where we actually plan to use them."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "changes-inside-the-block",
+      "level": 1,
+      "title": "Changes Inside the Block"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Our GPT-2 model already had attention, residual connections, normalization and a feed-forward network. So the question now is what changes inside that structure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original LLaMA recipe is a handy reference, because it states its changes explicitly. It normalizes before each sublayer with RMSNorm, uses SwiGLU in the feed-forward network, and replaces absolute position embeddings with rotary ones. "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "positional-embeddings",
+      "level": 2,
+      "title": "Positional Embeddings"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "Positional Encoding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ", we added position vectors to the token embeddings. Sinusoidal encodings gave a fixed function of position, while our GPT-2 implementation learned a finite table of position vectors."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These designs supply position information in different ways. A learned table only has entries for its configured positions. A sinusoidal function can be evaluated beyond the training range, but being computable there does not guarantee useful behavior there."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the causal mask carries some ordering information of its own. So it would be too strong to say that a causal model knows nothing about order without position vectors. RoPE takes a different approach. It adds position information inside the attention calculation, right after the query and key projections."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rope",
+      "level": 3,
+      "title": "RoPE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For one attention head, take a query or key vector of even width "
+        },
+        {
+          "kind": "math",
+          "text": "d_h"
+        },
+        {
+          "text": " and group its coordinates into pairs. For the pair numbered "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", starting at zero, use an angular frequency"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\theta_i=b^{-2i/d_h}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here "
+        },
+        {
+          "kind": "math",
+          "text": "b>1"
+        },
+        {
+          "text": " is the RoPE base. At position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", we rotate that pair by the angle "
+        },
+        {
+          "kind": "math",
+          "text": "p\\theta_i"
+        },
+        {
+          "text": ", so pairs with larger indices rotate more slowly. And these pairs are coordinates within the query and key vectors, not different word positions. "
+        },
+        {
+          "text": "Su et al., 2021, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a pair "
+        },
+        {
+          "kind": "math",
+          "text": "(x,y)"
+        },
+        {
+          "text": ", the rotation is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{pmatrix}x'\\\\y'\\end{pmatrix}\n=\n\\begin{pmatrix}\n\\cos(p\\theta_i)&-\\sin(p\\theta_i)\\\\\n\\sin(p\\theta_i)&\\cos(p\\theta_i)\n\\end{pmatrix}\n\\begin{pmatrix}x\\\\y\\end{pmatrix}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So why rotate the query and the key?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The useful property shows up when attention compares a rotated query with a rotated key. Write "
+        },
+        {
+          "kind": "math",
+          "text": "R(p)"
+        },
+        {
+          "text": " for all the pairwise rotations at position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", and let "
+        },
+        {
+          "kind": "math",
+          "text": "q_m"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "k_n"
+        },
+        {
+          "text": " be the unrotated query and key at positions "
+        },
+        {
+          "kind": "math",
+          "text": "m"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": ". Using column vectors, we have"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "(R(m)q_m)^\\top(R(n)k_n)=q_m^\\top R(n-m)k_n."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the positional part of the comparison depends only on the displacement "
+        },
+        {
+          "kind": "math",
+          "text": "n-m"
+        },
+        {
+          "text": ". For fixed query and key content, shifting both positions by the same amount leaves the dot product unchanged."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Different tokens can still score differently at the same displacement, though, because their content vectors differ. "
+        },
+        {
+          "text": "Su et al., 2021, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To see why that matters, we can compare it with the sinusoidal addition from "
+        },
+        {
+          "text": "Positional Encoding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". The two visuals below share a toy setup. The head has four coordinates in two pairs, with frequencies of 1 and 0.1 radians per position. The token content stays fixed, and the query and key projections are left out so the vectors stay easy to read. The scores are raw dot products, before scaling, masking or softmax."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the first visual, a position vector is added to each token. Play the shifts below, or choose a query and a key position with the sliders and press shift both. During a shared shift, their distance and content stay the same."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Sinusoidal position vectors added to a fixed query and key, one coordinate pair at a time, with the raw score for both pairs",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The score changes as the pair moves. Without the projections, the query is "
+        },
+        {
+          "kind": "math",
+          "text": "x+p_m"
+        },
+        {
+          "text": " and the key is "
+        },
+        {
+          "kind": "math",
+          "text": "y+p_n"
+        },
+        {
+          "text": ", so the score splits into four terms"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "(x+p_m)\\cdot(y+p_n)=x\\cdot y+p_m\\cdot p_n+x\\cdot p_n+p_m\\cdot y."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The content term "
+        },
+        {
+          "kind": "math",
+          "text": "x\\cdot y"
+        },
+        {
+          "text": " ignores position. The position term already depends only on the distance, because for one pair "
+        },
+        {
+          "kind": "math",
+          "text": "p_m\\cdot p_n=\\sin(m\\theta)\\sin(n\\theta)+\\cos(m\\theta)\\cos(n\\theta)=\\cos((n-m)\\theta)"
+        },
+        {
+          "text": ". But the two mixed terms combine one token's content with the other token's position, and they generally change when both positions move. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S3.SS5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The second visual uses the same content and positions with RoPE instead. Play the shifts or press shift both again, and compare the change in the score with the first visual."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "RoPE rotating a fixed query and key in two coordinate pairs, with the raw score and a chart of how both methods' scores change as the positions shift together",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This time, both vectors in a pair turn by the same extra angle, so their lengths, the angle between them and the score all stay the same. The chart under the dials runs the shift across the whole range. The sinusoidal score rises and falls, while the RoPE score stays exactly where it started."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In a real model, the query and key come from context-dependent hidden states. So this is a property of the query-key comparison, not of the whole model."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One caution about the clock picture, though. A rotating pair has no memory of how many full turns it has made. After one full revolution, it is back at the same coordinates. Using many frequencies gives a richer positional pattern. But no single pair stores a count of completed turns, or reveals a token's distance regardless of its content."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The NumPy example below rotates one query or key vector, using adjacent coordinate pairs. It illustrates the calculation rather than implementing a complete batched attention layer."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef rope(q_or_k, position, base=10000.0):\n    x = np.asarray(q_or_k, dtype=np.float64)\n    \n    if x.ndim != 1 or x.size == 0 or x.size % 2:\n        raise ValueError(\"Use one nonempty vector with an even width.\")\n    \n    frequencies = base ** (-np.arange(0, x.size, 2) / x.size)\n    angles = position * frequencies\n    cos, sin = np.cos(angles), np.sin(angles)\n    rotated = np.empty_like(x)\n    \n    rotated[0::2] = x[0::2] * cos - x[1::2] * sin\n    rotated[1::2] = x[0::2] * sin + x[1::2] * cos\n    \n    return rotated",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We apply this to queries and keys, each with its own position. In the usual construction, the value vectors are not rotated. And full implementations may arrange the coordinate pairs differently, so their projection and pairing conventions have to agree."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "practical-impact",
+      "level": 3,
+      "title": "Practical impact"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoPE does not need new learned table entries for new position indices. But the model has still learned its attention behavior over a particular range of positions and distances. So running it directly on longer inputs can fail, even though every rotation is mathematically defined."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Methods such as position interpolation change how longer positions map into the rotary calculation, then train the model to use the extended context. We will look at those choices in "
+        },
+        {
+          "text": "the chapter on later training stages",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". For now, it is worth keeping computability and generalization separate. "
+        },
+        {
+          "text": "Chen et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "normalization",
+      "level": 2,
+      "title": "Normalization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We introduced LayerNorm in "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Here there are two separate decisions to revisit. Which statistic do we use to normalize a token's vector? And where does that operation sit relative to the residual addition?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "layer-normalization",
+      "level": 3,
+      "title": "Layer Normalization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a token vector "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " of width "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ", LayerNorm subtracts the mean "
+        },
+        {
+          "kind": "math",
+          "text": "\\mu"
+        },
+        {
+          "text": " of its coordinates and divides by their standard deviation, with a small stabilizer "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": ". Then it applies a learned scale and shift to each coordinate."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{LayerNorm}(x)_i\n=\\gamma_i\\frac{x_i-\\mu}{\\sqrt{\\sigma^2+\\epsilon}}+\\beta_i."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The standardized middle step is approximately centered with unit variance. The final output need not keep either property, because "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " are learned. And the operation works across the features of each token, not across the tokens in a sequence. "
+        },
+        {
+          "text": "Ba et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1607.06450"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rmsnorm",
+      "level": 3,
+      "title": "RMSNorm"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RMSNorm asks a simple question. Do we actually need the mean subtraction?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It drops that step, divides by the root mean square instead, and then applies a learned scale. Using the stabilizer convention found in implementations such as Llama's, we have"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{RMSNorm}(x)_i\n=\\gamma_i\\frac{x_i}{\\sqrt{\\frac1d\\sum_{j=1}^{d}x_j^2+\\epsilon}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So there is no subtraction of "
+        },
+        {
+          "kind": "math",
+          "text": "\\mu"
+        },
+        {
+          "text": ", and no learned additive shift in this form. "
+        },
+        {
+          "text": "Zhang and Sennrich, 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.07467"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Llama reference implementation",
+          "kind": "link",
+          "href": "https://github.com/meta-llama/llama/blob/main/llama/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, take "
+        },
+        {
+          "kind": "math",
+          "text": "x=(3,4)"
+        },
+        {
+          "text": " and a unit scale. Ignoring the tiny stabilizer, its RMS is "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{(9+16)/2}=\\sqrt{12.5}"
+        },
+        {
+          "text": ", so the output is approximately "
+        },
+        {
+          "kind": "math",
+          "text": "(0.849,1.131)"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Its magnitude is normalized, but it has not been centered around zero. And learned scales can later change the output's RMS as well."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef rms_norm(x, gamma, epsilon=1e-5):\n    x = np.asarray(x, dtype=np.float64)\n    mean_square = np.mean(x * x, axis=-1, keepdims=True)\n    return np.asarray(gamma) * x / np.sqrt(mean_square + epsilon)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This small reference calculation uses float64 for clarity. A training implementation chooses its accumulation and output dtypes deliberately, and normally uses the framework's own normalization operator."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RMSNorm uses a simpler statistic, and its paper measured efficiency gains on the models it tested. But that does not promise a fixed saving for every training run. Hardware kernels can fuse operations, and normalization is only one part of the model's computation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pre-norm-vs-post-norm",
+      "level": 3,
+      "title": "Pre-Norm vs Post-Norm"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The other decision is placement. For one residual sublayer "
+        },
+        {
+          "kind": "math",
+          "text": "f"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "post-norm",
+          "kind": "strong"
+        },
+        {
+          "text": " computes"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y=\\operatorname{Norm}(x+f(x))."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pre-norm",
+          "kind": "strong"
+        },
+        {
+          "text": " instead computes"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y=x+f(\\operatorname{Norm}(x))."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow both routes below to compare when the residual addition and normalization happen."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One residual sublayer in each arrangement. Post-norm normalizes after the addition, pre-norm normalizes only the branch input.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original Transformer used post-norm. GPT-2 and Llama use pre-norm, which is also the order in our Foundations implementation. These equations describe one residual sublayer, and a complete block has two, one for attention and one for the feed-forward network. "
+        },
+        {
+          "text": "Vaswani et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what difference does the placement make?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In pre-norm, the residual addition keeps a direct identity path from "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "y"
+        },
+        {
+          "text": ". In post-norm, normalization also acts on that path. That changes how gradients behave, and how sensitive training is to initialization and learning-rate schedules. It is a good reason to study placement. But it is not a guarantee that pre-norm prevents every instability or makes warmup unnecessary. "
+        },
+        {
+          "text": "Xiong et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.04745"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-a-small-saving-is-worth",
+      "level": 3,
+      "title": "What a Small Saving Is Worth"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A small saving repeated across many layers and updates can add up. But its effect on the full run depends on how much time that operation took to begin with."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As an illustration, suppose normalization takes 5% of the runtime and a replacement cuts that part by 20%. Total runtime then falls by just 1%, if everything else stays the same. That is arithmetic, not a measured result for any particular model."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same care applies to stability claims. Changing a normalization layer also interacts with initialization, residual scaling, precision and optimization. So we should compare complete recipes, rather than credit one component with every improvement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "normalization-is-still-an-open-problem",
+      "level": 3,
+      "title": "Normalization is still an open problem"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The examples below are optional research directions, and you do not need to memorize them to follow the rest of the section. Their shared lesson is that placement, residual scaling and initialization can be designed together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "CogView used Sandwich LayerNorm, which adds normalization at the end of a residual branch, before its result is added back to the residual stream. It was one part of that model's stability recipe. "
+        },
+        {
+          "text": "Ding et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2105.13290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DeepNet introduced DeepNorm, which combines residual scaling with a matched initialization. Its results show that modified post-norm designs can train at substantial depth, so a fixed depth limit for post-norm would be misleading. "
+        },
+        {
+          "text": "Wang et al., 2022, DeepNet",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.00555"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Magneto introduced Sub-LayerNorm, which adds normalization inside the attention and feed-forward sublayers, together with a derived initialization. So it changes where normalization happens, rather than just how strongly each part is normalized. "
+        },
+        {
+          "text": "Wang et al., 2022, Magneto",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2210.06423"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Research on training stability has also studied added normalization layers, normalizing the queries and keys, and controlling the attention logits. These are experiments under specific model and learning-rate conditions, not a universal sequence of upgrades. "
+        },
+        {
+          "text": "Rybakov et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2410.16682"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mix-LN uses post-norm in earlier layers and pre-norm in later layers. Where it switches is a design choice in the method, not a fixed rule for all Transformers. "
+        },
+        {
+          "text": "Li et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2412.13795"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And BranchNorm changes the scale of the non-residual branch over the course of training. Its translation experiments explore yet another way to balance the residual stream against the transformed branch. "
+        },
+        {
+          "text": "Liu et al., 2024",
+          "kind": "link",
+          "href": "https://aclanthology.org/2024.findings-acl.695/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rehabilitating-post-norm",
+      "level": 3,
+      "title": "Rehabilitating Post-Norm"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the useful conclusion is that pre-norm and post-norm are different optimization choices, not a right one and a wrong one."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Post-norm does not mathematically force a residual branch to learn something meaningful. If "
+        },
+        {
+          "kind": "math",
+          "text": "f(x)=0"
+        },
+        {
+          "text": ", the block can still output "
+        },
+        {
+          "kind": "math",
+          "text": "\\operatorname{Norm}(x)"
+        },
+        {
+          "text": ". And an identity path in pre-norm does not prove that later layers will be underused either."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Claims about how well a design uses its depth need experiments. For our main path, remember the two decisions we separated earlier. RMSNorm changes the normalization statistic, pre-norm changes its placement, and a model can choose both, as Llama does."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "activation-functions-non-linearity",
+      "level": 2,
+      "title": "Activation Functions & Non-linearity"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Foundations, our feed-forward network widened a token vector, applied an activation and projected back to the model width. Without that activation, the two linear maps would collapse into a single linear map. The Transformer as a whole would still have other nonlinear steps, such as attention's softmax. But the feed-forward network would lose its own."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will briefly recall ReLU and GELU, then spend our time on the new idea, a gated feed-forward layer. The fuller walkthrough of activations is in "
+        },
+        {
+          "text": "Layers of Understanding",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#inside-the-feed-forward-network",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "relu",
+      "level": 3,
+      "title": "ReLU"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ReLU keeps positive inputs and maps negative ones to zero, "
+        },
+        {
+          "kind": "math",
+          "text": "\\operatorname{ReLU}(z)=\\max(0,z)"
+        },
+        {
+          "text": ". Its derivative is zero on the negative side, which can leave a unit inactive for the inputs it receives."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But one zero output does not mean the unit is permanently dead. And the sign of a hidden coordinate has no fixed meaning, such as a negative sentiment or a negated word."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gelu",
+      "level": 3,
+      "title": "GELU"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GELU smoothly scales its input by the standard normal cumulative distribution function "
+        },
+        {
+          "kind": "math",
+          "text": "\\Phi"
+        },
+        {
+          "text": ","
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{GELU}(z)=z\\Phi(z)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So it can produce small negative outputs, and it approaches "
+        },
+        {
+          "kind": "math",
+          "text": "z"
+        },
+        {
+          "text": " for large positive inputs. This is the activation in our GPT-2 implementation, where we used a tanh approximation, so we will not repeat that code here. "
+        },
+        {
+          "text": "Hendrycks and Gimpel, 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1606.08415"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-activations-to-gating",
+      "level": 3,
+      "title": "From activations to gating"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now imagine making two learned projections of the same token vector. One produces candidate features, and the other decides how much of each feature gets through before we project back to the model width."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is the idea behind a "
+        },
+        {
+          "text": "gated linear unit",
+          "kind": "strong"
+        },
+        {
+          "text": ". It multiplies a linear branch, coordinate by coordinate, with a second branch passed through a sigmoid. And because the gate depends on the input, the modulation changes from token to token. "
+        },
+        {
+          "text": "Dauphin et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1612.08083"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow the two branches below to see where the sigmoid is applied and where the values are multiplied."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A gated linear unit. Two projections of the same input are multiplied coordinate by coordinate, after a sigmoid squashes the gate.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So this adds an interaction between two learned sets of features. It does not turn the model into a collection of literal on-off rules, and it does not require each hidden feature to have a human-readable meaning."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "silu-swish",
+      "level": 3,
+      "title": "SiLU/Swish"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SwiGLU uses SiLU in its gate branch. For a scalar "
+        },
+        {
+          "kind": "math",
+          "text": "z"
+        },
+        {
+          "text": ","
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{SiLU}(z)=z\\sigma(z)=\\frac{z}{1+e^{-z}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is also called Swish, with its slope parameter fixed to one. Large positive inputs pass through almost unchanged, while large negative inputs approach zero from below. And near zero, the output is approximately "
+        },
+        {
+          "kind": "math",
+          "text": "z/2"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Ramachandran et al., 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1710.05941"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Use the slider or press play to compare the three outputs at the same input."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "ReLU, GELU and SiLU on the same axes. GELU and SiLU dip slightly below zero before rising.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that SiLU is not a probability. Unlike a sigmoid gate, its output can be negative or larger than one. So multiplying by it can suppress a feature, amplify it, or flip its sign."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "swiglu",
+      "level": 3,
+      "title": "SwiGLU"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " be a row vector of model width "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ", and let "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " be the intermediate width. Use two "
+        },
+        {
+          "kind": "math",
+          "text": "d\\times h"
+        },
+        {
+          "text": " matrices, "
+        },
+        {
+          "kind": "math",
+          "text": "W_{\\mathrm{gate}}"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "W_{\\mathrm{value}}"
+        },
+        {
+          "text": ", and an "
+        },
+        {
+          "kind": "math",
+          "text": "h\\times d"
+        },
+        {
+          "text": " output matrix "
+        },
+        {
+          "kind": "math",
+          "text": "W_{\\mathrm{out}}"
+        },
+        {
+          "text": ". Leaving out biases, the complete feed-forward sublayer is"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{FFN}_{\\mathrm{SwiGLU}}(x)\n=\\left[\\operatorname{SiLU}(xW_{\\mathrm{gate}})\n\\odot(xW_{\\mathrm{value}})\\right]W_{\\mathrm{out}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The symbol "
+        },
+        {
+          "kind": "math",
+          "text": "\\odot"
+        },
+        {
+          "text": " means multiplication between corresponding coordinates. So we form the two projections, multiply them, and map the result back to width "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Shazeer, 2020, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import numpy as np\n\ndef swiglu(x, W_gate, W_value, W_out):\n    gate_input = x @ W_gate\n    # exp(-log(1 + exp(-z))) computes sigmoid(z) stably.\n    sigmoid_gate = np.exp(-np.logaddexp(0.0, -gate_input))\n    gate = gate_input * sigmoid_gate\n    value = x @ W_value\n    hidden = gate * value\n    return hidden @ W_out",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow the two branches into the product below, then through the projection back to the model width."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "SwiGLU in this chapter's notation, from width d to h through two branches and back to d through W_out.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The value branch is a learned linear projection. Calling it the value branch describes its role in the product, not a promise that it keeps every detail of the input. And both branches are learned together through the same training loss."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Shazeer's experiments found improvements from gated variants, including SwiGLU, under roughly matched parameter and compute budgets. That is good empirical support for trying the design. But it does not show that gating doubles expressiveness, guarantees stability, or has one fixed advantage on every task. "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The budget comparison is worth working through, because a third matrix is not free. A conventional feed-forward layer has two matrices, from "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "kind": "math",
+          "text": "h"
+        },
+        {
+          "text": " and back, for "
+        },
+        {
+          "kind": "math",
+          "text": "2dh"
+        },
+        {
+          "text": " weights. SwiGLU has three, for "
+        },
+        {
+          "kind": "math",
+          "text": "3dh"
+        },
+        {
+          "text": ". So at the same intermediate width, the gated version does more matrix work."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But we can shrink its intermediate width. To match a conventional layer with "
+        },
+        {
+          "kind": "math",
+          "text": "h=4d"
+        },
+        {
+          "text": ", we solve"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "3dh_{\\mathrm{gated}}=2d(4d),\n\\qquad h_{\\mathrm{gated}}=\\frac{8d}{3}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For an illustrative "
+        },
+        {
+          "kind": "math",
+          "text": "d=12"
+        },
+        {
+          "text": ", the conventional width is 48 and the gated width is 32, and both have 1,152 matrix weights. Their main matrix-multiplication work is comparable too, although elementwise operations and hardware efficiency can differ. Llama uses this reduced-width idea, with implementation-specific rounding. "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The code above is a small reference calculation. In a training model, we would use the framework's SiLU operation and the initialization scheme chosen for the whole model. The gate and value matrices should be initialized independently, but they do not need different initialization distributions just because they sit in different branches."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And we should not make SiLU “stable” by replacing every input below some arbitrary cutoff with zero. That changes the function and its gradients. It is better to use a numerically sound implementation of the intended function, then judge stability as part of the full training recipe."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "flashattention",
+      "level": 2,
+      "title": "FlashAttention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoPE, normalization and SwiGLU all change computations inside the model. FlashAttention tackles a different problem."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Can we compute exactly the same attention result while moving and storing less intermediate data?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a head width "
+        },
+        {
+          "kind": "math",
+          "text": "d_h"
+        },
+        {
+          "text": ", the attention rule is still"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "O=\\operatorname{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_h}}+M\\right)V,"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "where softmax acts across the keys for each query, and for causal attention "
+        },
+        {
+          "kind": "math",
+          "text": "M"
+        },
+        {
+          "text": " masks out future keys."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "“Exact attention” refers to this mathematical rule. Different floating-point evaluation orders need not give bit-identical results, though. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "However, a GPU has a large device memory and much smaller on-chip workspaces. Moving intermediate tensors between the two costs time as well as space, and FlashAttention is organized around that memory traffic."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPU memory on the A100 described in the FlashAttention paper, a large main memory and many small, much faster on-chip workspaces.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On the A100 used in the FlashAttention paper, main memory holds 40 to 80GB at about 1.5 to 2.0TB/s. Each of its 108 processing units has only 192KB of on-chip memory, with an estimated bandwidth of around 19TB/s."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So these fast workspaces are spread across the GPU's processing units. They are not one shared pool that a tile can fill with the GPU's total on-chip capacity. The right tile size depends on the hardware and the kernel, and whether an operation is limited by arithmetic or by memory movement depends on the workload too. "
+        },
+        {
+          "text": "Dao et al., 2022, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-standard-attention-spends-memory",
+      "level": 3,
+      "title": "Where Standard Attention Spends Memory"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A straightforward implementation first materializes the score matrix "
+        },
+        {
+          "kind": "math",
+          "text": "QK^\\top"
+        },
+        {
+          "text": ", then applies the mask and softmax, then multiplies the resulting probabilities by "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That gets big quickly. For one sequence and one attention head with "
+        },
+        {
+          "kind": "math",
+          "text": "N=16{,}384"
+        },
+        {
+          "text": ", the full score matrix has "
+        },
+        {
+          "kind": "math",
+          "text": "N^2=268{,}435{,}456"
+        },
+        {
+          "text": " entries. At four bytes per entry, that is exactly 1 GiB for this one matrix. And batch size, the number of heads, the dtype and the tensors saved for the backward pass all add to the real memory requirement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the problem is this materialization strategy, not attention itself. The mathematical rule does not require us to keep the whole matrix in device memory."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FlashAttention works through blocks of queries, keys and values instead. It computes one tile's scores, uses them to update the output and some normalization statistics, then moves on without ever saving the full score or probability matrix. "
+        },
+        {
+          "text": "Dao et al., 2022, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So why can't each tile just do its own softmax?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because softmax normalizes over all the keys at once. Suppose one query has two equal scores, both zero, and the matching values are 1 and 3. The full softmax gives weights of "
+        },
+        {
+          "kind": "math",
+          "text": "1/2"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "1/2"
+        },
+        {
+          "text": ", so the output is 2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If we softmax each one-element tile separately, each tile gets weight 1, and adding the two outputs gives "
+        },
+        {
+          "kind": "math",
+          "text": "1+3=4"
+        },
+        {
+          "text": ". That is a different answer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step through the two tiles below and compare separate softmaxes with the running numerator and denominator."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Normalizing each tile separately gives 4. A shared numerator and denominator give 2, the same as softmax over both keys.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To combine tiles correctly, we keep a shared denominator and a weighted numerator. In this example, the two tiles contribute 1 and 1 to the denominator, and 1 and 3 to the numerator. So the final result is "
+        },
+        {
+          "kind": "math",
+          "text": "(1+3)/(1+1)=2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For general scores, the algorithm also keeps a running maximum, and rescales earlier contributions whenever that maximum changes. This gives a numerically stable softmax across all visible keys. And it is why a tiled implementation needs more than “softmax each block and add the answers.” "
+        },
+        {
+          "text": "Dao et al., 2022, Section 3.1 and Algorithm 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The backward pass needs information about the attention probabilities. Instead of keeping the full matrix from the forward pass, FlashAttention recomputes tiles from the inputs and the saved normalization statistics."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So it does extra arithmetic to avoid expensive memory traffic, which can be a good trade. "
+        },
+        {
+          "text": "Dao et al., 2022, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This shrinks the storage needed for attention intermediates. But dense attention still performs a quadratic number of query-key comparisons as the sequence grows. And total model memory also includes parameters, gradients, optimizer state and other activations, which we will account for in "
+        },
+        {
+          "text": "Training Infrastructure and Systems",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "flashattention-2",
+      "level": 3,
+      "title": "FlashAttention 2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FlashAttention-2 improves how work is partitioned and parallelized, and it cuts the work that is not matrix multiplication. Its broad goal is the same, computing exact attention efficiently. And its reported speedups belong to particular hardware, shapes and baselines, so they are not a fixed multiplier for every model. "
+        },
+        {
+          "text": "Dao, 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.08691"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "beyond-flashattention",
+      "level": 3,
+      "title": "Beyond FlashAttention"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It helps to keep the neighboring ideas apart. FlashAttention changes how dense attention is executed. "
+        },
+        {
+          "text": "Linear Attention",
+          "kind": "link",
+          "href": "/en/advanced/attention/linear-attention"
+        },
+        {
+          "text": " looks at mechanisms that change how information is combined, to avoid the quadratic calculation itself."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Distributed training",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " asks how to split the work across devices. And "
+        },
+        {
+          "text": "the KV cache discussion in Foundations",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#sharing-keys-and-values",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " explains how generation can reuse earlier keys and values."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These ideas can interact, but they do not solve the same problem."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "Putting It Together"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we can now read a recipe more precisely. The objective decides which predictions are made and what context each one may use. RoPE adds position-dependent rotations to query-key comparisons. RMSNorm changes a normalization statistic, while pre-norm changes where it sits. SwiGLU changes the feed-forward computation. And FlashAttention changes how attention is executed."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those distinctions also tell us what has to be measured. A new architecture can change model quality or optimization behavior. An exact attention kernel should keep the intended calculation while changing runtime and memory use. And a position scheme that can represent longer indices still needs long-context evaluation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is no sound way to multiply a collection of unrelated paper results into a promised training-time saving for a new model. For that, we need a complete configuration, a baseline, and measurements under comparable conditions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With those choices in view, we can ask the next practical question."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Given a fixed compute budget, how much should we spend on model size and how much on training tokens?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is the starting point for "
+        },
+        {
+          "text": "Scaling Laws and Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Improving Language Understanding by Generative Pre-Training",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1810.04805"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wettig et al., Should You Mask 15% in Masked Language Modeling?",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2202.08005"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Raffel et al., Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et al., What Language Model Architecture and Pretraining Objective Works Best for Zero-Shot Generalization?",
+                "kind": "link",
+                "href": "https://proceedings.mlr.press/v162/wang22u.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et al., Extending Context Window of Large Language Models via Positional Interpolation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.15595"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ba et al., Layer Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1607.06450"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang and Sennrich, Root Mean Square Layer Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.07467"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Meta, Llama reference implementation",
+                "kind": "link",
+                "href": "https://github.com/meta-llama/llama/blob/main/llama/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Language Models are Unsupervised Multitask Learners",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xiong et al., On Layer Normalization in the Transformer Architecture",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.04745"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ding et al., CogView",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2105.13290"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et al., DeepNet",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.00555"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et al., Foundation Transformers",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2210.06423"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rybakov et al., Methods of Improving LLM Training Stability",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2410.16682"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Li et al., Mix-LN",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2412.13795"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., BranchNorm",
+                "kind": "link",
+                "href": "https://aclanthology.org/2024.findings-acl.695/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hendrycks and Gimpel, Gaussian Error Linear Units",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1606.08415"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dauphin et al., Language Modeling with Gated Convolutional Networks",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1612.08083"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ramachandran et al., Searching for Activation Functions",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1710.05941"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, GLU Variants Improve Transformer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.05202"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et al., FlashAttention",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao, FlashAttention-2",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.08691"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,4278 @@
+{
+  "id": "advanced/lora/lora",
+  "title": "LORA",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons présenté LoRA et QLora dans la section de base pour "
+        },
+        {
+          "text": "après la formation",
+          "kind": "link",
+          "href": "/en/advanced/post-training/overview"
+        },
+        {
+          "text": " comme solutions au goulot de mémoire de la mise en place complète. Avec la mise à jour complète de chaque paramètre dans un modèle, puis pour un modèle 70B en précision 16 bits, cela signifie stocker 140 Go de poids plus des états d'optimisation qui triplent l'empreinte. LoRA y fait face en limitant les mises à jour à un sous-espace bas, en formant de 0,01 % à 0,1 % des paramètres d'origine tout en adéquation avec la performance complète de la mise à niveau sur la plupart des tâches post-entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le présent chapitre traite plus en détail de la façon dont et pourquoi l'adaptation de bas grade fonctionne, lorsqu'elle échoue, des variations pratiques actuellement utilisées à l'échelle et des choix de mise en œuvre qui seraient importants dans la pratique."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-intrinsic-dimensionality-gave-birth-to-lora",
+      "level": 1,
+      "title": "Comment la dimensionnalité intrinsèque a donné naissance à LoRA"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En 2018, "
+        },
+        {
+          "text": "Li et al. (2018)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1804.08838"
+        },
+        {
+          "text": " a introduit une mesure appelée dimension intrinsèque, en vue de quantifier le nombre de paramètres qu'un réseau neuronal a réellement besoin pour résoudre une tâche. Ainsi, au lieu de parfaire chaque poids, ils ont contraint l'entraînement à se déplacer seulement dans un sous-espace à faible dimension, et ensuite augmenté ce sous-espace jusqu'à ce que le modèle puisse récupérer la plupart des performances de base."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "2621a5af23581bc1dc31bf6f905bab8463697bbc8efb6a9380119cf4ca6c9f3e.png",
+      "alt": "Capture d'écran 2026-01-24 134143.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque vous forcez l'entraînement à rester dans un sous-espace, la dimension subspatiale est littéralement le modèle,s "
+        },
+        {
+          "text": "degrés de liberté",
+          "kind": "strong"
+        },
+        {
+          "text": " pendant l'apprentissage. C'est le nombre de directions indépendantes que l'optimiseur est autorisé à déplacer. Si le sous-espace est trop petit, l'entraînement peut simplement,t,wiggle, assez pour satisfaire ce que la tâche exige; si elle, est assez grande, l'entraînement peut trouver une solution qui correspond à la course non contrainte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une bonne façon de dire que, apprendre est de satisfaire les contraintes, pas d'utiliser les paramètres. Cette contrainte apparaît avec l'ensemble de données et la fonction de perte, et se présente comme une collection d'exigences (étiquettes de correspondance, classes séparées, représentations alignées, etc.)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, une fois qu'un réseau est suffisamment expressif, il y a généralement beaucoup de paramètres qui satisfont à ces exigences, ce qui signifie que la plupart des paramètres sont redondants par rapport à la tâche. Il augmente plutôt le nombre de différentes façons de satisfaire les mêmes contraintes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est exactement la clé à retenir que "
+        },
+        {
+          "text": "Aghajanyan et al. (2020)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2012.13255"
+        },
+        {
+          "text": " a faite pour le finissage. Ils montrent que, pour de nombreuses tâches de compréhension du langage naturel (NLU), vous pouvez récupérer la plupart des performances complètes du finissage tout en optimisant dans un espace avec seulement "
+        },
+        {
+          "text": "des centaines à des milliers",
+          "kind": "strong"
+        },
+        {
+          "text": " degrés de liberté, même si le modèle a des millions de poids traînables. Ils ont conclu que "
+        },
+        {
+          "text": "les mises à jour de la tune fine se comportent comme ils vivent dans un petit sous-espace",
+          "kind": "strong"
+        },
+        {
+          "text": ", et que ce sous-espace tend à se rétrécir comme modèles à l'échelle."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "3ab782b202aba88bbce08c3a66f6d9b69c98a403b30bae92cc40017af7692f8c.png",
+      "alt": "La ligne horizontale marque 90 % de la précision totale de chaque modèle. Le MRPC est une tâche de détection paraphrase; QQP est une similitude de paires de questions. Les modèles atteignent 90 % de la performance aux dimensions comprises entre 100 et 1 000, bien en dessous de leurs millions de paramètres."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La dimension intrinsèque de la plupart des tâches NLU était de 100 à 1 000 ordres de grandeur en dessous des millions de paramètres mis à jour. Les modèles plus grands ont encore une dimension intrinsèque inférieure. Les représentations de compressions à l'échelle et les mises à jour spécifiques aux tâches occupent un sous-espace de plus en plus petit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette découverte a motivé LoRA directement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lora-low-rank-adaptation",
+      "level": 1,
+      "title": "LoRA: Adaptation de bas grade"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si l'adaptation est effectivement faible en dimension, alors la prochaine étape naturelle est de représenter,la mise à jour, sous une forme compacte au lieu de toucher chaque poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quand on met fin à une matrice de poids "
+        },
+        {
+          "kind": "math",
+          "text": "W"
+        },
+        {
+          "text": ", nous apprenons un peu de changement "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " de sorte que les nouveaux poids deviennent "
+        },
+        {
+          "kind": "math",
+          "text": "W + \\Delta W"
+        },
+        {
+          "text": ". En pleine coupe fine, "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " a la même forme que "
+        },
+        {
+          "kind": "math",
+          "text": "W"
+        },
+        {
+          "text": ". Pour un 4096 "
+        },
+        {
+          "kind": "math",
+          "text": "\\times"
+        },
+        {
+          "text": " 4096 matrice, soit 16 millions de valeurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats de dimensionnalité intrinsèque indiquent que la plupart de ces valeurs sont redondantes. A ce stade de la formation du modèle, la plupart des tâches peuvent être résolues en déplaçant le modèle sur un ensemble beaucoup plus petit de directions efficaces."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc la question devient : comment construire une mise à jour qui peut exprimer, les directions importantes, mais pas besoin de payer le prix d'une matrice pleine dimension?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tout en maintenant le modèle de base gelé, "
+        },
+        {
+          "text": "Hu et al. (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        },
+        {
+          "text": " a proposé une méthode structurée appelée LoRA pour saisir ces quelques degrés de liberté pertinents pour les tâches, car ils supposent que la mise à jour est "
+        },
+        {
+          "text": "faible",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu d'apprendre une "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": ", vous l'apprenez comme le produit de deux minces matrices, "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": "Le produit de ces 2 slim* "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "0cad70a917ac9e1ae885b2bbd9ba1a518cdb794257ba1aeb33be1ffcad276ed6.png",
+      "alt": "Capture d'écran 2026-01-24 142458.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Intuitivement, cela signifie cette nouvelle \""
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": "\" construit à partir de "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " est construit à partir d'un petit nombre de directions de base: chaque "
+        },
+        {
+          "text": "grade",
+          "kind": "strong"
+        },
+        {
+          "text": " ajoute une direction de plus le modèle peut se déplacer. Si vous choisissez un rang "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": ", la mise à jour ne peut varier que dans "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " des manières indépendantes, qui est exactement le genre de, des degrés limités de liberté, image dimension intrinsèque suggère."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "53ffdb7c610565aba4a4af147230329fd90a62e7f2ec0900d788c94a4d68b2f3.png",
+      "alt": "Capture d'écran 2026-01-24 143204.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA paramétre la mise à jour à partir de:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W' = W + \\Delta W"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "à:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W' = W + BA"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " cartes de la dimension originale vers le bas au rang "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " Le nombre de valeurs apprises diminue de, taille de la matrice complète, à, deux maigres matrices.,"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour le 4096 "
+        },
+        {
+          "kind": "math",
+          "text": "\\times"
+        },
+        {
+          "text": " 4096 par exemple, le plein tuning apprend 16 millions de valeurs, tandis que LoRA apprend environ "
+        },
+        {
+          "kind": "math",
+          "text": "2 \\cdot 4096 \\cdot r"
+        },
+        {
+          "text": " valeurs seulement. "
+        },
+        {
+          "kind": "math",
+          "text": "r=5"
+        },
+        {
+          "text": ", c'est environ 40k paramètres qui est des centaines de fois plus petit, mais encore assez de capacité pour exprimer un mouvement significatif spécifique à la tâche dans de nombreux cas."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Concrètement : au lieu d'apprendre "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W \\in \\mathbb{R}^{(d \\times k)}"
+        },
+        {
+          "text": " avec "
+        },
+        {
+          "kind": "math",
+          "text": "d \\cdot k"
+        },
+        {
+          "text": " paramètres de formation, LoRA apprend "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " comme "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " et apprend "
+        },
+        {
+          "kind": "math",
+          "text": "B \\in \\mathbb{R}^{(d \\times r)}"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "A \\in \\mathbb{R}^{(r \\times k)}"
+        },
+        {
+          "text": ", avec "
+        },
+        {
+          "kind": "math",
+          "text": "d \\cdot r + r \\cdot k"
+        },
+        {
+          "text": " paramètres pouvant être entraînés, généralement avec "
+        },
+        {
+          "kind": "math",
+          "text": "r\\ll \\min(d,k)"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "( "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbb{R}"
+        },
+        {
+          "text": " est un nombre réel)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Factorisation "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " force à être "
+        },
+        {
+          "text": "faible",
+          "kind": "strong"
+        },
+        {
+          "text": " (au plus haut grade) "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": ") Intuitivement, cela signifie que la mise à jour peut être construite à partir de seulement "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " des directives de mise à jour indépendantes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, une factorisation de matrice signifie qu'elle réécrit une matrice comme produit de deux (ou plus) matrices. Ainsi, en termes mathématiques, LoRA factorise "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " dans "
+        },
+        {
+          "kind": "math",
+          "text": "BA"
+        },
+        {
+          "text": ". Au lieu d'apprendre "
+        },
+        {
+          "kind": "math",
+          "text": "d \\cdot k"
+        },
+        {
+          "text": " paramètres, vous apprenez seulement "
+        },
+        {
+          "kind": "math",
+          "text": "d \\cdot r + r \\cdot k"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "2fae64b252be2510eca3c1d9c1fbc9aa86702ba3b80f3df7515ce296f568e2c0.png",
+      "alt": "La matrice de poids W pré-entraînement reste figée. Les niveaux inférieurs des années B et A sont les seuls paramètres à former. B est initialisé en zéros, donc l'adaptateur commence par une transformation d'identité. L'entrée x passe par les deux chemins, et les sorties sont résumées."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les diagrammes de LoRA, "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " sont généralement dessinés comme des trapèzes pour coder visuellement, cette carte linéaire change dimensionnalité,. "
+        },
+        {
+          "text": "Hu et al. (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le pas avant devient:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y = Wx + BAx"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les poids originaux W restent gelés. "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " C'est pourquoi LoRA sauve la mémoire, car nous n'avons plus besoin de stocker les états d'optimisation pour les millions de paramètres gelés."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "scaling-and-initialization",
+      "level": 2,
+      "title": "Échelle et initialisation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au lieu d'écrire les poids adaptés comme juste "
+        },
+        {
+          "kind": "math",
+          "text": "W + BA"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hu et al. (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        },
+        {
+          "text": " d'évaluer la mise à jour par "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha/r"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " est maintenu constant quand vous changez de rang "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'intuition est simple : si vous augmentez votre rang, vous ajoutez plus de degrés de liberté, mais vous le faites "
+        },
+        {
+          "text": "pas",
+          "kind": "em"
+        },
+        {
+          "text": " vouloir que la magnitude de mise à jour brute fasse automatiquement sauter juste parce que "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " Ils ont vu que l'accord était plus grand. "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " est à peu près comme en harmonisant le taux d'apprentissage (avec une initialisation appropriée), de sorte qu'ils choisissent une "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " tôt et évitez de le re-tuner pour chaque grade."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la pratique, la loi sur les droits de l'homme ajoute habituellement un petit facteur de graduation, mais important :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W' = W + \\frac{\\alpha}r BA"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " est maintenu constant quand vous changez de rang "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": ". L'idée ici est que si vous augmentez le rang, vous ajoutez plus de degrés de liberté, mais vous faites "
+        },
+        {
+          "text": "pas",
+          "kind": "em"
+        },
+        {
+          "text": " vouloir que la magnitude de mise à jour brute fasse automatiquement sauter juste parce que "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " Elle a grossi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le document indique que l'accord "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " est à peu près comme en harmonisant le taux d'apprentissage (avec une initialisation appropriée), de sorte qu'ils choisissent une "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " tôt et évitez de le re-tuner pour chaque grade."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette échelle, normalisée et ajustée, correspond aussi à ce que les chercheurs ont trouvé plus tard dans la pratique : dans un ensemble d'expériences à grande échelle, "
+        },
+        {
+          "text": "Schulman et al. (2025)",
+          "kind": "link",
+          "href": "https://thinkingmachines.ai/blog/lora/"
+        },
+        {
+          "text": " indiquent que le meilleur taux d'apprentissage se déplace par moins que 2× environ même lorsque le rang change de 4 à 512."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le terme "
+        },
+        {
+          "kind": "math",
+          "text": "1/r"
+        },
+        {
+          "text": " maintient la magnitude de mise à jour à peu près constante, quel que soit le grade. Sans cela, doubler le grade serait doubler l'ampleur du BA, exigeant un re-tuning du taux d'apprentissage pour chaque changement de rang. "
+        },
+        {
+          "text": "Schulman et al. (2025)",
+          "kind": "link",
+          "href": "https://thinkingmachines.ai/blog/lora/"
+        },
+        {
+          "text": " a vérifié empiriquement : le taux d'apprentissage optimal change par rapport à 2× lorsque le classement varie de 4 à 512."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'initialisation est également importante. "
+        },
+        {
+          "text": "Hu et al. (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        },
+        {
+          "text": " initialiser "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " avec un Gounan aléatoire et ensemble "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " à zéro, donc "
+        },
+        {
+          "kind": "math",
+          "text": "BA = 0"
+        },
+        {
+          "text": " à l'étape 0, la mise en place du modèle commence exactement à la solution pré-entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "merging-and-serving",
+      "level": 2,
+      "title": "Merage et service"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au moment de l'entraînement, vous avez théoriquement deux chemins : le poids gelé "
+        },
+        {
+          "kind": "math",
+          "text": "W"
+        },
+        {
+          "text": ", et la mise à jour apprise de bas rang. L'avantage clé du déploiement de LoRA est que vous pouvez fusionner la mise à jour dans les poids de base une fois l'entraînement fait et servir de matrice de poids unique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les "
+        },
+        {
+          "text": "Hu et al. (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        },
+        {
+          "text": " souligne que cela introduit "
+        },
+        {
+          "text": "pas de latence supplémentaire par construction",
+          "kind": "strong"
+        },
+        {
+          "text": ", parce qu'après la fusion vous êtes essentiellement en train de faire fonctionner la taille du modèle original."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est ce qui rend LoRA attrayant sur le plan opérationnel, car vous pouvez garder un modèle de base partagé et stocker de nombreux deltas de tâche minuscule."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur GPT-3 175B, "
+        },
+        {
+          "text": "Hu et al. (2021)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2106.09685"
+        },
+        {
+          "text": " rapport (avec rang 4 et adaptant les projections de la requête/valeur) un delta de point de contrôle d'environ "
+        },
+        {
+          "text": "35 Mo",
+          "kind": "strong"
+        },
+        {
+          "text": " au lieu de "
+        },
+        {
+          "text": "350 Go",
+          "kind": "strong"
+        },
+        {
+          "text": ", atteindre environ "
+        },
+        {
+          "text": "10,000×",
+          "kind": "strong"
+        },
+        {
+          "text": " réduction, qui est également une grande victoire de mémoire d'optimisation ainsi (entraînement VRAM "
+        },
+        {
+          "text": "1,2 To à 350 Go",
+          "kind": "strong"
+        },
+        {
+          "text": " dans leur configuration)."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "f8a35d099849bf463a806a12c02f000558a693138ff5fca0643910761a7f1fce.png",
+      "alt": "Exécution de différentes méthodes d'adaptation sur GPT-3 175B. WikiSQL teste la génération texte-à-SQL; MNLI-m teste l'inférence du langage naturel; SAMSum teste la synthèse du dialogue. FT est complete (paramètres 175B). BitFit ne forme que les termes de biais. PreEmbed et PreLayer sont des variantes préfixes-tuning. L'adaptateur insère de petites couches de goulot d'étranglement. LoRA avec 4.7M paramètres correspond ou dépasse la pleine tune fine sur les trois tâches."
+    },
+    {
+      "kind": "image",
+      "asset": "d61908bcd24fca1fb3c8e9b1523021fba247afbcc7ee1bf09352af78f06de7ac.png",
+      "alt": "Chaque colonne est une tâche différente : MNLI (inférence), SST-2 (sens), MRPC (paraphrase), CoLA (grammar), QNLI (inférence QA), QQP (similation de questions), RTE (implication textuelle), STS-B (similarité sémantique). LoRA avec 0,3M-4,7M paramètres effectue comparablement à pleine fin-tunning sur toutes les tâches."
+    },
+    {
+      "kind": "image",
+      "asset": "f33f396330b08fd1f6df80f2eaad8e9cb96485c4196ca488d0169cd78e7d9dfa.png",
+      "alt": "La précision de validation par rapport au nombre de paramètres entraînés sur GPT-3 175B. LoRA (triangles rose) obtient une précision plus élevée avec moins de paramètres que les méthodes de préfixe-tuning (PreEmbed, PreLayer) et les adaptateurs."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même le grade 4 a été un résultat compétitif avec une mise en forme complète de la plupart des tâches. Le papier note : « un rang aussi petit que suffisant pour adapter Wq et Wv sur ces ensembles de données. »"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "fccd331c6f363844720250397dfea464ad2aac163ce32b584cefb947f2211bd1.png",
+      "alt": "L'adaptation des deux groupes, même les classes 1 ou 2, donne de bons résultats. Le document note : « un rang aussi petit qu'on suffit pour adapter les deux groupes de données ». Cela confirme l'hypothèse de bas rang."
+    },
+    {
+      "kind": "heading",
+      "id": "which-layers-to-adapt",
+      "level": 2,
+      "title": "Quels calques à adapter?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le papier original n'a appliqué la loi sur les droits de propriété intellectuelle qu'à la question et à la projection de valeur des années 1990 ("
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": ") dans les couches d'attention et geler les blocs MLP, laissant MLP/LayerNorm/bias adaptation aux travaux futurs. C'était certainement un peu trop conservateur, mais aussi pourquoi beaucoup de premières recettes LoRA ciblent les projections d'attention ("
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La pratique plus tard déplacé vers,Lora partout,. QLora rend cela explicite: "
+        },
+        {
+          "text": "Dettmers et al. (2023)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.14314"
+        },
+        {
+          "text": " déclarent qu'ils, ajoutez des modules LoRA sur toutes les couches linéaires du modèle de base,."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et dans un grand nombre de balayages contrôlés, "
+        },
+        {
+          "text": "Schulman et al. (2025)",
+          "kind": "link",
+          "href": "https://thinkingmachines.ai/blog/lora/"
+        },
+        {
+          "text": " rapporte que l'attention seule LoRA sous-performe, tout en appliquant la LoRA largement, en particulier sur MLP (et MoE) des années 1990, fonctionne beaucoup mieux."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "L'AAL seulement "
+              },
+              {
+                "kind": "math",
+                "text": "\\approx"
+              },
+              {
+                "text": " L'AAL + attention L'AAL."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "L'attention seule LoRA est nettement moins performante que les deux."
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "40fa615acc192c8384cd055de29b3124023a1ce207d09c1899935d41f3ec7117.png",
+            "alt": "Image collée 20260121110413.png"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La plupart des gens convergent sur les moyens pratiques suivants :"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Si vous pouvez vous le permettre, ciblez toutes les couches linéaires (attention + MLP)."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Si vous avez besoin d'un ensemble de cibles minimalistes, commencez par le "
+              },
+              {
+                "text": "Projections MLP",
+                "kind": "strong"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Les gens ne font généralement pas de LoRA seulement attention."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "qlora",
+      "level": 1,
+      "title": "QLORA"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA résout le problème de paramètre formatable en apprenant seulement une petite mise à jour bas rang. Avec le rang 4, vous entraînez 0.01% du modèle. Mais le problème est, le modèle de base doit encore s'adapter en mémoire pour les pas avant et arrière. Par exemple, le modèle LLaMA 65B finement tancé en précision 16 bits nécessite plus de 780 Go de mémoire GPU, qui est bien au-delà d'une seule installation de machine."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors "
+        },
+        {
+          "text": "Dettmers et al. (2023)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.14314"
+        },
+        {
+          "text": " demanda: et si nous pouvions réduire les poids gelés aussi?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'idée de QLora est simple, gardez la "
+        },
+        {
+          "text": "congelés",
+          "kind": "strong"
+        },
+        {
+          "text": " modèle en 4 bits, et garder le "
+        },
+        {
+          "text": "adaptateurs appris",
+          "kind": "strong"
+        },
+        {
+          "text": " en 16 bits. Cela coupe la mémoire de modèle de base par "
+        },
+        {
+          "kind": "math",
+          "text": "4\\times"
+        },
+        {
+          "text": ". Un modèle 65B qui aurait besoin d'environ 130 Go en 16 bits en ~35 Go à 4 bits."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela réduit la mémoire moyenne requise pour un modèle 65B fin-tuning de besoin > 780 Go de mémoire vers le bas à < 48 Go, qui peut être adapté sur un seul GPU 48 Go, tout en préservant la pleine performance de la tâche fine-tuning 16 bits."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais naïvement quantifier un modèle à 4 bits est généralement là où un modèle se casse. Même si vous sauvez la mémoire, vous créez également des inexactitudes numériques qui vont boule de neige qui peuvent laisser le modèle devenir instable ou tout simplement sous-performant si vous le mettez pour s'entraîner."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc QLoRA fonctionne parce qu'il utilise 4 bits comme un format de stockage, et non utilisé pour la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'idée de base de l'implémentation est que les poids de base seraient en 4 bits dans la mémoire, mais sont déquantisés en BF16 pour le calcul. Mais les gradients sont calculés uniquement pour les poids de l'adaptateur LoRA, pas pour les poids de base gelés 4 bits."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "2682af72f3181d63833104faff53329d4dfef06d0b38e7e784fdf29bf2024729.png",
+      "alt": "Image collée 20260121110538.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat principal : un modèle de paramètre 65B finissage sur un GPU de 48 Go. Leur meilleur modèle, Guanaco, a atteint 99,3 % des performances de ChatGPT sur le test de référence Vicuna (GPT-4 noté), formé en 24 heures sur un GPU. Le plein affinage du même modèle nécessiterait 8+ A100 80 Go GPUs."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "6997d11ae641fd50c5b1d42180cf844c78fac537115253b6b676286277c48943.png",
+      "alt": "Image collée 20260121110911.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur le modèle GLUE, QLora a assorti la norme 16 bits LoRA et la pleine précision:"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "887f28fd8c41f1f27ebb686ba001765520a046237b986b77b2caf75d59e2e70d.png",
+      "alt": "Image collée 202601211110708.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "QLoRA a établi des valeurs par défaut qui diffèrent de l'originale. Les auteurs ont appliqué LoRA à toutes les couches linéaires, et pas seulement aux projections d'attention. Cela correspond aux résultats de "
+        },
+        {
+          "text": "Schulman et al. (2025)",
+          "kind": "link",
+          "href": "https://thinkingmachines.ai/blog/lora/"
+        },
+        {
+          "text": " dont nous avons parlé plus tôt : les couches MLP comptent plus que l'attention pour la dynamique d'apprentissage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont utilisé le rang 64, supérieur au 4-16 typique de LoRA. Le rang supérieur compense toute expressivité perdue par la quantisation. Ils ont placé alpha à 16 (la constante de mise à l'échelle dans "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha/r"
+        },
+        {
+          "text": " qui contrôle l'amplitude de mise à jour), et l'abandon à 0,1 pour les modèles jusqu'à 13B, en réduisant à 0,05 pour les modèles 33B et 65B."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, le dépassement du paramètre de rang supérieur est minime parce que la mémoire du modèle de base domine l'empreinte totale."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, QLoRA n'est pas libre.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les valeurs de référence communautaires montrent un ralentissement de 10 à 30%. Pour le déploiement, vous pouvez accepter le ralentissement, fusionner les adaptateurs et convertir en 16 bits, ou utiliser QLora pour l'expérimentation et la production complète de LoRA."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant QLoRA, la formation d'un modèle 65B exigeait des ressources institutionnelles. Après, un chercheur avec un seul A100 ou un consommateur 4090 pouvait affiner les modèles 13B-30B. L'explosion de la technologie de pointe de source ouverte de 2023-2024 a été largement construite sur QLoRA."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-lora-fails",
+      "level": 2,
+      "title": "Quand LoRA fait faillite"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA correspond à la pleine précision des ensembles de données d'instruction. Mais il a des faiblesses systématiques dans des conditions spécifiques."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Biderman et al. (2024)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.09673"
+        },
+        {
+          "text": " a réalisé l'étude la plus complète. Le titre résume : « LoRA apprend Less and Forgets Less »."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont comparé LoRA à la pleine tuning fine dans deux régimes : l'instruction fine tuning (~110K exemples) et la préformation continue (~20B jetons).Ils ont testé sur le code (StarCoder sur Magicoder-Evol-Instruct) et les maths (Llama-2 sur MetaMathQA et OpenWebMath)."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "0456054e08eede084a902f9cd6fdf0d3b707d70859525d4cee7a251862d28737.png",
+      "alt": "Image collée 20260121111945.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Constatation 1 : La LORA est sous-performante en ce qui concerne la formation de grande envergure.",
+          "kind": "strong"
+        },
+        {
+          "text": " Sur instruction fine-tuning avec ~110K exemples, LoRA jumelé à pleine fine-tuning. Sur la formation continue avec des milliards de jetons, LoRA a largement sous-performé:"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "e2475c703e5734138732763182204910f4a36c1fc23fe4afce1fcc90c15f1f0b.png",
+      "alt": "Les échelles de performance LoRA par rang et sous-performants sont pleines en finetuning en code et en maths. (A) Starcoder-Python, (B) Magicoder-Evol-Instruct-110K, (C) OpenWebMath, (D) MetaMathQA. En (A) et (B) axe y : HumanEval pass@1. En (C) et (D) axe y : GSM8K match strict. Dans tous les panneaux, le modèle de base indique la lama-2-7B sans instruction finetuning. Notez que 16 époques sont -1,16B et -1,6B jetons, pour Magicoder-Evol-Instruct-110K et MetaMathQA, respectivement."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'explication est la capacité. LoRA limite les mises à jour à un sous-espace bas. Pour les petits ensembles de données, le sous-espace a assez de place. Pour les grands ensembles de données, la contrainte devient un goulot d'étranglement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Constatation 2 : LoRA oublie Less.",
+          "kind": "strong"
+        },
+        {
+          "text": " La même contrainte qui limite l'apprentissage limite aussi l'oubli. Après avoir travaillé sur le code, les auteurs ont évalué les tâches sur lesquelles le modèle n'a pas été formé : compréhension du langage naturel, raisonnement de bon sens, connaissance du monde. LoRA a dégradé beaucoup de choses."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "94b65f3fed63fbdddf311564286d95c9f7bce049401e065694dfca39f79912cd.png",
+      "alt": "LoRA oublie les inconvénients que la finesse complète. Dans tous les panneaux, l'axe des y montre la moyenne de HellaSwag, ARC-Challenge et Winogrande pour Llama-2-7B entraînés sur: (A) StarCoder-Python (B) Magicoder-Evol-Instruct-110k (C) OpenWebMath (D) MetaMathQA."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si vous ne pouvez que vous déplacer dans un petit sous-espace, vous ne pouvez pas vous déplacer loin de l'endroit où vous avez commencé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Constatation 3 : L'écart de classement.",
+          "kind": "strong"
+        },
+        {
+          "text": " Le tunning complet apprend le ran avec des configurations LoRA 10-100× supérieures à celles typiques. Pour un modèle où le tunning complet produit des mises à jour ran 1000, le ran 16 LoRA est fortement limité."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le document donne des indications claires :",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Utilisez LoRA pour l'instruction fine-tuning, pas de préformation continue.",
+                "kind": "strong"
+              },
+              {
+                "text": " Si votre ensemble de données est sous ~110K exemples de haute qualité et que vous enseignez le format/style plutôt que les nouvelles connaissances, LoRA fonctionne bien."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Utiliser la pleine tunning pour l'apprentissage à grande échelle.",
+                "kind": "strong"
+              },
+              {
+                "text": " Si vous vous entraînez sur des milliards de jetons ou essayez d'injecter de nouvelles connaissances substantielles, la contrainte de capacité de LoRA vous fera du mal."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Cible tous les modules.",
+                "kind": "strong"
+              },
+              {
+                "text": " L'article confirme la conclusion de QLoRA : appliquer LoRA à toutes les couches linéaires surpasse l'attention seulement."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le classement 16 est un défaut raisonnable pour l'accordage des instructions.",
+                "kind": "strong"
+              },
+              {
+                "text": " Les grades supérieurs ont montré des rendements décroissants dans le régime d'instructions par finissage."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Train pour plus d'époques.",
+                "kind": "strong"
+              },
+              {
+                "text": " LoRA bénéficie d'une formation plus longue que la formation complète. L'article recommande au moins 4 périodes pour l'instruction fine-tuning."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la plupart des cas d'utilisation post-formation (valorisation de la formation, formatage du chat, adaptation du style), les contraintes de LoRA sont acceptables."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour continuer la pré-formation ou l'adaptation de domaine avec des ensembles de données massifs, les contraintes mordent. Vous avez besoin de pleine fine-tuning ou d'un adaptateur plus grand."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lora-variants",
+      "level": 1,
+      "title": "Variants de LoRA"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Compte tenu de ces limites, les chercheurs ont développé des variantes ciblant des faiblesses spécifiques. Certains modifient l'architecture, certains changent l'initialisation, d'autres poursuivent l'efficacité extrême des paramètres."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "performance-variants",
+      "level": 2,
+      "title": "Variants de performance"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mise à jour de LoRA a un problème. Bien que la mise à jour soit compacte et agréable, elle fait encore deux tâches à la fois:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "il change "
+              },
+              {
+                "text": "direction",
+                "kind": "strong"
+              },
+              {
+                "text": " (qui \"caractéristiques\" un vecteur de poids pointe vers)"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "il change "
+              },
+              {
+                "text": "magnitude",
+                "kind": "strong"
+              },
+              {
+                "text": " (comment \"fortement\" que le poids agit)"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux méthodes ci-dessous, DoRA et MiSS, sont les recherches les plus importantes de LoRA."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec une mise à jour additive, ces deux effets sont intrinsèquement mélangés. Ce couplage est fin dans une certaine mesure, mais il est encore intrinsèquement"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "dora-weight-decomposed-low-rank-adaptation",
+      "level": 3,
+      "title": "DoRA: Adaptation à faible adhérence en fonction du poids"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DoRA, l'idée est de donner la magnitude à son propre bouton, et laisser la mise à jour de bas rang se concentrer sur la direction, tandis que magnitude a son propre paramètre."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "a "
+              },
+              {
+                "text": "magnitude",
+                "kind": "strong"
+              },
+              {
+                "text": " terme "
+              },
+              {
+                "kind": "math",
+                "text": "m"
+              },
+              {
+                "text": " qui est formé directement"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "un terme "
+              },
+              {
+                "text": "direction",
+                "kind": "strong"
+              },
+              {
+                "text": " mis à jour par les machines habituelles de LoRA à faible rang"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une façon compacte d'écrire DoRA est:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W' = m \\frac{W_0 + BA}{||W_0 + BA||_c}"
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "|\\cdot|_c"
+              },
+              {
+                "text": " désigne une norme fondée sur une colonne"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "W_0"
+              },
+              {
+                "text": " est le poids pré-entraînement congelé"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "BA"
+              },
+              {
+                "text": " est la mise à jour habituelle de LoRA bas rang (changement de direction)"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "m"
+              },
+              {
+                "text": " est un terme de grandeur appris (changement d'échelle)"
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "2f8801263b693e31786e7ad430fdf2259892492d001c8724a581b41867ce9e0c.png",
+            "alt": "DoRA décompose une matrice de poids en magnitude (comment grande) et direction (de quelle façon). A gauche, le poids pré-entraînement W0 est divisé : magnitude m mesure l'échelle, direction V mesure l'orientation normalisée. À droite, pendant la mise au point fine, magnitude m devient directement traînable, tandis que la direction V est mise à jour par la LoRA standard (qui se classe en bas rang en matrices BA). A l'inférence, tout se retrouve dans un poids unique W"
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La partie basse "
+        },
+        {
+          "kind": "math",
+          "text": "BA"
+        },
+        {
+          "text": " est maintenant principalement responsable de, quelle façon de pointer, tandis que "
+        },
+        {
+          "kind": "math",
+          "text": "m"
+        },
+        {
+          "text": " peut évaluer le résultat sans forcer la mise à jour de la direction pour expliquer également les changements de magnitude. C'est pourquoi le document DoRA se base sur le modèle d'apprentissage plus proche de la pleine finesse, avec eux indiquent explicitement que la relation DoRA, magnitude/direction s'harmonise davantage avec la pleine finesse que LoRA."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Déploiement-wise, il conserve les propriétés de LoRA où Dora peut être fusionné dans le poids de base avant inférence, donc vous ne payez pas la latence supplémentaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La DoRA surpasse la LoRA dans LLaMA, LLaVA et VL-BART sur le raisonnement de bon sens, l'accordage visuel et les tâches image/vidéo-texte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Yin et al. (2025)",
+          "kind": "link",
+          "href": "https://www.arxiv.org/abs/2512.23165"
+        },
+        {
+          "text": " ont constaté que la Dora a atteint 46,6 % de la précision moyenne des repères mathématiques, comparativement à 42,5 % pour la LoRA standard, même si elle a surperformé la pleine précision (44,9 %)."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "ce1e4cbdf0784a0297c63738a1ec70044177e895ad809142c2eb4a5afe6e4415.png",
+      "alt": "Image collée 20260121120245.png"
+    },
+    {
+      "kind": "heading",
+      "id": "miss-replace-low-rank-factorization-with-shared-shards",
+      "level": 3,
+      "title": "MiSS: remplacer, factorisation de bas rang, par, les shards partagés,"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Kang et al. (2025)",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2409.15371"
+        },
+        {
+          "text": " l'a approchée sous un angle différent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA,s update est un produit "
+        },
+        {
+          "kind": "math",
+          "text": "BA"
+        },
+        {
+          "text": ", donc les deux matrices doivent être apprises ensemble. Ils soutiennent que ce couplage à deux matrices augmente la complexité d'optimisation et contribue à une convergence plus lente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont donc proposé MiSS, bref pour Matrice Shard Sharing. Au lieu d'apprendre deux années 1990, il apprend une petite matrice "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " et la réutilise à plusieurs reprises:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W = W_0 + \\Delta W = W_0 + \\mathrm{expand}(D)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À titre indicatif:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\quad y = W_0x + \\mathrm{expand}(D)x"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " est une petite matrice "
+        },
+        {
+          "kind": "math",
+          "text": "\\text{expand}(\\cdot)"
+        },
+        {
+          "text": " gonfle jusqu'à la pleine forme de poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On peut penser que "
+        },
+        {
+          "kind": "math",
+          "text": "\\text{expand}(\\cdot)"
+        },
+        {
+          "text": " est un genre très spécifique de, poids qui se lie,."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une matrice de poids complet "
+        },
+        {
+          "kind": "math",
+          "text": "W \\in \\mathbb{R}^{d \\times k}"
+        },
+        {
+          "text": " a "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " Chaque ligne est un neurone, poids linéaire (un détecteur de caractéristiques). Ainsi, en pleine tuning fine, chaque ligne obtient son propre vecteur de mise à jour indépendant dans "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": "C'est beaucoup de liberté, "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " les vecteurs de mise à jour séparés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "MiSS réduit cette liberté en regroupant les lignes en shards :"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 1: écraser les lignes",
+          "kind": "strong"
+        },
+        {
+          "text": "\n Choisissez un numéro "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " (le nombre de shards). "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " lignes dans "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " Groupes:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "shard 1 a des lignes "
+              },
+              {
+                "kind": "math",
+                "text": "s_1"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "shard 2 a des lignes "
+              },
+              {
+                "kind": "math",
+                "text": "s_2"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "…"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "ardue "
+              },
+              {
+                "kind": "math",
+                "text": "N"
+              },
+              {
+                "text": " a "
+              },
+              {
+                "kind": "math",
+                "text": "s_N"
+              },
+              {
+                "text": " lignes avec "
+              },
+              {
+                "kind": "math",
+                "text": "s_1 + \\cdots + s_N = d"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc au lieu de dire, chaque ligne obtient sa propre mise à jour, MiSS reformuler l'idée en \"rows dans le même shard partagera le même modèle de mise à jour\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 2: apprendre une ligne-pattern par shard",
+          "kind": "strong"
+        },
+        {
+          "text": "\n Maintenant, définissez une matrice plus petite "
+        },
+        {
+          "kind": "math",
+          "text": "D \\in \\mathbb{R}^{N \\times k}"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque ligne "
+        },
+        {
+          "kind": "math",
+          "text": "D_i"
+        },
+        {
+          "text": " est un vecteur de mise à jour de modèle pour shard "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc vous n'apprenez que quelques modèles de lignes partagés, seulement apprendre "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " les vecteurs de mise à jour total, pas "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 3: étendre en copiant des motifs",
+          "kind": "strong"
+        },
+        {
+          "text": "\n "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathrm{expand}(D)"
+        },
+        {
+          "text": " Il suffit de copier chaque "
+        },
+        {
+          "kind": "math",
+          "text": "D_i"
+        },
+        {
+          "text": " dans chaque rang appartenant à la shard "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, si le shard 1 contient des lignes "
+        },
+        {
+          "kind": "math",
+          "text": "s_1"
+        },
+        {
+          "text": ", alors le shard 1, une partie de "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " est littéralement :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\begin{bmatrix}\nD_1\\\\\nD_1\\\\\n\\vdots\\\\\nD_1\\\\\n\\end{bmatrix}\n\n\\quad \\text{(repeated $s_1$ times)}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Faites ça pour tous les shards, empilez-les ensemble, et vous obtenez la pleine "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " avec forme "
+        },
+        {
+          "kind": "math",
+          "text": "d \\times k"
+        },
+        {
+          "text": ", même si elle a été générée à partir de "
+        },
+        {
+          "kind": "math",
+          "text": "N \\times k"
+        },
+        {
+          "text": " paramètres appris."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "1b6b59f1c59bbb9fcc262d68e09b4a2bf3ba58bc4605154c3b613e25eba8512b.png",
+      "alt": "Capture d'écran 2026-01-25 211723.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est la différence fondamentale :"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "- Oui.",
+                "kind": "strong"
+              },
+              {
+                "text": " a peu de moyens d'orientation "
+              },
+              {
+                "kind": "math",
+                "text": "\\Delta W"
+              },
+              {
+                "text": " est de bas grade, construit à partir "
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " les directions de base mélangées."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "- Oui.",
+                "kind": "strong"
+              },
+              {
+                "text": " a peu de directions signifie que de nombreuses lignes sont "
+              },
+              {
+                "text": "la même mise à jour",
+                "kind": "em"
+              },
+              {
+                "text": ", donc il n'y a que "
+              },
+              {
+                "kind": "math",
+                "text": "N"
+              },
+              {
+                "text": " différents vecteurs de mise à jour "
+              },
+              {
+                "kind": "math",
+                "text": "d"
+              },
+              {
+                "text": " rangées."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si "
+        },
+        {
+          "kind": "math",
+          "text": "N \\ll d"
+        },
+        {
+          "text": ", vous, avez massivement réduit les degrés de liberté, mais d'une manière différente que la faible note."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais pourquoi est-ce que c'est mieux que LoRA?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme LoRA, la mise à jour vient d'un produit, pendant la formation, le modèle doit apprendre deux matrices qui ne comptent que par les multiplicateurs. MiSS supprime ce problème de coordination où chaque "
+        },
+        {
+          "kind": "math",
+          "text": "D_i"
+        },
+        {
+          "text": " contrôle directement la mise à jour appliquée à un groupe entier de lignes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une autre façon de dire que, dans LoRA, chaque mise à jour de ligne est un mélange de directions de rang, et les poids de mélange sont implicites dans la structure du produit. Dans MiSS, chaque mise à jour de ligne est une copie d'un modèle, donc les gradients poussent directement sur "
+        },
+        {
+          "kind": "math",
+          "text": "D_i"
+        },
+        {
+          "text": " sans avoir à passer par un produit bilinéaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A l'inférence, dans un avant-goût, il ressemble tout simplement à:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "y=\\mathrm{expand}(D)x"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pensez-y ligne par ligne. Puisque chaque sortie prend le produit point entre sa ligne de mise à jour et l'entrée "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": ", pour MiSS, de nombreuses lignes de "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " sont des copies car elles appartiennent au même shard, de sorte que ces neurones calculent le même produit point et reçoivent la même mise à jour additive."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est assez restrictif, mais souvent acceptable, car les couches ont généralement beaucoup de neurones redondants, donc partager un, modèle de mise à jour, dans un groupe peut capturer la plupart du signal d'adaptation utile sans avoir besoin d'une mise à jour unique par neurone."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En termes de repères, MiSS a tendance à donner une efficacité au niveau de LoRA (tableau 2) avec un peu plus de précision (tableau 5)."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "c898c9e15dbf8c8190d9973873e0245cb45559d1dedbb81054995df5766b58b4.png",
+      "alt": "Capture d'écran 2026-01-25 221518.png"
+    },
+    {
+      "kind": "image",
+      "asset": "001c8a35759a9235dcf09a5a5bb16c982229a153db78a817217475c0b5454c97.png",
+      "alt": "Capture d'écran 2026-01-25 221316.png"
+    },
+    {
+      "kind": "heading",
+      "id": "initialization-variants",
+      "level": 2,
+      "title": "Variants d'initialisation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces changements changent la façon dont l'adaptateur matrices démarre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pissa-principal-singular-values-and-singular-vectors-adaptation",
+      "level": 3,
+      "title": "PiSSA: Valeurs singular principales et vecteurs singulars Adaptation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "- Pas de problème.",
+          "kind": "strong"
+        },
+        {
+          "text": "Meng et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.02948"
+        },
+        {
+          "text": ")",
+          "kind": "strong"
+        },
+        {
+          "text": " s'attaque à la convergence lente de l'initialisation aléatoire. "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " du bruit de Gounan et "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " L'adaptateur commence par ne rien savoir sur la structure de poids, qui ralentit l'optimisation précoce."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce que PiSSA propose est une méthode libre de données pour une initialisation. Il prend la SVD de la matrice de poids originale "
+        },
+        {
+          "kind": "math",
+          "text": "W"
+        },
+        {
+          "text": " et utilise les directions singulières supérieures de la matrice."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Qu'est-ce que SVD? La décomposition de valeur singular est comme prendre une matrice de poids et trouver les quelques plus importants, les modèles, il utilise. SVD le cass dans des directions classées (comme les composants principaux) afin que vous puissiez garder les modèles de clé supérieure et traiter le reste comme du bruit résiduel."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "149fb3a4410843925e48ead71f7bfda94b3f2b93fce7df34e7809b66204da72c.png",
+      "alt": "Capture d'écran 2026-01-26 181555.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "\n En référence au diagramme, nous utilisons "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " au lieu de "
+        },
+        {
+          "kind": "math",
+          "text": "\\Sigma"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "V^\\top"
+        },
+        {
+          "text": " au lieu de "
+        },
+        {
+          "kind": "math",
+          "text": "V^*"
+        },
+        {
+          "text": " dans ce matériau."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SVD écrit une matrice de poids comme "
+        },
+        {
+          "kind": "math",
+          "text": "W = U S V^\\top"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "kind": "math",
+          "text": "U"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "V^\\top"
+        },
+        {
+          "text": " vous donnent les directions, et la diagonale "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " classe l'importance de chaque direction, donc garder les entrées supérieures de "
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": " conserve les motifs les plus forts."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous décomposez le poids pré-entraînement en un morceau de rang-r principal, plus un résidu, et vous ne formez que le morceau par des facteurs de bas rang."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "W^{pretrained}=USV^\\top,\\quad A_0=U_{[:, :r]}S_{[:r,:r]}^{1/2},\\quad B_0=V_{[:, :r]}S_{[:r,:r]}^{1/2}"
+    },
+    {
+      "kind": "math",
+      "value": "W_{res}=W^{pre}-A_0B_0^\\top,\\quad W = W_{res} + AB^\\top"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Bon, alors pourquoi y en a-t-il tant ",
+          "kind": "strong"
+        },
+        {
+          "text": " "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": " Je fais ça ici.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " : grade cible (petit nombre comme 4, 8, 16)"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "U_{[:, :r]}"
+              },
+              {
+                "text": ": la première "
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " colonnes des "
+              },
+              {
+                "kind": "math",
+                "text": "U"
+              },
+              {
+                "text": " (en haut "
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " Vecteurs singuliers gauches). "
+              },
+              {
+                "kind": "math",
+                "text": "d \\times r"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "V_{[:, :r]}"
+              },
+              {
+                "text": ": la première "
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " colonnes des "
+              },
+              {
+                "kind": "math",
+                "text": "V"
+              },
+              {
+                "text": " (haut "
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " vectoriaux singuliers droit). "
+              },
+              {
+                "kind": "math",
+                "text": "k \\times r"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "S_{[:r,:r]}"
+              },
+              {
+                "text": ": en haut à gauche "
+              },
+              {
+                "kind": "math",
+                "text": "r\\times r"
+              },
+              {
+                "text": " bloc de "
+              },
+              {
+                "kind": "math",
+                "text": "S"
+              },
+              {
+                "text": " (la plus grande "
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " valeurs singulières, sur la diagonale)"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "S_{[:r,:r]}^{1/2}"
+              },
+              {
+                "text": " : racine carrée du bloc diagonal (toujours diagonale)"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "A_0 = U_{[:, :r]} S_{[:r,:r]}^{1/2}"
+              },
+              {
+                "text": ": un facteur bas de gamme construit dans les directions les plus singulières. "
+              },
+              {
+                "kind": "math",
+                "text": "d \\times r"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "B_0 = V_{[:, :r]} S_{[:r,:r]}^{1/2}"
+              },
+              {
+                "text": ": l'autre facteur de faible rang. "
+              },
+              {
+                "kind": "math",
+                "text": "k \\times r"
+              },
+              {
+                "text": "\n Alors "
+              },
+              {
+                "kind": "math",
+                "text": "A_0 B_0^\\top"
+              },
+              {
+                "text": " reconstitue le "
+              },
+              {
+                "text": "Le meilleur rang...",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " approximation de "
+              },
+              {
+                "kind": "math",
+                "text": "W^{pretrained}"
+              },
+              {
+                "text": " (les modèles dominants)"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mise à jour résiduelle + à bas grades",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "W_{res} = W^{pretrained} - A_0 B_0^\\top"
+              },
+              {
+                "text": ": la matrice de poids résiduel après avoir enlevé le rang supérieur"
+              },
+              {
+                "kind": "math",
+                "text": "r"
+              },
+              {
+                "text": " composant, essentiellement quoi, reste sur qui n'est pas inclus dans les directions du haut singulier"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "A"
+              },
+              {
+                "text": " et "
+              },
+              {
+                "kind": "math",
+                "text": "B"
+              },
+              {
+                "text": ": sont maintenant les facteurs de bas grades (même formes que "
+              },
+              {
+                "kind": "math",
+                "text": "A_0"
+              },
+              {
+                "text": " et "
+              },
+              {
+                "kind": "math",
+                "text": "B_0"
+              },
+              {
+                "text": ": "
+              },
+              {
+                "kind": "math",
+                "text": "A\\in\\mathbb{R}^{d\\times r}"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "kind": "math",
+                "text": "B\\in\\mathbb{R}^{k\\times r}"
+              },
+              {
+                "text": ")."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "AB^\\top"
+              },
+              {
+                "text": ": le rang de composante bas rang pouvant être entraîné "
+              },
+              {
+                "kind": "math",
+                "text": "\\le r"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "W = W_{res} + AB^\\top"
+              },
+              {
+                "text": " : le poids final lors du tuning fin. Il s'agit d'un résidu fixe plus une partie basse que vous entraînez."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PiSSA se détache du haut "
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " , principe, structure de la matrice pré-formée en utilisant SVD, garde les restes comme "
+        },
+        {
+          "kind": "math",
+          "text": "W_{res}"
+        },
+        {
+          "text": "Et apprend seulement un grade..."
+        },
+        {
+          "kind": "math",
+          "text": "r"
+        },
+        {
+          "text": " composant sur le dessus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul ici peut être intimidant, mais pour résumer ce que PiSSA fait simplement, il ne commence pas par des directions aléatoires, et seulement partir du modèle, ses directions dominantes, puis affiner à partir de là."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "63190fd6b6446dc31cf5605bc124f1184dd5cfc842a848bfaf7909c16b505b33.png",
+      "alt": "Image collée 20260121113653.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En ce qui concerne le GSM8K, PiSSA a progressé par rapport à la LORA de 3,81% pour Mistral-7B (73,31% vs 69,50%) et de 2,67% pour Gemma-7B (77,78% vs 75,11%)."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "4e02c8c32812051263e91b9e03d5960b6767802835c6ed5f55c6e3768fa9f3ab.png",
+      "alt": "Image collée 20260121113811.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, PiSSA a un mode de défaillance critique. En renforcement de l'apprentissage, il s'effondre catastrophiquement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Yin et al.",
+          "kind": "link",
+          "href": "https://www.arxiv.org/abs/2512.23165"
+        },
+        {
+          "text": " a trouvé PiSSA a chuté à 0,2 % de précision sur les tâches de raisonnement mathématique. L'optimisation RL fonctionne \"hors-principe\" : le signal de gradient ne s'aligne pas avec les principaux composants des poids d'origine."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "a8740817100d6ac5e0974ade8afb8ea223f900acc3d60b67c55000f552bb2170.png",
+      "alt": "Image collée 20260121114248.png"
+    },
+    {
+      "kind": "heading",
+      "id": "lora-efficient-low-rank-adaptation",
+      "level": 3,
+      "title": "LoRA+: Adaptation efficace à bas grade"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA+ (Hayou et al., 2024)",
+          "kind": "strong",
+          "href": "https://arxiv.org/abs/2402.12354"
+        },
+        {
+          "text": " est une variante qui ne change que l'optimiseur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Leur principale revendication est que "
+        },
+        {
+          "text": "Le taux d'apprentissage des deux LoRA-1990 est systématiquement sous-optimal.",
+          "kind": "strong"
+        },
+        {
+          "text": " en grande largeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plus précisément, LoRA,s update est un produit "
+        },
+        {
+          "kind": "math",
+          "text": "BA"
+        },
+        {
+          "text": "Ça veut dire "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " ne jouez pas de rôles symétriques pendant la formation. "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " se trouve plus près des fonctionnalités d'entrée, tandis que "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " se trouve plus près des directions de sortie du calque."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "2fae64b252be2510eca3c1d9c1fbc9aa86702ba3b80f3df7515ce296f568e2c0.png",
+      "alt": "Image collée 20260113114921.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si vous utilisez le même taux d'apprentissage pour les deux, vous, êtes implicitement forcer les deux côtés de la factorisation à se déplacer au même rythme, même si un côté doit souvent faire des ajustements plus grands et plus rapides pour orienter la mise à jour dans les directions de sortie appropriées, tandis que l'autre côté principalement peaufine comment ces directions sont combinées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc LoRA+ corrige ceci avec une idée simple:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\eta_B=\\lambda \\eta_A,\\ \\lambda>1"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Intuitivement, "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " est permis de s'adapter plus agressivement, tandis que "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " La mise à niveau se traduit par :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\eta_A=\\Theta(n^{-1}), \\ \\eta_B=\\Theta(1)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "qui dit que, lorsque la largeur du modèle "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " augmente, une formation stable nécessite de réduire la taille de l'étape sur "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": ", de sorte que les mises à jour n'explosent pas par le côté d'entrée haute dimension ; mais "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " peut maintenir une taille constante de l'étape parce qu'elle, contrôle la mise à jour de bas rang, s directions de sortie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans leur analyse, lorsque "
+        },
+        {
+          "kind": "math",
+          "text": "\\eta_A=\\eta_B"
+        },
+        {
+          "text": ", vous ne pouvez pas satisfaire les deux exigences à la fois, de sorte que vous ne pouvez pas atteindre le régime efficace."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "dcc8f86447a742799d07f877276abcc5f10d5b596daa9c0413010b66d6777092.png",
+      "alt": "Image collée 20260121114832.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le document recommande un ratio "
+        },
+        {
+          "kind": "math",
+          "text": "\\lambda = \\eta_B / \\eta_A \\ll 1"
+        },
+        {
+          "text": ", où pour RoBERTa, ils ont utilisé le rapport "
+        },
+        {
+          "kind": "math",
+          "text": "\\eta_B=16 \\eta_A"
+        },
+        {
+          "text": " ("
+        },
+        {
+          "kind": "math",
+          "text": "\\lambda \\approx 2^4 = 16"
+        },
+        {
+          "text": ") entre le taux d'apprentissage "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " qui a obtenu le meilleur résultat."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cependant, le rapport optimal est certainement sensible au modèle/tâche et dépend de l'initialisation. Pour LLaMA-7B il ressemble à environ ~2-4."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les résultats montrent une amélioration de 1-2 % avec une accélération jusqu'à 2×, pas de calcul supplémentaire. LoRA+ est mécaniquement compatible avec la plupart des variantes de style LoRA car il ne change que la façon dont vous définissez les taux d'apprentissage pour les facteurs d'adaptateur, mais le meilleur "
+        },
+        {
+          "kind": "math",
+          "text": "\\lambda"
+        },
+        {
+          "text": " peut changer."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "32dd1ae8bf6d4ef424814db616905f65b67b0941c90e7c866ea3bd785b1c2b01.png",
+      "alt": "Image collée 20260121114946.png"
+    },
+    {
+      "kind": "heading",
+      "id": "budget-variants",
+      "level": 2,
+      "title": "Variantes budgétaires"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces variantes poussent l'efficacité du paramètre plus loin que la LoRA standard, donc c'est moins cher à exécuter."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "adalora-adaptive-budget-allocation-for-peft",
+      "level": 3,
+      "title": "AdaLora: Allocation budgétaire adaptive pour PEFT"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La Commission a adopté une décision sur la proposition de directive du Conseil modifiant la directive 89/659/CEE (JO L 347 du 31.12.1989, p. 1).",
+          "kind": "strong"
+        },
+        {
+          "text": "Zhang et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2303.10512"
+        },
+        {
+          "text": ")",
+          "kind": "strong"
+        },
+        {
+          "text": " Même si l'adaptation est générale et peu dimensionnelle, différentes couches pourraient nécessiter des montants différents de ce budget."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les premières couches peuvent avoir besoin de rang 4 ; les dernières couches peuvent avoir besoin de rang 32. Ainsi AdaLora, le mouvement du noyau est de faire, ranking, quelque chose que l'optimiseur peut réaffecter, au lieu d'être corrigé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme construire l'intuition derrière les maths d'AdaLora est un peu trop long qui fera ce chapitre bien trop long, cela sera laissé comme un exercice pour le lecteur. (lol)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En bref, pendant l'entraînement, AdaLora traite le rang comme un pool de directions commutables, les scores par chacune de leur influence sur la perte, et progressivement se pendent vers un budget fixe de sorte que la capacité se concentre dans les couches qui en ont réellement besoin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur SQuAD2.0, AdaLora a obtenu une amélioration de 1,2 % F1 par rapport aux méthodes à rang fixe avec des paramètres moins bons que 0,1 % de formables."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "2f963599d594a147dde61bf45a491efa99717d9701aa369ba2b635528c61a3cb.png",
+      "alt": "Image collée 2026012113333.png"
+    },
+    {
+      "kind": "heading",
+      "id": "vera-vector-based-random-matrix-adaptation",
+      "level": 3,
+      "title": "VeRA: Adaptation des matrices aléatoires basées sur les vecteurs"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA apprend un autre adaptateur bas rang "
+        },
+        {
+          "kind": "math",
+          "text": "A,B"
+        },
+        {
+          "text": " pour chaque couche. "
+        },
+        {
+          "text": "VÉRA",
+          "kind": "strong"
+        },
+        {
+          "text": " ("
+        },
+        {
+          "text": "Kopiczko et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.11454"
+        },
+        {
+          "text": ") change cette idée. Il échantillonne une base d'adaptateur de bas rang une fois, "
+        },
+        {
+          "text": "Il le congele",
+          "kind": "strong"
+        },
+        {
+          "text": ", et la réutilise partout. Chaque couche puis apprend seulement deux petits vecteurs de graduation "
+        },
+        {
+          "kind": "math",
+          "text": "b,d"
+        },
+        {
+          "text": " qui décident de la manière dont il faut utiliser cette base partagée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mise à jour ressemble à :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "h = W_0x + \\Lambda_bB\\Lambda_d Ax"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "où "
+        },
+        {
+          "kind": "math",
+          "text": "A,B"
+        },
+        {
+          "text": " sont congelés et partagés, et les seuls trainables sont les graduations diagonales "
+        },
+        {
+          "kind": "math",
+          "text": "\\Lambda_d"
+        },
+        {
+          "text": " (portant sur les canaux d'adaptateur) et "
+        },
+        {
+          "kind": "math",
+          "text": "\\Lambda_b"
+        },
+        {
+          "text": " (gérant comment la mise à jour est réécrite dans le calque)."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "36616596042d40102975edea48074f3f624f3d215862b0d22f1ce241f80010f6.png",
+      "alt": "Image collée 202601211511119.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "A,B"
+        },
+        {
+          "text": " vous donne un ensemble fixe de directions d'adaptateur. La formation apprend seulement les directions pour tourner vers le haut ou vers le bas dans chaque couche. Puisque les matrices congelées peuvent être régénérées à partir d'une graine aléatoire, vous stockez principalement les petits vecteurs appris, pas les adaptateurs complets."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour GPT-3 avec la norme LoRA (classe 16, "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": "), vous avez besoin d'environ 288 Mo de poids d'adaptateur. VeRA a besoin d'une fraction de cela puisque seuls les petits vecteurs de graduation sont stockés par couche."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il correspond à LoRA sur GLUE mais atteint des limites sur le raisonnement complexe : 40,7 % de précision contre 42,5 % de LoRA dans les expériences RLVR."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "51e8314eb64c17338576f1ec6b8ab1d3698845b76f57519d949217a3bc745142.png",
+      "alt": "Image collée 202601211515443.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les expériences RLVR, VeRA n'a obtenu que 40,7 % de précision par rapport à 42,5 % de LoRA et 46,6% de Dora."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "812c62ee297f575c448dc738a324c163d672f0608dfd977660f205c43ef33333.png",
+      "alt": "Image collée 20260121115315.png"
+    },
+    {
+      "kind": "heading",
+      "id": "ia3-33-few-shot-peft",
+      "level": 3,
+      "title": "IA3^33: PÊCHES FAISANT FEUILLE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA ajoute une faible note "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta W"
+        },
+        {
+          "text": " construit à partir de "
+        },
+        {
+          "kind": "math",
+          "text": "AB"
+        },
+        {
+          "text": " pour que le modèle puisse se déplacer dans de nouvelles directions."
+        },
+        {
+          "kind": "math",
+          "text": "^3"
+        },
+        {
+          "text": " ("
+        },
+        {
+          "text": "Liu et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05638"
+        },
+        {
+          "text": "Pour de nombreuses tâches, le modèle pré-formé contient déjà les caractéristiques internes appropriées, et le réglage fin nécessite principalement de "
+        },
+        {
+          "text": "poids",
+          "kind": "strong"
+        },
+        {
+          "text": " Donc au lieu de changer de poids, IA"
+        },
+        {
+          "kind": "math",
+          "text": "^3"
+        },
+        {
+          "text": " apprend quelques petits "
+        },
+        {
+          "text": "vecteurs de graduation",
+          "kind": "strong"
+        },
+        {
+          "text": " qui multiplient les activations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Concrètement, il introduit trois vecteurs appris par couche:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "l_k"
+              },
+              {
+                "text": ": écaille l'attention "
+              },
+              {
+                "text": "clés",
+                "kind": "strong"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "l_v"
+              },
+              {
+                "text": ": écaille l'attention "
+              },
+              {
+                "text": "valeurs",
+                "kind": "strong"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "l_{ff}"
+              },
+              {
+                "text": ": balances "
+              },
+              {
+                "text": "alimentation avant",
+                "kind": "strong"
+              },
+              {
+                "text": " (FFN) activations intermédiaires"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La couche modifiée ressemble à :"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{Attention}(Q,K,V)\\rightarrow\\text{Attention}(Q, l_k \\odot K, l_v \\odot V)"
+    },
+    {
+      "kind": "math",
+      "value": "\\text{FFN}(x)=f(x)\\rightarrow l_{ff}\\odot f(x)"
+    },
+    {
+      "kind": "image",
+      "asset": "239a70969b7a28f9c60bed8b5bc31d203ba57e03ef4794ff6e5ca408005e989a.png",
+      "alt": "Image collée 20260121115538.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque vecteur ici n'est qu'un ensemble de curseurs de volume par canal. Tourner un canal fait que la fonctionnalité contribue plus; le baisser supprime."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, il n'invente pas de nouvelles fonctionnalités, alors qu'une mise à jour de poids pourrait ; il sélectionne et amplifie les fonctionnalités que le modèle connaît déjà. C'est pourquoi IA "
+        },
+        {
+          "kind": "math",
+          "text": "^3"
+        },
+        {
+          "text": " peut être extrêmement efficace par paramètre, où vous stockez quelques vecteurs par couche plutôt qu'un adaptateur bas de gamme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela donne 0.01% de paramètres drainables par rapport à 0.1% pour LoRA. Pour les paramètres T0 (11B), l'adaptateur entier est quelques milliers de valeurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "kind": "math",
+          "text": "\\text{IA}^3"
+        },
+        {
+          "text": " a été conçu pour l'apprentissage à faible point de vue et fonctionne dans ce régime. "
+        },
+        {
+          "kind": "math",
+          "text": "\\text{IA}^3"
+        },
+        {
+          "text": " est tombé à 22,3% de précision sur le raisonnement mathématique."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "4d53e16f41c9939ea6cafeb32dbf5d9ad2428a2d6e31d3aad535182e2dcae7c8.png",
+      "alt": "Image collée 20260121115633.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour certaines tâches comme le raisonnement, vous avez besoin d'une certaine capacité dans une certaine mesure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les preuves indiquent que la DoRA est le meilleur choix à usage général. Elle surpasse constamment la LoRA standard dans l'apprentissage supervisé et le renforcement, sans inférences aériennes. PiSSA est attrayant pour l'apprentissage supervisé mais dangereux pour la RL, il en va de même pour de nombreuses variantes budgétaires, où leurs méthodes d'efficacité extrême fonctionnent pour des tâches plus simples mais ont des limites de capacité sur le raisonnement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-actually-works-in-practice",
+      "level": 1,
+      "title": "Ce qui fonctionne réellement dans la pratique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Deux études approfondies de 2025 clarifient certains des choix clés qui comptent dans la pratique."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-low-regret-regime",
+      "level": 2,
+      "title": "Le régime de faible réglementation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Schulman et al.",
+          "kind": "link",
+          "href": "https://thinkingmachines.ai/blog/lora/"
+        },
+        {
+          "text": " chez Thinking Machines a lancé des expériences contrôlées pour trouver quand LoRA correspond à pleines fins-tunning. Ils ont formé des modèles Llama 3 et Qwen 3 sur l'instruction-tuning (Tulu3) et le raisonnement (OpenThoughts3) des ensembles de données, balayant rang de 1 à 512 et comparant contre pleine fin-tuning."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La conclusion centrale : il existe un « régime à faible régime » où LoRA effectue de façon identique à une mise en forme complète."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Taille de l'ensemble de données par rapport à la capacité de l'adaptateur.",
+                "kind": "strong"
+              },
+              {
+                "text": " Pour les ensembles de données d'instruction de petite à moyenne taille (<100K exemples), LoRA correspond à une mise en forme complète. Les courbes d'apprentissage sont presque identiques. "
+              },
+              {
+                "text": "Biderman et al.",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.09673"
+              },
+              {
+                "text": "..des résultats.\n "
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "81981c9f404558c3899c3fbea5aba1eb935e038e0ad0ff887fea3065ae186a61.png",
+            "alt": "Les courbes de formation de LoRA pour différents grades sur les ensembles de données Tulu3 et OpenThoughts3. Les LoRA FullFT et high-rank ont des courbes d'apprentissage similaires avec une perte décroissant linéaire avec le logarithme des étapes. Dans les graphiques inférieurs (1 modèle B), LoRA de haut rang se produit mieux que FullFT sur un ensemble de données et pire sur l'autre. Il pourrait y avoir une certaine variation aléatoire dans la façon dont LoRA fonctionne sur différents ensembles de données, en raison des différences dans la dynamique de formation ou le comportement de généralisation."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Coucher le ciblage est plus important que le grade.",
+                "kind": "strong"
+              },
+              {
+                "text": " LoRA seulement fait une sous-performance significative de LoRA, même avec des nombres de paramètres assortis. LoRA seulement MLP effectue aussi bien l'attention MLP+ combinée. "
+              },
+              {
+                "kind": "math",
+                "text": "W_q"
+              },
+              {
+                "text": " et "
+              },
+              {
+                "kind": "math",
+                "text": "W_v"
+              },
+              {
+                "text": " Cibler toutes les couches linéaires, en particulier MLP.\n "
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "528ac321a47110940f9cb8b19a0fab9d83b24ca9d943ad56336bf5d21b7cfe40.png",
+            "alt": "Image collée 20260121115844.png"
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le taux d'apprentissage optimal est ~10",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "\\times"
+              },
+              {
+                "text": " supérieur à la pleine coupe fine.",
+                "kind": "strong"
+              },
+              {
+                "text": " Si votre taux d'apprentissage complet est de 1e-5, commencez par LoRA à 1e-4. "
+              },
+              {
+                "kind": "math",
+                "text": "\\alpha/r"
+              },
+              {
+                "text": " La mise en échelle permet de réaliser des LR optimaux approximativement indépendants du grade. Entre le grade 4 et le grade 512, les changements optimaux de LR par less que 2"
+              },
+              {
+                "kind": "math",
+                "text": "\\times"
+              },
+              {
+                "text": ".\n "
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "99d418f525de9c51870551dfe32425254bad844a2e3f1df9bb019c0f49ef3a94.png",
+            "alt": "Taux d'apprentissage par rapport à la perte finale pour divers grades LoRA sur Tulu3. La perte minimale est approximativement la même pour les grades élevés LoRA et FullFT."
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le renforcement de l'apprentissage nécessite une capacité très faible.",
+                "kind": "strong"
+              },
+              {
+                "text": " C'est la conclusion la plus surprenante. Pour RL, même le rang 1 correspond à la pleine fin-tunning. L'article explique pourquoi: les méthodes de gradients politiques absorbent environ 1 bit d'information par épisode (le signal de récompense), contre ~1 bit par jeton pour l'apprentissage supervisé."
+              }
+            ]
+          },
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Les maths : pour la formation de l'ensemble de données MATH avec 10 000 problèmes et 32 échantillons chacun, l'information totale est ~320,000 bits. Rank-1 LoRA sur Llama-3.1 8B a 3 millions de paramètres. L'adaptateur a 10 "
+              },
+              {
+                "kind": "math",
+                "text": "\\times"
+              },
+              {
+                "text": " plus de capacité que nécessaire."
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "75d72eadcea4471fc7d6380c595936a54f15b0b574c097908df8e006536ed9fa.png",
+            "alt": "Image collée 2026012112112118.png"
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sensibilité à la taille du lot.",
+                "kind": "strong"
+              },
+              {
+                "text": " LoRA est moins tolérante aux gros lots que aux bouts complets. L'écart de performance augmente avec la taille des lots, indépendamment du rang. Cela semble être une propriété du paramètre produit-de-m-atrice. Les deux méthodes fonctionnent mieux à des lots plus petits, donc cela ne peut pas importe en pratique."
+              }
+            ]
+          },
+          {
+            "kind": "image",
+            "asset": "6790a5c7de3d05116081c381c795797860b2f10956b2ea3e4d0bd36ef9e37a9b.png",
+            "alt": "Les effets de taille des lots sur les performances de LoRA vs FullFT. Gauche : Les courbes d'apprentissage pour différentes tailles de lots montrent un écart persistant entre LoRA (dashed) et FullFT (solide) aux grandes tailles de lots. Droite : La perte finale en fonction de la taille des lots montre que LoRA paie une pénalité plus élevée pour une augmentation de la taille des lots."
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "peft-methods-for-reinforcement-learning",
+      "level": 2,
+      "title": "Méthodes de PEFT pour l'apprentissage du renforcement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Yin et al.",
+          "kind": "link",
+          "href": "https://www.arxiv.org/abs/2512.23165"
+        },
+        {
+          "text": " a évalué 12+ méthodes PEFT spécifiquement pour l'apprentissage du renforcement avec des récompenses vérifiables (RLVR), en utilisant des modèles DeepSeek-R1-Distill sur des repères mathématiques (MATH-500, AIME, AMC, Minerva). énympho-aquarelle (RLVR) énympho-aquarelle (RLVR)"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "5234312d9b1074c3f0b2ec568ee62cb8ee9c7ff36283cef1a461ceb9a607010a.png",
+      "alt": "Image collée 202601211113157.png"
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Les variantes structurelles battent la norme LoRA.",
+                "kind": "strong"
+              },
+              {
+                "text": " La Dora a obtenu une précision moyenne de 46,6%, contre 42,5% pour la LoRA et 49,9% pour la pleine tune fine. La Dora a surperformé la pleine tune fine tout en utilisant une fraction des paramètres. AdaLora et MiSS ont également constamment battu la LoRA standard."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "L'initialisation fondée sur la SVD échoue catastrophiquement dans la RL.",
+                "kind": "strong"
+              },
+              {
+                "text": " PiSSA s'est effondré à 0,2 % de précision. MiLora est dégradée à 18,0%. L'article attribue ceci à \"désalignement spectral\" : l'optimisation RL fonctionne hors principe, si initialisant sur les composants principaux indique l'adaptateur dans la mauvaise direction. PiSSA est très bien placé pour suivre des cours de référence supervisés, mais elle va détruire votre formation RL."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "La compression extrême touche un plancher expressif.",
+                "kind": "strong"
+              },
+              {
+                "text": " VeRA a atteint 40,7 %, "
+              },
+              {
+                "kind": "math",
+                "text": "\\text{IA}^3"
+              },
+              {
+                "text": " Les méthodes qui tombent sous ce plancher échouent, indépendamment des autres optimisations."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "La hiérarchie est stable.",
+                "kind": "strong"
+              },
+              {
+                "text": " DoRA > LoRA "
+              },
+              {
+                "kind": "math",
+                "text": "\\approx"
+              },
+              {
+                "text": " LoRA + a été utilisé pour les modèles 1.5B et 7B, pour différents algorithmes RL (GRPO, DAPO, Dr. GRPO), et pour les ablations sur la taille des lots, le taux d'apprentissage et le rang."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-to-avoid",
+      "level": 2,
+      "title": "Que faut-il éviter"
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Attention seulement LoRA.",
+                "kind": "strong"
+              },
+              {
+                "text": " Toujours inclure les couches MLP. Attention seulement sous-performs même avec des nombres de paramètres assortis."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Initialisation fondée sur la SVD pour la RL.",
+                "kind": "strong"
+              },
+              {
+                "text": " PiSSA et MiLora travaillent pour l'apprentissage supervisé mais s'effondrent dans RL. Si vous faites un apprentissage de renforcement, utilisez l'initialisation standard ou DoRA."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Réduction extrême des paramètres pour le raisonnement.",
+                "kind": "strong"
+              },
+              {
+                "text": " VÉRA et "
+              },
+              {
+                "kind": "math",
+                "text": "\\text{IA}^3"
+              },
+              {
+                "text": " Si votre tâche implique des mathématiques, des codes ou des raisonnements complexes, ne pas aller en dessous de la capacité standard de LoRA."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Même taux d'apprentissage que la pleine finesse.",
+                "kind": "strong"
+              },
+              {
+                "text": " LoRA a besoin de ~10"
+              },
+              {
+                "kind": "math",
+                "text": "\\times"
+              },
+              {
+                "text": " taux d'apprentissage supérieur. C'est l'une des erreurs les plus courantes."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "En supposant que plus de grade soit toujours mieux.",
+                "kind": "strong"
+              },
+              {
+                "text": " Pour SFT, le grade 16-64 est généralement suffisant. Pour RL, même le grade 1 fonctionne. Le grade supérieur ajoute des paramètres sans améliorer la performance une fois que vous êtes dans le régime à faible régime."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-bottom-line",
+      "level": 1,
+      "title": "La ligne de fond"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LoRA fonctionne mieux lorsque vous ajustez un comportement préexistant, et non pas l'enseignement de nouvelles connaissances. La contrainte qui limite l'apprentissage limite aussi l'oubli."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Utilisez DoRA sur la norme LoRA si votre cadre le supporte. Les preuves sont cohérentes et le champ soutient également l'utilisation de DoRA. Surtout lorsque DoRA surpasse LoRA sur l'apprentissage supervisé et le renforcement sans inférences aériennes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Appliquer les adaptateurs à toutes les couches linéaires, en particulier MLP. "
+        },
+        {
+          "kind": "math",
+          "text": "W_q"
+        },
+        {
+          "text": "/"
+        },
+        {
+          "kind": "math",
+          "text": "W_v"
+        },
+        {
+          "text": "-seule recommandation est obsolète."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mettez le taux d'apprentissage 10 "
+        },
+        {
+          "kind": "math",
+          "text": "\\times"
+        },
+        {
+          "text": " plus élevé que vous ne le feriez pour la mise à niveau complète. Utilisez le grade 16-64 pour l'apprentissage supervisé, le grade 1-16 pour la mise à niveau. Ces défauts vous amèneront dans le régime de faible régime où LoRA correspond à la mise à niveau complète à une fraction du coût."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jeu facultatif"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Prêt à vérifier votre compréhension?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez un court chapitre quiz et de revoir tous les concepts qui ont besoin d'un autre regard.6 questions. 3 min"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez le chapitre quiz ",
+          "kind": "link",
+          "href": "/en/quiz/advanced/lora",
+          "lessonId": "advanced/lora/chapter-quiz"
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "841246460e522ba16a174662243b116e55c5df9140afc3b7baf251bdabf3056d",
+  "translation": "machine"
+}

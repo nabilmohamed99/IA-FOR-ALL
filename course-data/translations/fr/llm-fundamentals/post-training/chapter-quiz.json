@@ -1,0 +1,20 @@
+{
+  "id": "llm-fundamentals/post-training/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Pourquoi un modèle de langue pré-formé de base peut-il continuer à poser une question au lieu de répondre à cette question?",
+      "choices": [
+        "Son objectif suivant enseigne la continuation du texte, et non un rôle d'assistant inhérent",
+        "Pré-formation supprime les poids de la couche de sortie du modèle",
+        "Chaque modèle de base est programmé pour retourner la même réponse",
+        "Il n'a pas appris la langue utilisée dans l'invite"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "1cb22e79f4a366cd50923b313654e891a18da5da24238a747892860d2f325b76",
+  "translation": "machine"
+}

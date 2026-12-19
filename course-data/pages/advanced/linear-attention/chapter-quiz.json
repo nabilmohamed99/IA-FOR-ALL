@@ -1,0 +1,18 @@
+{
+  "id": "advanced/linear-attention/chapter-quiz",
+  "title": "Chapter quiz",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Why can removing softmax make the expression Q(KᵀV) cheaper than (QKᵀ)V for long sequences?",
+      "choices": [
+        "KᵀV creates a fixed-size state instead of an N×N token-pair matrix",
+        "It deletes most tokens before attention is computed",
+        "It computes the same row-wise softmax without query-key comparisons",
+        "It reduces the model's vocabulary during inference"
+      ],
+      "expected": 6
+    }
+  ]
+}

@@ -1,0 +1,5285 @@
+{
+  "id": "advanced/reinforcement-learning/reinforcement-learning-fundamentals",
+  "title": "RL Fundamentals",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "embed",
+      "title": "Interactive: RL concept flow map",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now that we understand how an LLM works, I think it's necessary that we talk about how models are so good at pleasing humans or how do they answer in a such a human manner?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you followed GPT-3 you know that it wasn't that good at always pleasing us or answering in a way which is presentable to a human. But that got changed after GPT3.5"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It might feel both advantageous and a bit of a suck up, that why does it always agrees with us ? or have an answer no matter what do we ask."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand this today we are going to talk about Reinforcement Learning from Human Feedback (RLHF)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By the looks of it, RLHF feels like a Fine tuning method right? I mean there was something wrong with the older models but then the training paradigm changed and now we have better results? A plausible explanation that comes into mind is \"More Structured Data\" or \"More examples of how to sound human\"."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But as comfortable as it sounds, just sending in more data doesn't really works always. Just to help you understand why just more structured data wont help, lets talk about training a robot who is supposed to peel a banana."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It’s not really clear that how would you reduce the loss for a model where as a user i only care about the final output, its not a classifier where the input is a cat image and the model is supposed to answer with a label, its a process where there will be a 100 steps before the robot would be able to peel the banana. How fast will be the motor? what angle the hand will move? Its not clear how will someone create a data set for this sort of training."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same problem exists for language models how do you build a step-by-step dataset for something as open-ended as write a good response'?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BUTTT What if instead of labeling every step, you just asked humans which final output they preferred?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And yes thats the core idea behind a training paradigm that was built exactly for this kind of problem called "
+        },
+        {
+          "text": "Reinforcement Learning From Human Feedback",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But before we could understand "
+        },
+        {
+          "text": "RL",
+          "kind": "strong"
+        },
+        {
+          "text": " with \"Human\" Feedback we need to get back a bit and first understand an important component which is just "
+        },
+        {
+          "text": "RL",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we will spend some time understanding the fundamentals of RL so that we don't have any knowledge gaps as why RLHF exists or over romanticize RLHF when simple RL is very effective in some cases."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rl-fundamentals",
+      "level": 2,
+      "title": "RL Fundamentals"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you strip Reinforcement Learning down to its bare bones, it is just a system of trial and error driven by a core feedback loop."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand this loop, you only need to know four things:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Agent:",
+                "kind": "strong"
+              },
+              {
+                "text": " This is our brain. In our case, it's the robot trying to peel the banana (or later, the LLM trying to write a sentence)."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Environment:",
+                "kind": "strong"
+              },
+              {
+                "text": " This is the universe the Agent lives in. It’s the physical physics of the banana, the table, the gravity, and the motor limits of the robot's arm."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The State:",
+                "kind": "strong"
+              },
+              {
+                "text": " What does the universe look like "
+              },
+              {
+                "text": "right now",
+                "kind": "em"
+              },
+              {
+                "text": "? (e.g., \"The robot's hand is two inches from the banana, and the banana is unpeeled.\")"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Action & The Reward:",
+                "kind": "strong"
+              },
+              {
+                "text": " The Agent makes a move (Action). The Environment updates the State and gives the Agent a score (Reward). If the banana gets mushed, the reward is negative. If the peel comes off, the reward is massive."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Agent's only goal in life is to maximize that a Reward . It doesn't know the rules of gravity, it doesn't know what a banana is. It just knows: "
+        },
+        {
+          "text": "Action -> New State -> Reward.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here's how all these components fit together:"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: The core feedback loop",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But how does the robot decide its next move? Does it need to remember every micro-twitch it made over the last 10 minutes?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "No. RL relies on something called the "
+        },
+        {
+          "text": "Markov Property",
+          "kind": "strong"
+        },
+        {
+          "text": ". So Markov property says that The future only depends on the present. To decide what to do next, the robot only needs to look at the exact state of the banana "
+        },
+        {
+          "text": "right now",
+          "kind": "em"
+        },
+        {
+          "text": ". It doesn't matter if it took 5 seconds or 5 hours to grab the fruit; the current state contains all the information needed to make the next decision."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Okay, so the robot looks at the banana and has to choose an action. But how does it know "
+        },
+        {
+          "text": "which",
+          "kind": "em"
+        },
+        {
+          "text": " action will give it the biggest reward down the line? It doesn't. It has to guess. It has to try things, fail, try again, and slowly build a statistical map of what works and what doesn't."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And "
+        },
+        {
+          "text": "this",
+          "kind": "em"
+        },
+        {
+          "text": " is where things get mathematically weird. Because how do you accurately measure the value of a guess when the environment is complex and somewhat random?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "law-of-large-numbers",
+      "level": 3,
+      "title": "Law of Large Numbers"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lets take a simple example, lets say that you have a coin and you flipped it 10 times, and it came out to be 7 times heads and 3 times tails, by observing this data can you say that there is a 0.7 probability of a coin to be heads? Or that was just a random coincidence? That might be true when your data is as small as 10 iterations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But what would happen if we flipped this coin a thousand times? When you toss a coin a 1000 times something changes, the "
+        },
+        {
+          "text": "law of large number",
+          "kind": "strong"
+        },
+        {
+          "text": " (LLN) starts to apply, and this law claims something very interesting, it says that if you ran an independent event for a large number of times then the average reaches an expected value."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What this means is that the randomness you observe in small samples begins to "
+        },
+        {
+          "text": "average out",
+          "kind": "strong"
+        },
+        {
+          "text": " as the number of trials grows."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the beginning, when you flip the coin only 10 times, getting 7 heads might make it "
+        },
+        {
+          "text": "look",
+          "kind": "em"
+        },
+        {
+          "text": " like the coin prefers heads. But that conclusion is fragile because a small sample is easily influenced by randomness. A few lucky streaks can distort the picture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "However, as the number of flips increases 1000, or even more the "
+        },
+        {
+          "text": "sample average",
+          "kind": "strong"
+        },
+        {
+          "text": " (the proportion of heads you observe) begins to stabilize. If the true probability of heads is 0.5, then the fraction of heads you observe will slowly move closer and closer to "
+        },
+        {
+          "text": "0.5",
+          "kind": "strong"
+        },
+        {
+          "text": " as the number of flips grows."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The important thing here is not that every sequence becomes perfectly balanced. You might still see stretches where heads appear many times in a row. What the law guarantees is"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As the number of trials increases, the "
+        },
+        {
+          "text": "average outcome across all trials converges to the true expected value",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So if the probability of heads is p, and you flip the coin n times, the ratio"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "number of heads / number of flips"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "will get closer and closer to p as n becomes very large."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This law sounded very absurd to me at first, but then i wrote a small script and ran this myself here is the script"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import random\n\ndef flip_coins(n):\n    heads = 0\n    for _ in range(n):\n        flip = random.choice(['H', 'T'])\n        if flip == 'H':\n            heads += 1\n    tails = n - heads\n    ratio = heads / n\n    return heads, tails, ratio\n    \n    \nfor i in range(10):\n\n    # First experiment\n    print(f\"=== Experiment {i} ===\")\n    heads1, tails1, ratio1 = flip_coins(1000)\n    print(f\"Heads: {heads1}\")\n    print(f\"Tails: {tails1}\")\n    print(f\"Ratio (Heads/Total): {ratio1}\")",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This was the output."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Check it out yourself"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Law of Large Numbers",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BUT SO WHAT?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That's a totally normal reaction because you are reading about RL why this random law is helpful for you? Because this thing is only helpful when the data is a lot (well maybe a coincidence but we have a lot of data in RL, but moving on), even if i follow this rule, i don't know what i will get when i will flip a coin because am not gonna flip it a 1000 times am gonna flip it only once to decide who will drive the car."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Well the power of "
+        },
+        {
+          "text": "law of large numbers",
+          "kind": "strong"
+        },
+        {
+          "text": " doesnt recides in the output only but what are you modelling on its basis."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-manhattan-project-and-monte-carlo",
+      "level": 3,
+      "title": "The Manhattan Project and Monte Carlo"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand its use we will talk about "
+        },
+        {
+          "text": "BOMBS",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ughhh whats wrong with this guy? From random law to now Bombs? I swear this wont go in waste just bear with me a little longer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ok so yeah Bombs, to understand the use of Law of large numbers we will talk about the Manhattan project, specifically a problem that scientists faced at the point, which was how do they decide what is the amount of uranium is needed to start a chain reaction, now why is this thing so hard to calculate?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A neutron flying inside a chunk of uranium can:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "collide with another nucleus"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "get absorbed"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "trigger fission and release more neutrons"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "escape the material entirely"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And each of these outcomes depends on things like:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "its current "
+              },
+              {
+                "text": "position",
+                "kind": "strong"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "its "
+              },
+              {
+                "text": "velocity",
+                "kind": "strong"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "the "
+              },
+              {
+                "text": "angle",
+                "kind": "strong"
+              },
+              {
+                "text": " at which it collides"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "the "
+              },
+              {
+                "text": "material composition",
+                "kind": "strong"
+              },
+              {
+                "text": " nearby"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you try to write deterministic physics equations for all of this, you quickly end up with extremely complicated transport equations from "
+        },
+        {
+          "text": "Nuclear Physics",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So instead of solving the deterministic equation, they flipped the problem."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Instead of asking:"
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "parts": [
+        {
+          "text": " "
+        },
+        {
+          "text": "What exactly will every neutron do?"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They asked:"
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "parts": [
+        {
+          "text": " "
+        },
+        {
+          "text": "How often does the neutron collides with another's nucleus?"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So they introduced a Markov chain and merged it with LLN,"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Instead of trying to solve one giant, impossible equation for the whole bomb, they broke it down. They followed the journey of a single neutron. This neutron moves, hits a nucleus, and either dies or splits into more neutrons. This is a "
+        },
+        {
+          "text": "Markov Chain",
+          "kind": "strong"
+        },
+        {
+          "text": " the neutron's next move only depends on its current position and velocity, not its entire history since the start of the reaction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now here's where the probability magic kicks in."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At each step of the neutron's journey, you assign "
+        },
+        {
+          "text": "probabilities",
+          "kind": "strong"
+        },
+        {
+          "text": " to each outcome. There's a 30% chance it gets absorbed, a 45% chance it collides, a 20% chance it triggers fission, a 5% chance it escapes. These aren't random guesses, they come from actual physics experiments. But the "
+        },
+        {
+          "text": "sequence",
+          "kind": "em"
+        },
+        {
+          "text": " of what happens next? That's a "
+        },
+        {
+          "text": "Markov Chain",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And a Markov Chain has one golden rule:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Your next state depends ONLY on your current state. Not on how you got there.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So you have your probabilities at each state:"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "From current position, the neutron can:\n- Collide      → 45% chance\n- Get absorbed → 30% chance\n- Trigger fission → 20% chance\n- Escape       → 5% chance",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now how does the chain actually "
+        },
+        {
+          "text": "move",
+          "kind": "em"
+        },
+        {
+          "text": "?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You roll a dice. Literally."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You generate a random number between 0 and 1, and you map it to these probabilities like a number line:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Random number came out "
+        },
+        {
+          "text": "0.32",
+          "kind": "strong"
+        },
+        {
+          "text": "? That falls in the Collide zone. The neutron collides. Random number came out "
+        },
+        {
+          "text": "0.81",
+          "kind": "strong"
+        },
+        {
+          "text": "? That's Fission. Neutron triggers fission, now you have 2 new neutrons. Random number came out "
+        },
+        {
+          "text": "0.97",
+          "kind": "strong"
+        },
+        {
+          "text": "? Escaped. Journey over."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That single step generate a number, pick the outcome, move to the new state "
+        },
+        {
+          "text": "that's one transition in a Markov Chain.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And then from that new state, you do it again. New probabilities. New random number. New outcome."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what did they actually simulate?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "They simulated the "
+        },
+        {
+          "text": "full life story of one neutron",
+          "kind": "strong"
+        },
+        {
+          "text": ", step by step:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That's one complete "
+        },
+        {
+          "text": "episode",
+          "kind": "strong"
+        },
+        {
+          "text": " of the Markov Chain. One neutron, born and dead."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But one neutron's journey is random and tells you nothing. This is where they merged the Markov Chain with the Law of Large Numbers. They ran the simulation of that single neutron's journey thousands of times. These individual paths are called "
+        },
+        {
+          "text": "trajectories",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the Law of Large Numbers requires \"independent\" events. Inside a single chain, the steps are dependent (the next step depends on the current one). To fix this, they ran thousands of "
+        },
+        {
+          "text": "separate, independent",
+          "kind": "em"
+        },
+        {
+          "text": " trajectories. By applying the LLN across these thousands of different journeys, the random noise averaged out. They weren't observing whether the bomb exploded in the simulation; they were observing the "
+        },
+        {
+          "text": "Multiplication Factor",
+          "kind": "strong"
+        },
+        {
+          "text": " the average number of new neutrons produced by a single neutron."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The creators of the Manhattan Project didn't use the Law of Large Numbers (LLN) to predict if the bomb would explode; they used it to calculate the "
+        },
+        {
+          "text": "Multiplication Factor",
+          "kind": "strong"
+        },
+        {
+          "text": " ("
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you apply the LLN naively, you might think: \"If I simulate the explosion 1,000 times and it works 700 times, I have a 70% chance of success.\" But that’s a gamble, not a calculation. In a real detonation, you only get one shot. You can't \"average out\" a dud."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Instead, they used LLN to observe the microscopic process. They tracked thousands of individual neutron trajectories to answer one specific question: "
+        },
+        {
+          "text": "On average, does one neutron produce more than one successor?",
+          "kind": "em"
+        },
+        {
+          "text": " By running these simulations, they found the "
+        },
+        {
+          "text": "Expected Value",
+          "kind": "strong"
+        },
+        {
+          "text": " of a single neutron's impact. If that value was high enough, the physics guaranteed a chain reaction. They didn’t rely on the LLN for the \"one-time\" explosion; they relied on it to find the truth about the underlying probability."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the \"So What\" for RL: We don't use thousands of training episodes to hope the model gets it right once. We use them to find the "
+        },
+        {
+          "text": "Expected Reward",
+          "kind": "strong"
+        },
+        {
+          "text": " of every possible action, so that when the model is actually running, it doesn't have to guess it just follows the math."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We don't ask the model to \"be smart\" once. We run thousands of trajectories, calculate the average reward (the expected value), and use that \"Multiplication Factor\" to decide which action is mathematically the best. It’s not about luck; it’s about having a clear objective and enough data to make the randomness irrelevant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here is the original paper - "
+        },
+        {
+          "text": "https://web.williams.edu/Mathematics/sjmiller/public_html/105Sp10/handouts/MetropolisUlam_TheMonteCarloMethod.pdf",
+          "kind": "link",
+          "href": "https://web.williams.edu/Mathematics/sjmiller/public_html/105Sp10/handouts/MetropolisUlam_TheMonteCarloMethod.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And this whole process is what the scientists in the Manhattan project called \"Monte Carlo simulation\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To formally describe the Monte Carlo method: it estimates the value of a state by "
+        },
+        {
+          "text": "running many complete trajectories (episodes), observing the reward only after the trajectory ends, and then averaging those observed returns across repeated trials.",
+          "kind": "strong"
+        },
+        {
+          "text": " Over time, this average converges to the expected value of that state."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Manhattan Project and Monte Carlo",
+      "index": 3
+    },
+    {
+      "kind": "heading",
+      "id": "markov-decision-process-mdp",
+      "level": 2,
+      "title": "Markov Decision Process (MDP)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But how does any of this actually help us? The reason to explain all of that information was to help us make an intuition that what are the first principles behind RL and what it uses behind some scary terms like Markov Decision Process."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Markov Chains, we had probabilities for each possible state. In our bomb example, at every step the neutron had a set of outcomes it could land in collide, get absorbed, trigger fission, or escape and each of those outcomes had a probability assigned to it. Then we had a decider: a random number between 0 and 1, and wherever that number fell on the probability line, that's where we moved."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But when we are training a robot to peel a banana, can we have these probabilities? The scientists on the Manhattan Project built those probabilities through years of physics experiments and observations. They knew how often a neutron collides, how often it escapes. How would we build something like that for a robot arm? How would we make our Markov Chain move so that we can even generate trajectories in the first place?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We still love what Markov gave us the idea that we don't need to remember everything that happened in the past. We only need to look at where we are right now to decide what to do next. That property is too useful to give up."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But who is our decider? And is there a number we are tracking across all of this something like the multiplication factor in the bomb, that tells us whether a trajectory was worth anything?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "All of this comes together in something called the "
+        },
+        {
+          "text": "Markov Decision Process",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Everything we discussed above is here, just in a more formal shape:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "S"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The exact situation the environment is in right now. In the bomb, this was wherever the neutron had reached at that exact microsecond."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Action (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "A"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " One choice from the set of all possible moves the agent can make from its current state. In the pure neutron simulation, there were no actions; transitions were purely at the mercy of physics. In an MDP, we introduce an active choice that influences what happens next."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Transition Dynamics (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "P"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The rules of the universe. If I take a specific action in a specific state, what are the probabilities of landing in various new states?"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Reward (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "R"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The score the environment gives the agent after each action. We already saw this in the bomb: the multiplication factor (did this journey produce more neutrons?) was our reward signal. It told us if a trajectory was valuable."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Policy (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "\\pi"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The strategy mapping states to actions. If the pure Markov Chain was driven by rolling a fair dice, the policy is the agent's "
+              },
+              {
+                "text": "loaded",
+                "kind": "em"
+              },
+              {
+                "text": " dice. It is the decider that biases the agent toward the best possible outcome."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now we have a framework. We have states, actions, a policy that decides what to do, and a reward that scores us. But the question is "
+        },
+        {
+          "text": "how does the policy know which action is actually good?",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It needs to know: "
+        },
+        {
+          "text": "if I take this action in this state, what will my total reward be, on average, across the rest of the episode?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That phrase "
+        },
+        {
+          "text": "on average",
+          "kind": "strong"
+        },
+        {
+          "text": " is what we discussed for so long. That's an expected value. And the only way to compute an expected value in a messy, random environment is the same way the Manhattan scientists computed their Multiplication Factor."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now before we move forward, it's important to pause and reframe something."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Manhattan Project story, the trajectories, the averaging of rewards all of that was "
+        },
+        {
+          "text": "Monte Carlo",
+          "kind": "strong"
+        },
+        {
+          "text": ". And it's a real method in RL. But notice what it was sitting on top of: states, transitions, rewards, episodes. That underlying structure is the "
+        },
+        {
+          "text": "MDP",
+          "kind": "strong"
+        },
+        {
+          "text": ". Monte Carlo didn't create that it just used it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Think of "
+        },
+        {
+          "text": "MDP",
+          "kind": "strong"
+        },
+        {
+          "text": " as the "
+        },
+        {
+          "text": "playing field",
+          "kind": "strong"
+        },
+        {
+          "text": " and Monte Carlo as "
+        },
+        {
+          "text": "one way of playing the game",
+          "kind": "strong"
+        },
+        {
+          "text": ". The field exists whether or not you choose to play Monte Carlo on it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And this matters because as we go further, we will see methods that look nothing like Monte Carlo. Some won't wait for a full episode to finish before learning. Some won't sample trajectories at all. But all of them, without exception, will still be standing on the same MDP foundation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the mental separation to carry forward is:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "MDP is the framework. Everything else is a method that uses it.",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Monte Carlo was just our first introduction to what that looks like."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make this separation concrete, here's how Markov Chains and MDPs actually differ:"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Markov Chain vs. MDP",
+      "index": 4
+    },
+    {
+      "kind": "heading",
+      "id": "importance-of-mdp",
+      "level": 3,
+      "title": "Importance of MDP"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before we move forward to the next section there is this foundation that we need to make about MDP, we discussed MDP for a while now but we need to understand what is its importance, and how RL as a paradigm rides on MDP."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you think about it, Markov chain (the base property of MDP) is a mathematical framework it didnt had anything to do with RL or Computer Science but people looked at the advantage of using Markov chain in RL situtations by introducing a reward and a reason for chain to move forward. How?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If we dont use Markov chain in RL then we are ignoring the property that to predict the future state we only need the current state. And once we ignore this property we are bound to take the whole trajectory in acccount. Which means"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If there are 100 states 10 actions then after 10 steps the number of possible histories is roughly (100 × 10)^10"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even if many histories end in the same visible state, the agent must treat them as "
+        },
+        {
+          "text": "different situations",
+          "kind": "strong"
+        },
+        {
+          "text": " because the future might differ."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So learning becomes impossible because every experience is unique, you almost never see the same history twice."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Markov property issues",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On top of this MDP gave us a clear way to think about problems. Real world is messy and we need a way to formalize a problem or a field of problem before we can try to solve it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A robot navigating a warehouse deals with friction, battery voltage, and sensor noise. A chess engine deals with discrete grid positions. The MDP forces all of these wildly different physical or digital realities into a single, standardized interface: State ("
+        },
+        {
+          "kind": "math",
+          "text": "S"
+        },
+        {
+          "text": "), Action ("
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": "), and Reward ("
+        },
+        {
+          "kind": "math",
+          "text": "R"
+        },
+        {
+          "text": "). By defining the boundary of what the agent can control (Actions) versus what it cannot (the Environment), the MDP reduces the infinite complexity of the universe into a strict, computable loop."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Without the MDP, we don't have a formal way to define what a \"good\" behavior is. The MDP mathematically grounds the agent's goal: maximize the expected cumulative sum of future rewards (the Return)."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In an MDP the "
+        },
+        {
+          "text": "reward is what defines the objective",
+          "kind": "strong"
+        },
+        {
+          "text": ". Without reward, the system still describes how the world evolves, but there is no notion of what behavior is good or bad. The agent would have nothing to optimize."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Furthermore, because of the Markov property, the math allows us to use recursion. We don't have to calculate the entirety of the future all at once. Because the future only depends on the present, the value of a state can be broken down simply: it is the immediate reward you get, plus the discounted value of the next state you land in. This recursive trick is the engine that powers almost all RL algorithms."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quoting a paragraph from the famous RL book by Sutton and Barto"
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "parts": [
+        {
+          "text": " "
+        },
+        {
+          "text": "MDPs are a mathematically idealized form of the reinforcement learning problem for which precise theoretical statements can be made. We introduce key elements of the problem’s mathematical structure, such as returns, value functions, and Bellman equations. We try to convey the wide range of applications that can be formulated as finite MDPs. As in all of artificial intelligence, there is a tension between breadth of applicability and mathematical tractability."
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "policy",
+      "level": 2,
+      "title": "Policy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "I think the concept that mostly grabbed your attention out of all of these is "
+        },
+        {
+          "text": "policy",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " It is the core of the agent's brain. But we have to be very precise about its boundaries: the policy does "
+        },
+        {
+          "text": "not",
+          "kind": "em"
+        },
+        {
+          "text": " decide how our state will transition. It only decides "
+        },
+        {
+          "text": "what action to take",
+          "kind": "em"
+        },
+        {
+          "text": ". The environment's physics take that action and dictate what the next state actually is."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now before we understand how a policy is \"learned\" by an agent we should understand that whenever we talk about ML its not always about having a neural network. Its important for us to understand this because we will talk about different methods through which we train a policy and some of them wouldnt use a neural network."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because Reinforcement learning is just another paradigm just like supervised learning and unsupervised learning it has its own ways of doing things and making a model do things."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now here we are trying to understand that how our policy decides that what action to take? Well there are majorly two methods through which a policy is trained or helps policy to make a decision."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "1. Value-Based Methods",
+          "kind": "strong"
+        },
+        {
+          "text": " Here, the agent doesn’t actually try to learn a direct \"rulebook\" of actions. Instead, it focuses entirely on learning the "
+        },
+        {
+          "text": "Value",
+          "kind": "em"
+        },
+        {
+          "text": " of every single state (calculating exactly how much total reward it expects to get from that position onward)."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "2. Policy-Based Methods",
+          "kind": "strong"
+        },
+        {
+          "text": " Here, the agent ignores state values entirely. It directly builds and tweaks the rulebook itself. It tries an action, sees if the final reward was good or bad, and then goes back and slightly increases or decreases the probability of taking that action again in that state."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "value-based-methods",
+      "level": 3,
+      "title": "Value based methods"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We'll start with value based methods will see how it works, why it works and where it breaks that we introduced policy based methods."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ok so what do we know so far about our model? We know that it craves reward. I think we can also related with this, because whatever we do we subconsciously think that \"what is the gain for me if i do this?\", so lets take an example of stock market."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lets say you are a trader and your goal is ..... TO MAKE MONEY (Obviously). So you keep looking at the chart and you suddenly see that the stock is going UP!!."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now you can do two things from here on out, you can get excited and buy it or you might pause for a moment and recall your experience based on your knowledge of the world and stock market and you decide not to invest because you are not gonna get a good gain in future if you go this way."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is something that even our agent is needed to follow."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When our agent is in an environment it also gets multiple choices which can look tempting or average but it also need to keep the environment in consideration while making a decision as what choice to make, just like in stock market example \"buying stock\" was in the hand of the trader but not the environment which says that \"X will happen if you did this\"."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If i need to take another example it would be of the game super mario where you are the bridge where you have a boss fight and right next to the boss there is the queen. Now based on the value this is a great path you literally get the queen right away BUT from the environment perspective if you just barged in you will get killed by the boss."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So an agent needs to consider both the environment and the future reward. In RL formally we call these two things, "
+        },
+        {
+          "text": "immediate reward",
+          "kind": "strong"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "return",
+          "kind": "strong"
+        },
+        {
+          "text": ". Immediate reward is what you get from the environment and return is what you have learned over the time with hit and trial."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "state-value-function",
+      "level": 4,
+      "title": "State Value Function"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now that our intuition is clear, we need to formalize this so a computer can actually process it. How do we translate that \"long-term gaining move\" into strict math?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "First, we define exactly what we are trying to maximize. The goal of the agent is not to maximize the immediate reward ("
+        },
+        {
+          "kind": "math",
+          "text": "R_t"
+        },
+        {
+          "text": "). The goal is to maximize the "
+        },
+        {
+          "text": "Return",
+          "kind": "strong"
+        },
+        {
+          "text": ", usually written as "
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Return is simply the cumulative sum of all the rewards the agent will receive from this exact moment until the game ends:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "G_t = R_{t+1} + R_{t+2} + R_{t+3} + \\dots"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now we hit a slight problem. The environment is random, and our agent might act randomly sometimes too. If you stand in State A and play the game to the end a hundred times, you will get a hundred slightly different Returns ("
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So, how do you assign a single, definitive score to State A? You take the average."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This brings us to the formal definition of the "
+        },
+        {
+          "text": "State-Value Function",
+          "kind": "strong"
+        },
+        {
+          "text": ", written as "
+        },
+        {
+          "kind": "math",
+          "text": "V(s)"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The value of a state is not determined only by what happens in the distant future; it also depends on the "
+        },
+        {
+          "text": "immediate reward",
+          "kind": "strong"
+        },
+        {
+          "text": " ("
+        },
+        {
+          "kind": "math",
+          "text": "R_{t+1}"
+        },
+        {
+          "text": ") the environment gives when the agent transitions out of that state. Specifically, the Value of a state is the "
+        },
+        {
+          "text": "Expected Return",
+          "kind": "strong"
+        },
+        {
+          "text": " the probability-weighted average of all possible future paths if you start in state "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " and follow a specific policy "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi"
+        },
+        {
+          "text": " until the episode ends (or forever, if you include a discount factor "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mathematically, it looks like this:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "V_π(s) = \\mathbb{E_π} [G_t | S_t = s]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now if you look at the definition there is a sneaky thing that you might have missed where we said that"
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "parts": [
+        {
+          "text": " "
+        },
+        {
+          "text": "and follow your "
+        },
+        {
+          "text": "policy",
+          "kind": "strong"
+        },
+        {
+          "text": " to the end of time"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What does it mean? We are following the policy anyways right? Why wouldnt we? Well the problem is that the environment is not in our control there is a probability that the action you took wont be performed and you would be slipped to another state."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": ". Imagine Mario is on an ice level."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Your Intent:",
+                "kind": "strong"
+              },
+              {
+                "text": " The policy based on value function decides \"Right\"."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Physics:",
+                "kind": "strong"
+              },
+              {
+                "text": " 80% of the time, the shoes grip, and you move Right ("
+              },
+              {
+                "kind": "math",
+                "text": "s'"
+              },
+              {
+                "text": ")."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Chaos:",
+                "kind": "strong"
+              },
+              {
+                "text": " 10% of the time, Mario slips and stays in place ("
+              },
+              {
+                "kind": "math",
+                "text": "s"
+              },
+              {
+                "text": "). The other 10%, he over-slides into the next-next block ("
+              },
+              {
+                "kind": "math",
+                "text": "s''"
+              },
+              {
+                "text": ")."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The environment is \"stochastic\" because it has hidden variables (the friction of the ice) that the agent doesn't perfectly control."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is why we don't just say \"The Value is the Return.\" Because the environment is a gambler, the Return ("
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": ") is different every time you play the level!"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbb{E}"
+        },
+        {
+          "text": " (Expected Value) is the mathematical tool that "
+        },
+        {
+          "text": "collapses all those \"What Ifs\" into a single number.",
+          "kind": "strong"
+        },
+        {
+          "text": " It says: "
+        },
+        {
+          "text": "\"If I stood in this spot 1,000 times and followed my policy, what would my average score be across all those timelines?\"",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That’s it. That is the pure definition of a Value Function. The \""
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbb{E}"
+        },
+        {
+          "text": "\" just stands for \"Expected average.\" It translates perfectly to our intuition: "
+        },
+        {
+          "text": "\"If I am standing in this exact state, what is my expected average score for the rest of the game?\"",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "problem-with-state-value-functions",
+      "level": 4,
+      "title": "Problem with state value functions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A Concrete Example: Super Mario",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine an episode that is exactly three steps long:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State 1 (Start):",
+                "kind": "strong"
+              },
+              {
+                "text": " You jump and hit a coin block. The environment gives you an Immediate Reward of "
+              },
+              {
+                "text": "+10",
+                "kind": "strong"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State 2 (Midway):",
+                "kind": "strong"
+              },
+              {
+                "text": " You walk forward safely. Immediate Reward of "
+              },
+              {
+                "text": "0",
+                "kind": "strong"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State 3 (End):",
+                "kind": "strong"
+              },
+              {
+                "text": " You touch the flagpole and win. Immediate Reward of "
+              },
+              {
+                "text": "+100",
+                "kind": "strong"
+              },
+              {
+                "text": ". (Game Over)."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If we assume no discount factor ("
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma = 1"
+        },
+        {
+          "text": ") to keep the math simple, here is what the agent actually calculates and adds to its averages:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "For State 1:",
+                "kind": "strong"
+              },
+              {
+                "text": " The agent looks at the future. From State 1, it collected the coin (+10), walked safely (0), and hit the flagpole (+100)."
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "ordered": false,
+            "start": 1,
+            "items": [
+              [
+                {
+                  "kind": "paragraph",
+                  "parts": [
+                    {
+                      "kind": "math",
+                      "text": "G_1 = 110"
+                    },
+                    {
+                      "text": ".",
+                      "kind": "strong"
+                    },
+                    {
+                      "text": " It adds 110 to State 1's historical average."
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "For State 2:",
+                "kind": "strong"
+              },
+              {
+                "text": " The agent looks at the future "
+              },
+              {
+                "text": "from State 2",
+                "kind": "em"
+              },
+              {
+                "text": ". The coin is already in the past; it doesn't count. From State 2, it walked safely (0) and hit the flagpole (+100)."
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "ordered": false,
+            "start": 1,
+            "items": [
+              [
+                {
+                  "kind": "paragraph",
+                  "parts": [
+                    {
+                      "kind": "math",
+                      "text": "G_2 = 100"
+                    },
+                    {
+                      "text": ".",
+                      "kind": "strong"
+                    },
+                    {
+                      "text": " It adds 100 to State 2's historical average."
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "For State 3:",
+                "kind": "strong"
+              },
+              {
+                "text": " The agent is at the flagpole. There is no future."
+              }
+            ]
+          },
+          {
+            "kind": "list",
+            "ordered": false,
+            "start": 1,
+            "items": [
+              [
+                {
+                  "kind": "paragraph",
+                  "parts": [
+                    {
+                      "kind": "math",
+                      "text": "G_3 = 0"
+                    },
+                    {
+                      "text": ".",
+                      "kind": "strong"
+                    },
+                    {
+                      "text": " (Or just the terminal reward, depending on exactly how you frame the final step)."
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Mario episode timeline",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "(Note that to perform this example we used Monte Carlo method in State value function setting)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now a definition based explanation of value function would be - A value function estimates the expected cumulative discounted reward or total \"goodness\" of being in a specific state or taking a particular action under a given policy. It serves as a prediction tool for future rewards rather than just immediate gains."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Earlier we defined return as the sum of all future rewards. But if an episode lasts a very long time or never ends this sum may explode. To keep the return well-behaved and to prefer near-term rewards, we introduce a discount factor γ ."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Its a hyper parameter not something learned, The discount factor γ\\gammaγ controls "
+        },
+        {
+          "text": "how much the agent values the future",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the Mario example we just looked at, we were doing "
+        },
+        {
+          "text": "Monte Carlo",
+          "kind": "strong"
+        },
+        {
+          "text": " learning. We waited until the episode was over, looked at the final score, and updated every state we visited."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But there are two problems in this approach:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Noise Problem:",
+                "kind": "strong"
+              },
+              {
+                "text": " If an episode is 100 steps long, the Return ("
+              },
+              {
+                "kind": "math",
+                "text": "G_1"
+              },
+              {
+                "text": ") is the sum of 99 events. If just "
+              },
+              {
+                "text": "one",
+                "kind": "em"
+              },
+              {
+                "text": " of those events goes wrong at the very end say, a random gust of wind at "
+              },
+              {
+                "kind": "math",
+                "text": "S_{99}"
+              },
+              {
+                "text": " it changes the value of "
+              },
+              {
+                "kind": "math",
+                "text": "S_1"
+              },
+              {
+                "text": " significantly. We call this "
+              },
+              {
+                "text": "High Variance",
+                "kind": "strong"
+              },
+              {
+                "text": ". It takes thousands of games just to get a stable average because the future is so unpredictable."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The \"Wait and See\" Problem:",
+                "kind": "strong"
+              },
+              {
+                "text": " In Monte Carlo, you can't learn "
+              },
+              {
+                "text": "anything",
+                "kind": "em"
+              },
+              {
+                "text": " until the game is over. If you're a self-driving car and you crash at hour 5 of a drive, you don't want to wait until the crash to realize that the lane change you made in minute 10 was a bad idea. You need to learn on the fly."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We need a way to calculate the value of "
+        },
+        {
+          "kind": "math",
+          "text": "S_1"
+        },
+        {
+          "text": " without actually waiting for "
+        },
+        {
+          "kind": "math",
+          "text": "S_{98}"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "S_{99}"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "kind": "math",
+          "text": "S_{100}"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how can we solve this? Ok lets first see what is our problem here, in layman terms our problem is that we are dependent on far future to take an immediate step. Sounds familiar? MARKOV CHAINS!!!"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Markov chains solved this problem for atleast the past right? Now what if we had a way to also not rely on a long term future?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And to handle this long term future problem we introduce the "
+        },
+        {
+          "text": "Bellman Equation",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Bellman showed that the value of a state is equal to the "
+        },
+        {
+          "text": "expected immediate reward plus the discounted value of the next state",
+          "kind": "strong"
+        },
+        {
+          "text": ", averaged over all possible actions and transitions."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "V_\\pi(s) = \\sum_a \\pi(a|s) \\sum_{s', r} p(s', r | s, a) \\left[ r + \\gamma V_\\pi(s') \\right]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because V appears on both sides of the equation, it forms a recursive relationship between states. Instead of computing value by simulating entire futures, we can "
+        },
+        {
+          "text": "solve these equations iteratively",
+          "kind": "strong"
+        },
+        {
+          "text": ", starting with rough guesses and repeatedly refining them using the values of neighboring states."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This recursive structure is powerful because it allows algorithms to update value estimates "
+        },
+        {
+          "text": "before an episode finishes",
+          "kind": "strong"
+        },
+        {
+          "text": ", instead of waiting for the final outcome (the \"credit assignment problem\"). You are essentially \"backing up\" the value of future states to the current state."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When algorithms repeatedly apply the Bellman update (for example in value iteration or temporal-difference learning), information about rewards begins to propagate backward through the state space."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By the looks of it, it feels like a contradiction, right? If the mathematical values are rippling all the way backward from the goal (S100) back to the start (S1), isn't S1 still just inheriting all the mess and blame from step 99? How is S2 not just secretly storing all the noise of S99 inside it?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To understand this, we need to stop looking at it from the start to the end. Just to help you understand why S2 acts as a firewall against all that noise, let's flip it. We are going to start exactly at the finish line and walk backward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine a robot navigating a 100-step grid. The final goal let's say a battery charger is at S100."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When the robot is at S99, it takes one step, hits the charger, and gets a massive immediate reward (+10). So, S99 anchors itself. It confidently says, \"My true value is 10.\" There is zero noise or credit assignment problem here; it's a direct, immediate outcome."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now take a step back to S98. How does S98 figure out its value? It doesn't try to look at the charger at S100. It only looks at its immediate neighbor, S99. S98 says, \"If I take a step forward, I land on S99, and S99 is already a confirmed 10.\" So, S98 updates its own value to 9 (accounting for a small discount)."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice what just happened. S98 isn't storing a messy sequence of actions. It isn't storing the \"blame\" of how S99 got to S100. It just learned a first-principles truth: "
+        },
+        {
+          "text": "landing on S99 is highly valuable.",
+          "kind": "em"
+        },
+        {
+          "text": " Now, you might be picturing this as a single straight line going backward, which still feels a bit like a fragile, single chain of events. But in practice, the Bellman equation doesn't just trace one path. It does a mathematical sweep across the "
+        },
+        {
+          "text": "entire",
+          "kind": "em"
+        },
+        {
+          "text": " environment at the exact same time."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Bellman equation itself is just a relationship between values. It does not describe an algorithm or a goal state. However, algorithms like "
+        },
+        {
+          "text": "value iteration",
+          "kind": "strong"
+        },
+        {
+          "text": " repeatedly apply this equation to compute the values. To build some intuition, let's look at what happens during value iteration in a simple grid world with a goal state."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imagine a simple 3x3 grid instead:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "S0 S1 S2"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " S3 S4 S5"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " S6 S7 S8"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If S8 is our goal with a value of 10, the Bellman update doesn't walk a single robot backward. It updates everything simultaneously."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the first sweep, S5 and S7 both look at their neighbor, S8. They simultaneously realize, \"Hey, I'm one step away from a 10!\" and they both update their values to 9 together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the next sweep, S4 looks at S5 and S7. At the exact same time, S2 looks at S5, and S6 looks at S7. They all update to 8.1."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The correct values don't snake backward in a single, noisy sequence. They expand outward from the goal like a shockwave. Because every state is only ever looking at its immediate neighbors, you have completely isolated the variables. S2 doesn't store the \"blame\" or the variance of the whole journey; it just stores a static, condensed score of how good it is to be standing on that specific square."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BUTTT what if S2's value is completely garbage when the model first starts training?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And yes, early on, S2 is absolutely just guessing. This means S1 is updating its value based on a flawed guess (which introduces what we call "
+        },
+        {
+          "text": "bias",
+          "kind": "em"
+        },
+        {
+          "text": "). But mathematically, fixing a biased guess locally by continually checking it against the immediate next step is infinitely easier than dealing with the chaotic, compounding variance of a 100-step Monte Carlo rollout."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Try it out yourself to get a look and feel of how Bellman and monte carlo differs"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Bellman vs. Monte Carlo",
+      "index": 7
+    },
+    {
+      "kind": "heading",
+      "id": "when-v-s-needs-the-rulebook",
+      "level": 4,
+      "title": "When V(s) Needs the Rulebook"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So far the state value functions look awesome, but there is a pre requisite that they expect, remember the expected value? Where we had probabilities that what is the chance that agent will actually reach the next state which is desired through our action?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Well that is a rule-book based thing The State-Value function ("
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": ") "
+        },
+        {
+          "text": "does not",
+          "kind": "strong"
+        },
+        {
+          "text": " have the probabilities."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The agent only stores one thing in a State-Value setup: a list of states and their scores."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State 1 (Safe) = 10"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State 2 (Cliff) = -100"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "State 3 (Target) = 50"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That’s it. "
+        },
+        {
+          "kind": "math",
+          "text": "V(s)"
+        },
+        {
+          "text": " is just a scoreboard. "
+        },
+        {
+          "text": "It contains zero information about physics, probabilities, or actions.",
+          "kind": "strong"
+        },
+        {
+          "text": " To actually make a move, the agent has to look at the scoreboard and ask: "
+        },
+        {
+          "text": "\"If I take Action X, what is the probability I land in State 1, 2, or 3?\"",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To answer that question, the agent needs the "
+        },
+        {
+          "text": "Transition Dynamics (",
+          "kind": "strong"
+        },
+        {
+          "kind": "math",
+          "text": "P"
+        },
+        {
+          "text": ")",
+          "kind": "strong"
+        },
+        {
+          "text": " the literal rulebook of the universe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you are the scientists on the "
+        },
+        {
+          "text": "Manhattan Project",
+          "kind": "strong"
+        },
+        {
+          "text": ", you "
+        },
+        {
+          "text": "do",
+          "kind": "em"
+        },
+        {
+          "text": " have the rulebook. You spent years doing physics experiments to calculate the exact probability of a neutron escaping or colliding. If you give an agent both the scoreboard ("
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": ") "
+        },
+        {
+          "text": "and",
+          "kind": "strong"
+        },
+        {
+          "text": " the rulebook ("
+        },
+        {
+          "kind": "math",
+          "text": "P"
+        },
+        {
+          "text": "), it can calculate the perfect move. This is called "
+        },
+        {
+          "text": "Model-Based RL",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But if you drop a robot into a kitchen to peel a banana, or an LLM into a chat window to talk to a human, nobody has the rulebook. We don't have a mathematical equation for \"how likely a human is to be offended by this word.\" The environment is entirely unknown."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the agent only has the scoreboard ("
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": ") but doesn't have the rulebook ("
+        },
+        {
+          "kind": "math",
+          "text": "P"
+        },
+        {
+          "text": "), it is completely paralyzed. It knows State 3 is worth 50 points, but it has no idea what action will safely get it there. If forced to guess, it usually assumes actions work perfectly (100% probability), ignores the hidden risks of the ice, and falls off the cliff."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "action-value-functions",
+      "level": 4,
+      "title": "Action Value Functions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is where "
+        },
+        {
+          "text": "Action value",
+          "kind": "strong"
+        },
+        {
+          "text": " or "
+        },
+        {
+          "text": "Q Value",
+          "kind": "strong"
+        },
+        {
+          "text": " functions comes in"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Action-Value function ("
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": ") is a fundamentally different scoreboard. Instead of scoring the "
+        },
+        {
+          "text": "states",
+          "kind": "em"
+        },
+        {
+          "text": ", it scores the "
+        },
+        {
+          "text": "actions themselves",
+          "kind": "em"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When the agent repeatedly tries walking on the ice, it slips 30% of the time and gets a massive negative reward. 70% of the time it gets a positive reward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The agent doesn't try to calculate the math of "
+        },
+        {
+          "text": "why",
+          "kind": "em"
+        },
+        {
+          "text": " this happens. It just updates its scoreboard:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Action: \"Walk on Safe Road\" = 10"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Action: \"Walk on Icy Road\" = 5"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The probability of slipping is mathematically baked into the final score of 5.",
+          "kind": "strong"
+        },
+        {
+          "text": " The agent doesn't need to know that a 30% slip rate exists. It doesn't need the rulebook ("
+        },
+        {
+          "kind": "math",
+          "text": "P"
+        },
+        {
+          "text": "). All it needs to know is that historically, pulling the \"Icy Road\" lever yields a worse average result than pulling the \"Safe Road\" lever."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here's a comparison of how the two scoreboards behave differently:"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: State value vs. action value",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is why "
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": "-learning is a "
+        },
+        {
+          "text": "Model-Free",
+          "kind": "strong"
+        },
+        {
+          "text": " method. It bypasses the need to understand the physics of the universe entirely, relying strictly on the empirical averages of its past actions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But Q-value functions work perfectly when you have a \"table\" (Tableau RL). Mario on a small grid? Easy. But what happens when:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The state space is infinite:",
+                "kind": "strong"
+              },
+              {
+                "text": " In a self-driving car, your \"state\" is every pixel in a camera feed. You cannot have a scoreboard with "
+              },
+              {
+                "kind": "math",
+                "text": "10^{1000}"
+              },
+              {
+                "text": " rows."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The action space is continuous:",
+                "kind": "strong"
+              },
+              {
+                "text": " What if the action isn't \"Left/Right,\" but \"Turn the steering wheel exactly 12.4 degrees\"? You can't have a Q-value for every possible decimal."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "policy-based-methods",
+      "level": 3,
+      "title": "Policy-Based Methods"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So far value based functions looks awesome but there are some issues in even Q learning for instance steering a wheel anywhere between "
+        },
+        {
+          "kind": "math",
+          "text": "-90.0"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "90.0"
+        },
+        {
+          "text": " degrees finding the absolute \"maximum\" Q-value for the next state requires running an optimization algorithm at every single time step. It is computationally impossible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Furthermore, Q-learning is an indirect way to act. You are learning a Value Function (a scoreboard), and then deriving a policy from it by just picking the action with the highest score."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What if we skipped the middleman? What if, instead of trying to map out the exact expected return of every possible state-action pair, we optimized the rulebook itself?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now this is where we recall what we discussed earlier when we said that RL based paradigm doesn't \"necessarily\" needs a neural network. Well now we will see where it might need a neural network."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is exactly what "
+        },
+        {
+          "text": "Policy-Based Methods",
+          "kind": "strong"
+        },
+        {
+          "text": " do. We define a policy parameterized by a neural network with weights "
+        },
+        {
+          "kind": "math",
+          "text": "\\theta"
+        },
+        {
+          "text": " and we tweak those weights directly to maximize our reward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There are two main ways to construct this policy:"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "1. Deterministic Policy",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A deterministic policy maps a state to one specific, exact action. If the state is "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": ", the action is always exactly "
+        },
+        {
+          "kind": "math",
+          "text": "a"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "a = \\mu_\\theta(s)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is highly efficient, but it fails in environments where predictability is a weakness (like Rock-Paper-Scissors)"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the agent always plays: π(state) = Rock then opponent will always play "
+        },
+        {
+          "text": "Paper",
+          "kind": "strong"
+        },
+        {
+          "text": " and exploit it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "or where the agent can easily get stuck in a strict loop, taking the exact same action against a wall forever because it lacks the capacity to try anything else."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "2. Stochastic Policy",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Instead of outputting a single action, a stochastic policy outputs a "
+        },
+        {
+          "text": "probability distribution",
+          "kind": "em"
+        },
+        {
+          "text": " over all possible actions."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\pi_\\theta(a|s) = P(A_t = a | S_t = s, \\theta)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When an agent faces an obstacle, the policy doesn't say \"Jump.\" It says, \"There is an "
+        },
+        {
+          "kind": "math",
+          "text": "80\\%"
+        },
+        {
+          "text": " chance jumping is the right move, a "
+        },
+        {
+          "kind": "math",
+          "text": "15\\%"
+        },
+        {
+          "text": " chance running back is right, and a "
+        },
+        {
+          "kind": "math",
+          "text": "5\\%"
+        },
+        {
+          "text": " chance ducking works.\" The agent then rolls a weighted die based on these probabilities to pick its action."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Stochastic policies are vital for Reinforcement Learning because they build "
+        },
+        {
+          "text": "exploration",
+          "kind": "strong"
+        },
+        {
+          "text": " directly into the math. The agent doesn't need a separate rule to randomly try new things; the randomness is baked right into the probabilities. As the agent gets more confident, the probability of the \"best\" action naturally pushes closer to "
+        },
+        {
+          "kind": "math",
+          "text": "100\\%"
+        },
+        {
+          "text": ", smoothly shifting from exploration to exploitation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "monte-carlo-in-policy-gradients",
+      "level": 4,
+      "title": "Monte Carlo in Policy Gradients"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In standard supervised training, we have a dataset acting as a \"Teacher\" that tells us exactly what the right action is. But in RL, the agent is on its own. It has to explore, and the environment dictates the reward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because we don't know the perfect gradient to feed back into the network at every single step, we rely on "
+        },
+        {
+          "text": "Monte Carlo Methods",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Crucially, Monte Carlo methods are strictly defined for "
+        },
+        {
+          "text": "episodic tasks",
+          "kind": "em"
+        },
+        {
+          "text": ". You cannot fairly evaluate a sequence of actions if the task never ends, because you have no final return to average over."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "An episode is one complete run:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Initial State (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "S_0"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The starting line."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Action (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "A_t"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The move the agent makes under its stochastic policy."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Trajectory (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "\\tau"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The full sequence of states and actions."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Terminal State:",
+                "kind": "strong"
+              },
+              {
+                "text": " The game over screen or goal line."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Return (",
+                "kind": "strong"
+              },
+              {
+                "kind": "math",
+                "text": "G"
+              },
+              {
+                "text": "):",
+                "kind": "strong"
+              },
+              {
+                "text": " The cumulative reward received at the end of the episode."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "reinforce-the-foundational-policy-gradient",
+      "level": 4,
+      "title": "REINFORCE: The Foundational Policy Gradient"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "REINFORCE is a very well known method in Policy Gradient based methods,"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In standard supervised training, we have a dataset acting as a \"Teacher\" that tells us exactly what the right action is. But in RL, the agent is on its own. It has to explore, and the environment dictates the reward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And because we don't know the perfect gradient to feed back into the network at every single step, we rely on "
+        },
+        {
+          "text": "Monte Carlo Methods",
+          "kind": "strong"
+        },
+        {
+          "text": ". YES the same thing we read before."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We have a trajectory, and we have a final scalar reward ("
+        },
+        {
+          "kind": "math",
+          "text": "G"
+        },
+        {
+          "text": "). How do we actually update the neural network weights ("
+        },
+        {
+          "kind": "math",
+          "text": "\\theta"
+        },
+        {
+          "text": ") of our policy? We cannot do standard cross-entropy loss because we have no \"correct\" actions to optimize toward."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Instead, we use the "
+        },
+        {
+          "text": "Policy Gradient Theorem",
+          "kind": "strong"
+        },
+        {
+          "text": ". The goal is to find the parameters "
+        },
+        {
+          "kind": "math",
+          "text": "\\theta"
+        },
+        {
+          "text": " that maximize the expected cumulative reward:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "J(\\theta) = \\mathbb{E}_{\\tau \\sim \\pi_\\theta} [ R(\\tau) ]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To optimize this without a model of the environment, we use an algorithm called "
+        },
+        {
+          "text": "REINFORCE",
+          "kind": "strong"
+        },
+        {
+          "text": ". Using a mathematical trick (the log-derivative trick), we get this exact gradient:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\nabla_\\theta J(\\theta) = \\mathbb{E}_{\\tau} \\left[ \\sum_{t} \\nabla_\\theta \\ln \\pi_\\theta(A_t|S_t) \\cdot G \\right]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This equation might look confusing but it's incredibly straightforward:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "\\nabla_\\theta \\ln \\pi_\\theta(A_t|S_t)"
+              },
+              {
+                "text": ":",
+                "kind": "strong"
+              },
+              {
+                "text": " This calculates the direction we need to move the neural network weights to make the specific action we just took "
+              },
+              {
+                "text": "more likely",
+                "kind": "em"
+              },
+              {
+                "text": " in the future."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "kind": "math",
+                "text": "G"
+              },
+              {
+                "text": ":",
+                "kind": "strong"
+              },
+              {
+                "text": " This is the Return. It acts as a scalar multiplier."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Execution Loop:",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The agent interacts with the environment from start to finish, generating a full trajectory ("
+              },
+              {
+                "kind": "math",
+                "text": "\\tau"
+              },
+              {
+                "text": ")."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The environment provides the final Return ("
+              },
+              {
+                "kind": "math",
+                "text": "G"
+              },
+              {
+                "text": ")."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "For every single action taken at step "
+              },
+              {
+                "kind": "math",
+                "text": "t"
+              },
+              {
+                "text": ", look at its log-probability under the current policy. Multiply that log-probability by "
+              },
+              {
+                "kind": "math",
+                "text": "G"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Update the weights: If "
+              },
+              {
+                "kind": "math",
+                "text": "G"
+              },
+              {
+                "text": " is high (a winning game), the gradient pushes the weights to increase the probability of "
+              },
+              {
+                "text": "all",
+                "kind": "em"
+              },
+              {
+                "text": " actions taken in that episode. If "
+              },
+              {
+                "kind": "math",
+                "text": "G"
+              },
+              {
+                "text": " is low or negative (a crash), the gradient suppresses the probability of those actions."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "(Just good old Monte Carlo wrapped with neural nets)"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "flaw-in-reinforce",
+      "level": 4,
+      "title": "Flaw in REINFORCE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ok so far REINFORCE feels like its perfect and it will train the model well, but it doesnt work really well in practice."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It generates one response, gets one reward, and uses that single number to update the entire policy. That one reward is doing a lot of heavy lifting."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The problem is that the raw reward score is contaminated by two things at once:"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "How good the response actually was"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "How easy or hard the prompt was"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make things easier I'll take analogy from LLMs, If the prompt is \"what is 2+2\" almost any response scores high. If the prompt is \"explain quantum entanglement to a five year old\" even a genuinely good response might score medium. The raw reward has no way of separating these two signals it just sees a number."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So when REINFORCE sees a reward of 0.4 it doesn't know was that a bad response to an easy prompt, or a decent response to a hard prompt? It nudges the policy down either way. Which might be completely wrong."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The second problem credit assignment",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even if the reward was perfectly clean, REINFORCE still has another problem. If your model generates a 500 token response and gets a reward of 0.7 at the end, REINFORCE takes that single 0.7 and nudges all 500 token decisions up or down by the same amount."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But not all tokens deserved equal credit. Maybe the first 400 tokens were great and the last 100 were where the response went off track. REINFORCE has no way of knowing this it just sees one number at the end and distributes it uniformly across every single action taken in the episode."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "on-policy-vs-off-policy",
+      "level": 4,
+      "title": "On-Policy vs. Off-Policy"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Beyond the high variance and the credit assignment problem, REINFORCE suffers from a structural vulnerability. To understand it, we have to establish a strict boundary in Reinforcement Learning."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "On-Policy Learning:",
+                "kind": "strong"
+              },
+              {
+                "text": " The agent learns strictly from the actions taken by its "
+              },
+              {
+                "text": "current",
+                "kind": "em"
+              },
+              {
+                "text": " brain (policy). Think of this as learning to play tennis by actually swinging the racket yourself. If you change your swing technique (update your policy), all your old muscle memory data is now obsolete. You have to go back to the court and gather entirely fresh data using your new swing. REINFORCE is strictly On-Policy."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Off-Policy Learning:",
+                "kind": "strong"
+              },
+              {
+                "text": " The agent can learn from data gathered by "
+              },
+              {
+                "text": "other",
+                "kind": "em"
+              },
+              {
+                "text": " policies. This could be older versions of itself, random exploration, or even watching human experts. Think of this as learning to play tennis by watching video tapes of Roger Federer. Q-learning is Off-Policy."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because Policy Gradient methods like REINFORCE are On-Policy, their learning process is terrifyingly fragile."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Off-Policy Q-learning, if the agent makes a terrible update and temporarily forgets how to walk, it can just look back at its old data, remember what a good reward looks like, and fix itself."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In On-Policy REINFORCE, the agent throws away its data after every update. If a bad gradient accidentally breaks the policy say, making a navigating robot spin in circles "
+        },
+        {
+          "kind": "math",
+          "text": "100\\%"
+        },
+        {
+          "text": " of the time the "
+        },
+        {
+          "text": "new",
+          "kind": "em"
+        },
+        {
+          "text": " data it collects will consist only of spinning in circles. It will receive massive negative rewards, but because it is no longer exploring anything else, it has no idea how to fix the problem. It learns nothing useful from this new garbage data, performs another bad update, and enters a mathematical death spiral from which it cannot recover."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ppo-proximal-policy-optimization",
+      "level": 2,
+      "title": "PPO (Proximal Policy Optimization)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We know REINFORCE is fragile, but before we can cap the size of our updates to prevent the death spiral, we have to fix the metric we are using to judge our actions. Relying on the raw, noisy return ("
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": ") from a single trajectory is blinding the network."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is where Policy Gradients borrow a brilliant concept from Value-Based reinforcement learning: the synergy between State-Value and Action-Value functions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If you think about it, an "
+        },
+        {
+          "text": "Action-Value function",
+          "kind": "strong"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "Q(S, A)"
+        },
+        {
+          "text": ", tries to estimate the absolute total reward of taking a specific action in a specific state. But absolute numbers are context-blind. Earning $100 is great if you are washing cars; it is terrible if you just sold a house."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To know if an action was "
+        },
+        {
+          "text": "actually",
+          "kind": "em"
+        },
+        {
+          "text": " good, we need a baseline to compare it against. That baseline is the "
+        },
+        {
+          "text": "State-Value function",
+          "kind": "strong"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "V(S)"
+        },
+        {
+          "text": ", which tells us the average expected return just for being in that state, regardless of the specific action taken."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By subtracting the expected baseline from the specific action's value, we create a hybrid metric called the "
+        },
+        {
+          "text": "Advantage Function",
+          "kind": "strong"
+        },
+        {
+          "text": ":"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "A(S_t, A_t) = Q(S_t, A_t) - V(S_t)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Advantage function isolates the pure \"informational gain\" of the action. It answers one simple question: "
+        },
+        {
+          "text": "Was taking this action better or worse than we expected to do from this state?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "If "
+              },
+              {
+                "kind": "math",
+                "text": "A > 0"
+              },
+              {
+                "text": ": The action was better than average. Increase its probability."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "If "
+              },
+              {
+                "kind": "math",
+                "text": "A < 0"
+              },
+              {
+                "text": ": The action was worse than average. Decrease its probability."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To implement this, we split our neural network into two distinct heads, creating the "
+        },
+        {
+          "text": "Actor-Critic architecture",
+          "kind": "strong"
+        },
+        {
+          "text": ":"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Actor (Policy):",
+                "kind": "strong"
+              },
+              {
+                "text": " This is our standard policy network, "
+              },
+              {
+                "kind": "math",
+                "text": "\\pi_\\theta(A|S)"
+              },
+              {
+                "text": ". It looks at the state and decides how to act."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Critic (Value):",
+                "kind": "strong"
+              },
+              {
+                "text": " This is a secondary network, "
+              },
+              {
+                "kind": "math",
+                "text": "V_\\phi(S)"
+              },
+              {
+                "text": ", operating alongside the Actor. It doesn't take actions. Its only job is to evaluate the state and calculate the Advantage of the Actor's decisions."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: Actor-Critic architecture",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In standard REINFORCE, the policy gradient was multiplied by the raw return: "
+        },
+        {
+          "kind": "math",
+          "text": "\\nabla_\\theta \\ln \\pi_\\theta \\cdot G_t"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Actor-Critic, the policy gradient is multiplied by the Advantage: "
+        },
+        {
+          "kind": "math",
+          "text": "\\nabla_\\theta \\ln \\pi_\\theta \\cdot A(S_t, A_t)"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Critic acts as a stabilizing force, stripping away the environmental noise and variance. However, while the Critic gives us a much cleaner, more accurate gradient direction, it still does not enforce a speed limit. The Actor could still take a massive leap in that \"correct\" direction, overshoot the optimal weights, and shatter the policy."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enter "
+        },
+        {
+          "text": "PPO (Proximal Policy Optimization)",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The core philosophy of PPO is right in the name: "
+        },
+        {
+          "text": "Proximal",
+          "kind": "strong"
+        },
+        {
+          "text": ". It means \"close.\" When we update our policy network, we force the new policy to stay "
+        },
+        {
+          "text": "close",
+          "kind": "em"
+        },
+        {
+          "text": " to the old policy. We are mathematically forbidden from making massive, sweeping changes to the probabilities in a single step."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To do this, PPO tracks a ratio. It divides the probability of taking an action under the "
+        },
+        {
+          "text": "new",
+          "kind": "em"
+        },
+        {
+          "text": " policy by the probability of taking that action under the "
+        },
+        {
+          "text": "old",
+          "kind": "em"
+        },
+        {
+          "text": " policy:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "r_t(\\theta) = \\frac{\\pi_\\theta(a_t|s_t)}{\\pi_{\\theta_{old}}(a_t|s_t)}"
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "If "
+              },
+              {
+                "kind": "math",
+                "text": "r_t(\\theta) > 1"
+              },
+              {
+                "text": ", the action is more likely now than it was before."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "If "
+              },
+              {
+                "kind": "math",
+                "text": "r_t(\\theta) < 1"
+              },
+              {
+                "text": ", the action is less likely."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PPO uses a clever mathematical trick called "
+        },
+        {
+          "text": "Clipping",
+          "kind": "strong"
+        },
+        {
+          "text": ". It literally cuts off the update if this ratio strays too far from "
+        },
+        {
+          "kind": "math",
+          "text": "1"
+        },
+        {
+          "text": " (usually keeping it strictly bounded between "
+        },
+        {
+          "kind": "math",
+          "text": "0.8"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "kind": "math",
+          "text": "1.2"
+        },
+        {
+          "text": ")."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If an action yielded a massive reward, standard policy gradients (REINFORCE) would scream, \"Update the weights massively to do this "
+        },
+        {
+          "kind": "math",
+          "text": "100\\%"
+        },
+        {
+          "text": " of the time!\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PPO steps in and says, \"No. The action was good, so we will increase its probability, but only by "
+        },
+        {
+          "kind": "math",
+          "text": "20\\%"
+        },
+        {
+          "text": ". Let's gather more data first before we commit any further.\""
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But if we have something so cool like RL why do we still need Pre training or Fine tuning?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now this all can sound a bit dense, so here is an illustration of the difference between how REINFORCE and PPO work."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: PPO vs. REINFORCE",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here’s an explanation for the illustration:"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-setup",
+      "level": 3,
+      "title": "The Setup"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There’s a 5×5 grid. An agent starts at "
+        },
+        {
+          "text": "S",
+          "kind": "strong"
+        },
+        {
+          "text": " (top-left) and needs to reach the ★ goal (bottom-right). At every cell it visits, it takes an action (move right, down, left, or up), gets a small reward ("
+        },
+        {
+          "kind": "math",
+          "text": "-0.1"
+        },
+        {
+          "text": " per step to encourage efficiency, "
+        },
+        {
+          "kind": "math",
+          "text": "+10"
+        },
+        {
+          "text": " for reaching the goal), and keeps going until it either reaches the goal or times out."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The arrows in each cell represent the policy what direction the agent prefers to move from that cell. The whole point of training is to make those arrows point toward the goal."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-four-phases-same-for-both-algorithms",
+      "level": 3,
+      "title": "The Four Phases (same for both algorithms)"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Phase 1 Collect Trajectory",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " The agent runs one full episode using its current policy. It wanders through the grid, leaving a trail. This gives you a sequence of "
+        },
+        {
+          "kind": "math",
+          "text": "(\\text{state}, \\text{action}, \\text{reward})"
+        },
+        {
+          "text": " tuples the raw experience."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Phase 2 Compute Returns ",
+          "kind": "strong"
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Now we work backwards from the goal. Each cell on the path gets assigned a "
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": " value the total discounted future reward from that point onward. Cells near the goal get high "
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": " (bright), cells far from the goal get lower "
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": " (dim). This is the algorithm's way of figuring out which positions were actually good."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Phase 3 Policy Update",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Using the trajectory and the "
+        },
+        {
+          "kind": "math",
+          "text": "G_t"
+        },
+        {
+          "text": " values, compute a gradient that tells us how to adjust the policy to make good actions more likely. Then apply it. This is where the two algorithms diverge completely."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Phase 4 Next Episode",
+          "kind": "strong"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " Run another episode with the updated policy and see what actually happens."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mode-1-reinforce-working-normally",
+      "level": 3,
+      "title": "Mode ① REINFORCE Working Normally"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Everything goes fine here. The gradient is computed, and a small learning rate ("
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 0.05"
+        },
+        {
+          "text": ") means the update is modest. A few arrows shift slightly toward the goal, and the agent does a bit better next episode."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the happy path REINFORCE works, it just takes many episodes and requires you to pick a good learning rate by hand."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mode-2-where-reinforce-struggles",
+      "level": 3,
+      "title": "Mode ② Where REINFORCE Struggles"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The trajectory is identical to Mode ①. The agent collected the same experience, reached the same goal, and got the same rewards. But now the learning rate is "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 0.4"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The gradient formula is the same, but because the step size is large, the update is enormous and REINFORCE applies it with zero checks."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Watch the arrows: every single one flips to point away from the goal. The policy didn’t just get slightly worse it was destroyed in one update."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Phase 4, the agent tries to move from the start cell. Its policy says go up (wall) and go left (wall). It’s completely stuck. It never reaches the goal. All prior learning is gone."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The core problem: REINFORCE has no concept of "
+        },
+        {
+          "text": "how far",
+          "kind": "em"
+        },
+        {
+          "text": " the policy just moved. It computes a gradient and applies it unconditionally. If the gradient is large (which it often is, since returns are noisy and high-variance), the policy can jump to a completely different and much worse region of parameter space with no way to detect or prevent it."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "mode-3-ppo-same-scenario",
+      "level": 3,
+      "title": "Mode ③ PPO, Same Scenario"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The batch is identical to Mode ②. Same trajectory, same rewards, same gradient signal. The only difference is the update rule."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PPO introduces a probability ratio:"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "r(\\theta) = \\frac{\\pi_{\\text{new}}(a \\mid s)}{\\pi_{\\text{old}}(a \\mid s)}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This asks: for each action the agent took, how much more or less likely is the new policy to take that same action compared to the old policy?"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "If the policy has barely changed, this ratio is close to 1"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "If the policy shifted dramatically, it moves far from 1"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PPO then clips this ratio to a range of "
+        },
+        {
+          "kind": "math",
+          "text": "[1 - \\epsilon, 1 + \\epsilon]"
+        },
+        {
+          "text": ", typically "
+        },
+        {
+          "kind": "math",
+          "text": "[0.8, 1.2]"
+        },
+        {
+          "text": ". Any gradient contribution that would push the ratio outside this window gets cut off."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The bars in the bottom panel show this: raw gradient at 91%, but after clipping, the effective update is only "
+        },
+        {
+          "kind": "math",
+          "text": "\\sim 19%"
+        },
+        {
+          "text": ". The arrows in the grid barely move."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "You can also drag the "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " slider and see this live a smaller "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " means tighter clipping and even less change; a larger "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " lets more of the gradient through."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Finally, because the update is now safely bounded, PPO can reuse the same batch multiple times (the epoch dots). REINFORCE can only use data once after one update, the data is \"stale\" because the policy changed. PPO's clipping keeps the policy close enough to the original that the data remains valid for a few more passes, squeezing out more learning from the same experience."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In Phase 4, the agent navigates cleanly to the goal same starting conditions as Mode ②, different outcome purely because of clipping."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pretraining",
+      "level": 2,
+      "title": "Pretraining"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pre-training is about building the representation of the world.",
+          "kind": "strong"
+        },
+        {
+          "text": " The model needs to understand language, facts, reasoning, cause and effect, grammar, context all of it. You need to see an enormous amount of human-generated text to compress that knowledge into weights. RL has nothing to say here because RL doesn't teach knowledge it shapes "
+        },
+        {
+          "text": "behavior",
+          "kind": "em"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Think about how you learned things. School gave you structured, well-defined problems here's the question, here's the right answer. That's pre-training. The model consumed an enormous amount of the world's text and learned the foundation, the grammar, the facts, the reasoning patterns."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But nobody goes through life being evaluated by a marking scheme. At some point the training wheels come off and feedback gets messier a friend tells you your explanation was confusing, a manager says your email was too blunt, an audience laughs at the wrong moment. You don't get a corrected version handed back to you. You just know it didn't land, and you adjust."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That's exactly what RL introduces learning from outcome-level feedback rather than step-by-step correct answers. And that's also exactly why GPT-3 felt \"bookish\" it was fluent and knowledgeable, but it had only ever been evaluated like a student in an exam. It never had the equivalent of real-world feedback."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "fine-tuning",
+      "level": 2,
+      "title": "Fine Tuning"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We just saw that how even in RL its possible to give reward between steps instead of giving reward only at the end, so if we provide reward at each step in RL , does that makes RL equivalent to Fine Tuning?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On the surface they seem identical:",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dense RL: get feedback at every step"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Supervised learning: get feedback at every step"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what's actually different?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The fundamental difference is where the feedback comes from",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In supervised learning, at every step you have a "
+        },
+        {
+          "text": "ground truth label",
+          "kind": "strong"
+        },
+        {
+          "text": " a single correct answer that someone pre-defined. The model's job is to match it."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Step 47 → correct answer is \"cat\" → loss = how far you are from \"cat\"",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In dense RL, at every step you have a "
+        },
+        {
+          "text": "reward signal",
+          "kind": "strong"
+        },
+        {
+          "text": " but there's no single correct action. The reward just tells you how good your action was "
+        },
+        {
+          "text": "relative to the goal",
+          "kind": "em"
+        },
+        {
+          "text": ", not what the correct action should have been."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Step 47 → gripped at 32° angle → reward = +0.1 (but 35° might have been better you don't know)",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supervised learning tells you "
+        },
+        {
+          "text": "what to do",
+          "kind": "strong"
+        },
+        {
+          "text": ". Dense RL only tells you "
+        },
+        {
+          "text": "how good what you did was",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The exploration difference",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In supervised learning the model never needs to explore the correct answer is always handed to it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In RL, even with dense reward, the agent has to "
+        },
+        {
+          "text": "try things",
+          "kind": "strong"
+        },
+        {
+          "text": " to discover what gets rewarded. Nobody tells it that 35° is better than 32°. It has to stumble onto 35° on its own, notice the reward was higher, and update accordingly."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is why RL is much slower and noisier to train than supervised learning even when reward is dense because exploration is expensive."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "problem-with-rl",
+      "level": 2,
+      "title": "Problem with RL"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So does it mean that RL is unbeatable? Does it solves all the problems? It might look like that given we have been praising RL all this time, but here is an example where something plain like RL might fail."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lets take the example of LLMs, lets say you are trying to apply RL on LLMs, how would you quantify the \"quality\" of an answer? how would you score an intermediary step when the answer is generating toke by token?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In chess, the reward is "
+        },
+        {
+          "text": "+1",
+          "kind": "code"
+        },
+        {
+          "text": " for checkmate. In language, there is no mathematical formula for \"politeness\" or \"helpfulness. How would you score something so subjective?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even if you are scoring when the response is generated how would you score it? It could be correct but not presentable, it can be wrong but can look plausible and so many other permutation combinations are possible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But what if instead of scoring a response in isolation we could compare two answers? Sounds better right? Its much easier to judge between two than judgin in isolation you might not be able to score an answer independently but you can atleast tell that among the two given answers which one you like more right?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Thats "
+        },
+        {
+          "text": "Reinforcement Learning from Human Feedback (RLHF)",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quoting the original paper \"Deep Reinforcement Learning from Human Preferences\" says that their purpose from this paradigm is that"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "we desire a solution to sequential decision problems without a well-specified reward"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " function that"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "enables us to solve tasks for which we can only recognize the desired behavior, but not"
+              },
+              {
+                "text": "\n"
+              },
+              {
+                "text": " "
+              },
+              {
+                "text": "necessarily demonstrate it,"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "allows agents to be taught by non-expert users,"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "scales to large problems, and"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "is economical with user feedback."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But hey its not that simple as it sounds to train a model as massive as an LLM with RLHF, even if it sounds simple for a human annotator to tell given the two responses which is the better one its not possible for anyone to sit and annotate every output an agent gives."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Interactive: RL knowledge graph",
+      "index": 11
+    }
+  ]
+}

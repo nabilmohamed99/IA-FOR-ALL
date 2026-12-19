@@ -1,0 +1,3256 @@
+{
+  "id": "llm-fundamentals/pre-training/training-infrastructure-and-systems",
+  "title": "Infrastructure et systèmes de formation",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "Formation Ingénierie des données",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ", nous avons terminé par un corpus en version et un plan pour le transformer en lots. Imaginez maintenant que le modèle que nous voulons former a 70 milliards de paramètres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons les données. Nous avons une architecture et un optimisateur. Mais l'état de formation ne s'adapte pas à un GPU, et la diffuser dans plus de GPU crée un autre problème."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comment pouvons-nous maintenir tous ces appareils à travailler utilement sur la même course d'entraînement?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple OPT dans "
+        },
+        {
+          "text": "Élargissement des lois et optimisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#what-training-runs-look-like",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " montre pourquoi le redémarrage fait partie de ce problème."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 offre une autre mesure de ce risque. Dans un instantané de 54 jours de pré-entraînement de 405B, l'équipe a enregistré 419 interruptions inattendues. Le "
+        },
+        {
+          "text": "Étude de cas Llama 3",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3#reliability-at-scale",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": " examine leurs causes. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc le travail est plus grand que faire un pas en avant rapide. Nous avons besoin de mémoire suffisante, une division efficace du travail, un approvisionnement fiable de lots et un moyen de reprendre après quelque chose échoue."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-fundamental-problem",
+      "level": 1,
+      "title": "Le problème fondamental"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Entraîner un modèle de langue sur un GPU a une boucle familière. Charger un lot, calculer les avant-pass, backpropagate la perte et mettre à jour les poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première contrainte est la mémoire. Les poids ne sont qu'une partie de ce qui doit rester disponible pendant cette boucle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez notre modèle hypothétique 70B formé avec la configuration de précision mixte Adam de "
+        },
+        {
+          "text": "Précision mixte",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#mixed-precision",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ". Il maintient les poids et les gradients de travail au format 16-bit, tandis que l'optimiseur conserve une copie de master FP32 et deux moments FP32."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela correspond aux 16 octets par paramètre utilisés dans le papier ZeRO. Les implémentations réelles peuvent stocker les gradients ou les paramètres différemment, c'est donc une configuration indiquée pour notre exemple. "
+        },
+        {
+          "text": "Rajbhandari et al., 2020, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "État"
+            }
+          ],
+          [
+            {
+              "text": "Bytes par paramètre"
+            }
+          ],
+          [
+            {
+              "text": "Taille pour les paramètres 70B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Poids de travail 16 bits"
+            }
+          ],
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "140 Go"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "gradients 16 bits"
+            }
+          ],
+          [
+            {
+              "text": "2"
+            }
+          ],
+          [
+            {
+              "text": "140 Go"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "FP32 poids-maître"
+            }
+          ],
+          [
+            {
+              "text": "4"
+            }
+          ],
+          [
+            {
+              "text": "280 Go"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "FP32 premier et deuxième moments"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "560 Go"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "État total du modèle"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "1 120 Go"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici GB et TB sont des unités décimales. Le total est de 1,12 TB avant les activations enregistrées, les tenseurs temporaires, les tampons de communication et les espaces de travail du noyau."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette distinction est importante. La taille de l'état-modèle suit le calcul des paramètres et le schéma de stockage. La mémoire d'activation dépend également de la longueur de séquence, micro-lot local, architecture, mise en œuvre de l'attention et politique de recomputation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les GPU de 80 Go chacun, diviser 1,120 par 80 donne une limite inférieure de 14 appareils juste pour la capacité de modèle-état agrégé. Ce n'est pas une configuration d'entraînement utilisable. Les partitions réelles ont besoin d'espace pour tout le reste, et certains tenseurs peuvent encore être reproduits ou rassemblés temporairement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais l'ajustement de l'état n'est que la première hurde. Une fois que nous avons divisé le travail, les appareils doivent échanger des gradients, des paramètres ou des activations. Une partie de cela "
+        },
+        {
+          "text": "des communications",
+          "kind": "strong"
+        },
+        {
+          "text": " peut se chevaucher avec le calcul."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même avec des liens rapides, le travail synchronisé attend son participant le plus lent. Un appareil lent ou un lien congesté peut retarder les autres, donc "
+        },
+        {
+          "text": "balance de charge",
+          "kind": "strong"
+        },
+        {
+          "text": " importe aussi. Nous devons mesurer où le temps est passé, pas seulement comment l'état de modèle est enregistré. "
+        },
+        {
+          "text": "Wu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2410.12588"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et un processus échoué peut interrompre le travail coordonné même si les GPU survivants sont en bonne santé. Donc "
+        },
+        {
+          "text": "tolérance aux défauts",
+          "kind": "strong"
+        },
+        {
+          "text": " fait partie du même design. Nous devons savoir combien de travail terminé nous pouvons préserver et comment fiable nous pouvons redémarrer. Nous y reviendrons après avoir travaillé sur la façon dont le modèle est distribué."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "parallelism-strategies",
+      "level": 1,
+      "title": "Stratégies de parallélisme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle 70B a besoin de plus d'un GPU juste pour tenir son état. Mais il y a plus d'une façon de diviser le travail. Nous pouvons donner différents exemples pour modéliser les répliques, diviser les opérations de matrice individuelle, assigner des groupes de couches à différents appareils, ou distribuer des parties d'une longue séquence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces choix résolvent différents problèmes. La réplication peut augmenter le débit sans réduire la mémoire de chaque réplique. Le rembourrage réduit le stockage répété, mais ajoute des transferts."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, une configuration pratique combine souvent plusieurs scissions. Les noms tels que,3D, et,4D, comptent les dimensions parallèles choisies, donc nous devons vérifier celles qu'un papier signifie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme expert ajoute une autre possibilité pour les modèles de mélange de experts, couverts par "
+        },
+        {
+          "text": "Mélange d'experts",
+          "kind": "link",
+          "href": "/en/advanced/mixture-of-experts/mixture-of-experts-moe",
+          "lessonId": "advanced/mixture-of-experts/mixture-of-experts-moe"
+        },
+        {
+          "text": ". Ici nous allons suivre une transformation dense."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-parallelism",
+      "level": 2,
+      "title": "Parallélisme des données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme des données est le point de départ naturel lorsque nous voulons traiter plus d'exemples à la fois. Chaque réplique commence avec le même modèle et fonctionne sur différents exemples. Mais les répliques doivent convenir d'une mise à jour de gradient avant de changer leurs poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, un "
+        },
+        {
+          "text": "grade",
+          "kind": "strong"
+        },
+        {
+          "text": " identifie un processus au sein d'un groupe. Dans la configuration commune d'un processus par GPU, chaque rang contrôle un GPU. Le groupe de processus détermine les rangs qui participent à une opération particulière."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Trois opérations collectives nous aideront à décrire la synchronisation des répliques et le durcissement que nous ajouterons plus tard. "
+        },
+        {
+          "text": "NVIDIA, Opérations collectives des CCNL",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html"
+        },
+        {
+          "text": " Suivez chaque opération ci-dessous, en comparant ce que chaque rang détient avant et après."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les couleurs montrent de quel rang chaque pièce vient, et le gris marque une somme sur les quatre.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "NVIDIA, Opérations collectives des CCNL",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Total des réductions",
+                "kind": "strong"
+              },
+              {
+                "text": " combine les entrées correspondantes, par exemple en les additionnant, et renvoie le résultat réduit à chaque rang."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Collecteur complet",
+                "kind": "strong"
+              },
+              {
+                "text": " recueille des pièces séparées afin que chaque rang reçoive sa concaténation."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Réduire la dispersion",
+                "kind": "strong"
+              },
+              {
+                "text": " réduit les entrées correspondantes et donne à chaque rang un morceau différent du résultat réduit."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une somme de réduction n'est pas automatiquement une moyenne. La moyenne nécessite également la normalisation appropriée. Et la réduction-réduction suivie par la collecte de la totalité peut produire le même résultat qu'une réduction de la totalité, qui deviendra utile lorsque nous discuterons du parallélisme de séquence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a encore un mot dont nous aurons besoin. Un "
+        },
+        {
+          "text": "ardue",
+          "kind": "strong"
+        },
+        {
+          "text": " est une partition d'un tenseur ou d'un état. Par exemple, une matrice peut être divisée en blocs de colonnes. La matrice logique complète existe encore, mais chaque périphérique ne stocke que la partie qui lui est attribuée. La partition n'a pas besoin d'être une plage de stockage homogène dans la disposition de stockage originale."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons maintenant que nous avons huit répliques et un lot global de 512 exemples également pondérés. Chaque réplique traite 64 exemples, calcule son gradient moyen local et participe à une moyenne à travers les répliques. Chacun applique alors la même mise à jour d'optimiseur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez les étapes ci-dessous pour suivre chaque réplique de son gradient local à la mise à jour partagée."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Parallélisme de données avec huit répliques, comme dans l'exemple ci-dessus. Chaque réplique calcule un gradient sur ses 64 propres exemples. Réduction et normalisation donnent à chaque copie le même gradient moyen pour sa mise à jour.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cette moyenne suppose des contributions égales des répliques. S'ils contiennent différents nombres de jetons notés, la moyenne de leurs pertes moyennes locales égale ne donne pas chaque jeton égal poids."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul pondéré du jeton à partir du "
+        },
+        {
+          "text": "Bâtir un gros lot",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#building-a-large-batch",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " s'applique toujours aux répliques."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pytorch-implementations",
+      "level": 3,
+      "title": "Implémentations PyTorch"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PyTorch "
+        },
+        {
+          "text": "DistributedDataParallel",
+          "kind": "code"
+        },
+        {
+          "text": ", généralement appelé DDP, coordonne la réplique modèle que nous venons de suivre. Il utilise couramment un processus par GPU et synchronise les godets dégradés en arrière. L'application doit toujours organiser les rangs pour recevoir les données prévues. "
+        },
+        {
+          "text": "PyTorch, conception DDP",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/notes/ddp.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DDP avec un optimisation ordinaire non durci laisse un modèle complet, gradients et état d'optimisation sur chaque réplique. Il aide à traiter plus de données en parallèle, mais il ne fait pas un modèle qui dépasse la mémoire d'un appareil soudainement en forme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ZeRO aborde donc ce problème de stockage en partitionnant l'état dans le groupe data-parallel. Ses trois étapes suppriment progressivement plus de réplication. "
+        },
+        {
+          "text": "Rajbhandari et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sélectionnez chaque étape ci-dessous pour voir quel état supplémentaire est sharded et combien de mémoire modèle-état reste sur un GPU."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "L'exemple de l'état-modèle de ZeRO, un modèle de 7.5B-paramètre sur 64 rangs de données parallèles. Chaque étape écrase un état de plus, de 120 Go par GPU à 1,9 Go. Ce sont des nombres d'état-modèle, pas une mémoire totale de pointe d'entraînement.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Rajbhandari et al., 2020, Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.02054"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Stratégie"
+            }
+          ],
+          [
+            {
+              "text": "État optimal"
+            }
+          ],
+          [
+            {
+              "text": "Gradients"
+            }
+          ],
+          [
+            {
+              "text": "Stockage des paramètres persistants"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Formation ordinaire répliquée"
+            }
+          ],
+          [
+            {
+              "text": "Repliée"
+            }
+          ],
+          [
+            {
+              "text": "Repliée"
+            }
+          ],
+          [
+            {
+              "text": "Repliée"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ZeRO Étape 1"
+            }
+          ],
+          [
+            {
+              "text": "Relié"
+            }
+          ],
+          [
+            {
+              "text": "Repliée"
+            }
+          ],
+          [
+            {
+              "text": "Repliée"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ZeRO Étape 2"
+            }
+          ],
+          [
+            {
+              "text": "Relié"
+            }
+          ],
+          [
+            {
+              "text": "Relié"
+            }
+          ],
+          [
+            {
+              "text": "Repliée"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "ZeRO Étape 3"
+            }
+          ],
+          [
+            {
+              "text": "Relié"
+            }
+          ],
+          [
+            {
+              "text": "Relié"
+            }
+          ],
+          [
+            {
+              "text": "Relié"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À l'étape 1, chaque rang met à jour sa partition de paramètre assignée et partage les valeurs mises à jour. L'étape 2 réduit également les gradients à leurs rangs propriétaires."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 3 va plus loin. Les classements rassemblent des groupes de paramètres lorsque le calcul en a besoin, puis peuvent libérer et rassembler ces groupes. Cela trade la mémoire contre la communication. "
+        },
+        {
+          "text": "DeepSpeed, ZeRO",
+          "kind": "link",
+          "href": "https://deepspeed.readthedocs.io/en/latest/zero3.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Selon notre comptabilisation à 16 octets, un modèle 70B a 1 120 Go d'état de modèle. Répartir uniformément sur 64 rangs, soit 17,5 Go chacun. Mais c'est seulement l'état qui reste placé entre les étapes. Les paramètres, les activations et les tampons rassemblés doivent encore s'adapter au dessus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les étapes 1 et 2 cessent de rétrécir, mais nous ajoutons beaucoup de rangs, car chaque rang conserve toujours une copie complète des poids 16 bits, et à l'étape 1, les gradients aussi."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "État du modèle par GPU pour une taille de modèle choisie et le nombre de rangs parallélistes de données, reproduits et sous chaque étape de ZeRO, contre un GPU de 80 Go",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "PyTorch FSDP applique la même idée de données-parallèles complètement resserrées. Ses choix de regroupement, de précision et de redurcissement déterminent quand les groupes de paramètres sont disponibles et combien de mémoire est sauvée. "
+        },
+        {
+          "text": "PyTorch, FSDP2",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, différentes implémentations et configurations ont besoin de leurs propres mesures."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "model-parallelism",
+      "level": 2,
+      "title": "Parallélisme modèle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme des données rehaussé change où l'état vit. Mais chaque réplique effectue toujours la séquence complète de calculs de couches du modèle pour ses propres exemples, en recueillant ce dont il a besoin le long du chemin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme de modèle divise également ce calcul. Nous pouvons diviser le travail à l'intérieur d'une couche ou diviser la profondeur en étapes. Les deux peuvent être utiles même quand le rodage seul nous donne assez de stockage, parce que la taille et le moment des opérations individuelles comptent aussi."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "tensor-parallelism",
+      "level": 3,
+      "title": "Parallélisme de tension"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si on divise le calcul d'une seule couche? Megatron-LM a montré comment diviser les opérations de transformation tout en gardant une grande partie du travail local entre les points de communication. "
+        },
+        {
+          "text": "Shoeybi et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1909.08053"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez en avant et en arrière en bas pour voir où chaque pass a besoin d'une réduction complète."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "L'attention parallèle et les régions MLP dans une couche de transformation. f ne fait rien dans les pas avant et tous les réductions dans les pas arrière, et le f traité fait le contraire.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Korthikanti et al., 2022, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez la configuration 175B publiée par GPT-3. Elle a une largeur cachée de 12.288 et une largeur intermédiaire MLP de 49,152. "
+        },
+        {
+          "text": "Brown et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ignorant les biais, les deux MLP matrices ont donc des formes "
+        },
+        {
+          "kind": "math",
+          "text": "12{,}288\\times49{,}152"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "kind": "math",
+          "text": "49{,}152\\times12{,}288"
+        },
+        {
+          "text": ". C'est environ 604 millions de paramètres dans chaque matrice."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez l'exemple quatre-GPU ci-dessous pour suivre les calculs locaux jusqu'à la sortie partagée."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une fraction de MLP à quatre GPU avec les dimensions publiées de GPT-3. A est découpé en blocs de colonnes et B en blocs de lignes correspondants, de sorte que chaque GPU fonctionne seul jusqu'à ce qu'une réduction totale résume les quatre sorties partielles.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec quatre GPU, divisez la première matrice en quatre blocs de 12 288 colonnes de sortie. Chaque GPU reçoit la même entrée et la multiplie par sa propre "
+        },
+        {
+          "kind": "math",
+          "text": "12{,}288\\times12{,}288"
+        },
+        {
+          "text": " bloc de poids. Il produit un quart des caractéristiques intermédiaires, puis applique GELU localement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La deuxième matrice est divisée le long de ses lignes d'entrée pour correspondre à ces blocs de fonctionnalités. Chaque GPU multiplie ses activations locales par son bloc de poids correspondant, produisant une contribution partielle à chaque fonctionnalité de sortie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc avec "
+        },
+        {
+          "kind": "math",
+          "text": "A_i"
+        },
+        {
+          "text": " les ardues de la colonne et "
+        },
+        {
+          "kind": "math",
+          "text": "B_i"
+        },
+        {
+          "text": " les rangs correspondants, nous pouvons écrire le résultat comme"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "Y=\\sum_{i=1}^{4}\\operatorname{GELU}(XA_i)B_i."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les premiers multiplicateurs n'ont pas besoin d'échange une fois l'entrée présente sur chaque rang. Le second produit des contributions qui nécessitent une réduction. Backward a la communication correspondante, donc,, aucune communication, décrit une partie locale du calcul, pas la couche entière."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les 96 têtes de requête de GPT-3 se divisent en 12 têtes par GPU avec un parallélisme à tenseur à huit voies."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans la mise en page standard multi-tête de Megatron, classez leurs têtes locales et appliquez les lignes correspondantes de la projection de sortie. Ensuite, ils réduisent les sorties partielles. Il suffit de rassembler les sorties de tête pour ne pas avoir cette projection finale. "
+        },
+        {
+          "text": "Shoeybi et al., 2019, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1909.08053"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette description décrit l'attention multi-tête standard. L'attention groupée nécessite des soins supplémentaires parce que ses comptes de tête de requête et de tête de clé/valeur peuvent différer, comme nous l'avons vu dans "
+        },
+        {
+          "text": "Attention groupée",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#grouped-query-attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette disposition est utile, mais son efficacité dépend des tailles de matrice et des liens reliant les rangs. La division d'une matrice donne plus finement à chaque appareil les moins arithmétiques à faire tout en ajoutant des dépendances de communication."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "pipeline-parallelism",
+      "level": 3,
+      "title": "Parallélisme des pipelines"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La division d'une couche est une option. Nous pouvons également diviser la profondeur du modèle, de sorte que différents appareils tiennent différents groupes de couches. Ceci est "
+        },
+        {
+          "text": "Parallélisme des pipelines",
+          "kind": "strong"
+        },
+        {
+          "text": ". Pour un exemple simple de 96 couches avec huit étapes, chaque étape pourrait contenir 12 couches. Une scène peut elle-même utiliser plusieurs GPU tensor-parallèles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons qu'une réplique de pipeline reçoive 512 exemples. Divisez-les en 16 micro-batchs de 32. Après la première étape 0 termine la première micro-batch, il envoie les activations à la première étape et commence la prochaine micro-batch. Plusieurs étapes peuvent maintenant travailler sur différentes micro-batchs en même temps."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais le pipeline n'est pas occupé du premier moment au dernier. Certaines étapes attendent pendant qu'il remplit et draine. Ce temps de repos est le "
+        },
+        {
+          "text": "bulle de pipeline",
+          "kind": "strong"
+        },
+        {
+          "text": ". Plus de micro-batches peuvent le répartir sur un travail plus utile, bien qu'ils puissent également changer le stockage d'activation, l'efficacité du noyau ou le lot efficace."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPipe fournit une image de départ utile. Il traite les micro-combeilles en avant, puis en arrière, et accumule leurs gradients dans une mise à jour synchronous. "
+        },
+        {
+          "text": "Huang et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1811.06965"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez les deux horaires ci-dessous, ou choisissez une étape pour comparer comment ils remplissent, exécutez en arrière et terminez la mise à jour."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPipe sur quatre appareils. En haut, un lot passe par les appareils un à la fois. En bas, quatre micro-batches se chevauchent, et les coins de ralenti au début et à la fin sont la bulle du pipeline.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Huang et al., 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1811.06965"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le programme supérieur, la plupart des appareils attendent que le modèle passe par un lot. Le programme inférieur chevauche les travaux sur différents micro-batchs. Les paramètres restent fixes jusqu'à la mise à jour accumulée, de sorte que le programme représente toujours une mise à jour par lot sous les mêmes hypothèses de perte-normalisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors, quelle est la taille de cette bulle? "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": " étapes et "
+        },
+        {
+          "kind": "math",
+          "text": "m"
+        },
+        {
+          "text": " micro-batches, le modèle simple de l'échafaudage donne"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\text{bubble fraction}=\\frac{p-1}{m+p-1}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela suppose des coûts de étapes égaux et ignore les frais généraux de communication et d'autres frais généraux de programmation. Avec huit étapes et 16 micro-batchs, la fraction de ralentie est "
+        },
+        {
+          "kind": "math",
+          "text": "7/23\\approx30.4\\%"
+        },
+        {
+          "text": ". Avec 64 micro-batchs, elle tombe à "
+        },
+        {
+          "kind": "math",
+          "text": "7/71\\approx9.9\\%"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous pouvez aussi voir "
+        },
+        {
+          "kind": "math",
+          "text": "7/64\\approx10.9\\%"
+        },
+        {
+          "text": " Il mesure les frais généraux par rapport au temps idéal utile, de sorte que son dénominateur est différent. "
+        },
+        {
+          "text": "Narayanan et al., 2021, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.04473"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La bulle n'est qu'un coût. Scheuling contrôle également la durée de vie des activations. Un programme synchronous "
+        },
+        {
+          "text": "1F1B",
+          "kind": "strong"
+        },
+        {
+          "text": " alterne une opération en avant et une en arrière après l'échauffement, puis termine le travail exceptionnel avant la mise à jour de l'optimiseur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce programme non intercalé peut réduire le stockage d'activation tout en conservant la même bulle idéalisée que GPipe. Interlaving plusieurs morceaux de modèle par rang peut changer la bulle aussi. "
+        },
+        {
+          "text": "Narayanan et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.04473"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le tableau ci-dessous simule trois horaires, en supposant que les passages avant et arrière prennent le même temps. Réglez huit GPU, un par étape de pipeline et 16 micro-commutations pour voir les 30,4 % d'en haut."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, passez à 1F1B. La fraction de ralenti reste la même, mais la première étape tient au plus huit micro-batchs en direct. Dans un schéma général, cette liaison suit le nombre d'étapes, et une étape peut elle-même utiliser plusieurs GPU."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'option entrelacée divise les couches de chaque rang en deux morceaux. Lama 3 a utilisé ce genre de calendrier avec huit étapes sur quatre rangs de pipeline."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le modèle idéalisé à deux morceaux, le temps de bulle par rapport au travail utile est réduit de moitié tandis que le volume de communication du pipeline est double. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Narayanan et al., 2021, Section 2.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.04473"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour huit rangs de pipeline et 16 micro-combats, l'interactif montre la part de ralenti qui en résulte qui tombe de 30,4 % à 17,9 %. Jouez un programme ou déplacez le curseur de fente de temps pour suivre les opérations dans l'ordre."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPipe, 1F1B et les calendriers de pipelines entrelacés pour un nombre choisi de GPU et de micro-batchs, avec la part du ralenti et les activations de pointe du premier GPU",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le nom 1F1B apparaît également dans le travail original de PipeDream, mais là il a permis des mises à jour asynchronous avec des versions de poids. Le programme dans ce interactif au lieu complète un lot synchronous avant la mise à jour. "
+        },
+        {
+          "text": "Harlap et al., 2018",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1806.03377"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sequence-parallelism",
+      "level": 2,
+      "title": "Séquence Parallélisme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme de tension a réduit les opérations de matrices importantes. Mais certaines activations restent en place dans tous les rangs. Dans la terminologie Megatron utilisée ici, le parallélisme de séquence supprime cette réplication dans les parties symboliques du bloc de transformation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisissez l'attention ou la moitié de la MLP ci-dessous, puis passez par le pas avant de la normalisation locale à l'abandon local."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le tenseur Megatron et le parallélisme de séquence. LayerNorm et le décrochage travaillent sur des tranches de la séquence. En avant, g all-regroupe ces tranches pour une région tensor-parallèle et le g jumelé réduit-scatters sa sortie. Backward utilise les opérations inverses.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Korthikanti et al., 2022, Figure 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi la normalisation peut-elle rester locale? LayerNorm normalise les caractéristiques cachées de chaque jeton, de sorte qu'il n'a pas besoin des vecteurs cachés des autres jetons. Le rejet est également local une fois le comportement de numéro aléatoire prévu est manipulé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ainsi, les régions bleues du diagramme peuvent garder des tranches de jeton séparées sur différents rangs. "
+        },
+        {
+          "text": "Korthikanti et al., 2022, section 4.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la région tensor-parallèle a encore besoin de la séquence complète. Une collection complète la fournit à chaque masse locale. À la sortie de la région, la réduction-découpe combine les résultats partiels et laisse chaque rang avec une tranche de séquence à nouveau."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensemble, ces opérations remplacent le modèle de réduction totale correspondant. L'argument du volume de communication ne signifie pas que chaque mise en œuvre a la latence identique. "
+        },
+        {
+          "text": "Korthikanti et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un petit calcul de mémoire, prenez un tenseur à état caché 16 bits avec forme "
+        },
+        {
+          "kind": "math",
+          "text": "[1,8192,12288]"
+        },
+        {
+          "text": ". Il contient 100,663,296 valeurs et occupe 192 MiB. Replié sur huit rangs, chacun détient les 192 MiB. Sharding ce tensor le long de la séquence laisse 24 MiB par rang, représentant les jetons de 1,024 chacun."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce calcul concerne un tenseur à une limite séquentiel-parallèle. Ce n'est pas la mémoire d'activation totale du réseau. Attention, le MLP, les intermédiaires enregistrés en arrière et les rassemblements temporaires ont leurs propres mises en page. Nous ne pouvons pas diviser chaque estimation d'activation par huit et supposer que toutes ces économies sont indépendantes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette sauvegarde a une limite. Cette forme de parallélisme séquentiel ne maintient pas les positions de requête distribuées par l'attention. Pour étendre la division en attention elle-même, nous avons besoin d'un moyen de partager les informations clés/valeurs que ces requêtes nécessitent."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "context-parallelism",
+      "level": 2,
+      "title": "Contexte Parallélisme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Parallélisme contextuel",
+          "kind": "strong"
+        },
+        {
+          "text": " le fait. Il distribue les positions de la même séquence entre les appareils, y compris le travail nécessaire à l'attention."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque rang possède certaines positions de requête et obtient les clés et les valeurs auxquelles ces requêtes sont autorisées à s'adresser. "
+        },
+        {
+          "text": "NVIDIA, Megatron Parallélisme de contexte de base",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/megatron-core/developer-guide/latest/user-guide/features/context_parallel.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de suivre l'échange, nous allons séparer l'arithmétique de ce qu'une implémentation stocke. Pour une tête et un exemple avec 131,072 positions, une matrice de score carré matérialisée a des entrées "
+        },
+        {
+          "kind": "math",
+          "text": "131{,}072^2"
+        },
+        {
+          "text": ". À deux octets par entrée, ce serait 32 GiB pour cette tête seule."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il s'agit d'un tableau hypothétique de scores denses. Cela ne signifie pas que chaque implémentation d'attention en attribue un."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Attention aux éclairs",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details#flashattention",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " évite déjà de stocker la matrice de partition complète en travaillant dans des carreaux. Le parallélisme contextuel propage également le travail de séquence et le stockage sur les appareils. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors comment les rangs obtiennent les blocs de clé/valeur dont ils ont besoin? L'attention de l'anneau passe ces blocs autour d'un anneau tandis que chaque rang garde ses requêtes et calcule les contributions d'attention au fur et à mesure que les blocs arrivent. "
+        },
+        {
+          "text": "Liu et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.01889"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Yang et ses collègues appellent ce pattern-ins-KV. Les clés et les valeurs bougent, tandis que les requêtes restent où elles sont. "
+        },
+        {
+          "text": "Yang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.01783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivons les points-KV avec quatre GPU et 131,072 positions, divisées en quatre morceaux de 32,768. Les positions de nombre de zéro. GPU 0 possède les requêtes 0 à 32,767, GPU 1 le prochain morceau, et ainsi de suite. Chaque élément a initialement la clé / valeur correspondant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au premier tour, chaque rang traite sa requête locale et ses blocs de clé/valeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour le tour suivant, envoyez les blocs de clé/valeur de GPU 0 à 1, 1 à 2, 2 à 3, et 3 à 0. Les requêtes restent là où elles sont. GPU 0 associe maintenant Q0 avec K3/V3, GPU 1 paire Q1 avec K0/V0, GPU 2 paire Q2 avec K1/V1, et GPU 3 paires Q3 avec K2/V2. Passez par les tours ci-dessous et suivez K0/V0 en se déplaçant entre GPUs."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Pass-KV sur quatre GPU et quatre tours. Les questions restent sur leur GPU tandis que les blocs de valeurs/clés se déplacent d'une étape autour de l'anneau. Sous un masque causal, les blocs des morceaux plus tard sont ignorés.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après quatre visites de bloc, chaque rang de requête a eu accès aux quatre morceaux de clé/valeur. Pour l'attention causale, les positions futures restent masquées. Un rang peut sauter des blocs qui contiennent seulement les clés futures, tandis que son bloc diagonal a besoin du masque causal habituel dans les blocs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a un piège à l'arrivée de ces blocs. Nous ne pouvons pas appliquer softmax à chaque bloc indépendamment et simplement ajouter les sorties. Chaque requête a besoin d'une normalisation sur toutes ses clés autorisées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'attention par blocs continue donc de faire fonctionner des statistiques de normalisation ou fusionne des résultats partiels en utilisant leurs facteurs de normalisation. Cela récupère l'attention totale résultat jusqu'à des différences de point flottant. "
+        },
+        {
+          "text": "Liu et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.01889"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et le tilling de style FlashAttention évite d'attribuer un bloc entier de 32,768 par 32,768. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nos morceaux contondants rendent l'échange facile à suivre, mais ils laissent le travail inégal sous un masque causal. Les morceaux de requêtes précédentes ont moins de clés précédentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La disposition de formation de Llama 3 a été jumelée à des morceaux tôt et tard pour l'équilibre. Elle utilisait également la collection complète de KV plutôt qu'un échange de bagues. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "combining-parallelism-strategies",
+      "level": 2,
+      "title": "Stratégies de parallélisme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, retournez à un modèle hypothétique 70B sur 512 GPUs, disposés comme 64 nœuds de huit GPUs. Supposons que sa pile principale a 80 couches. Une disposition candidate est parallélisme tenseur à huit voies, huit étapes de pipeline et huit répliques de données-parallèles."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Dimension"
+            }
+          ],
+          [
+            {
+              "text": "Degré"
+            }
+          ],
+          [
+            {
+              "text": "Rôle dans cet exemple"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Parallélisme de tension"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Les GPU d'un noeud se divisent à l'intérieur de chaque couche"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Parallélisme des pipelines"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Huit nœuds tiennent une réplique complète, avec environ dix couches par étape"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Parallélisme des données"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "Huit de ces répliques traitent différents lots"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le nombre de périphériques est "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times8\\times8=512"
+        },
+        {
+          "text": ". Les ancrages et les couches de sortie peuvent rendre les imputations de couches égales inégales dans le coût, de sorte que les limites d'étapes ont encore besoin de profilage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Seule la dimension parallélienne des données multiplie le nombre d'exemples indépendants. Les rangs des tenseurs et des pipelines coopèrent sur les mêmes exemples."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "G=TP\\times PP\\times CP\\times DP."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme de séquence de type Megatron utilise normalement le groupe tensor-parallèle existant. Ce n'est pas un autre facteur indépendant à multiplier dans ce nombre d'appareils."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sélectionnez TP, CP, PP ou DP ci-dessous pour mettre en évidence GPU 0 et son partenaire dans ce groupe. Choisissez tous pour comparer les groupes ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La disposition 4D illustrative de Llama 3 avec TP = CP = PP = DP = 2 sur 16 GPU. Les partenaires de GPU 0 dans chaque groupe sont colorés et la dimension DP utilise FSDP. C'est une petite illustration, et non le nombre de périphériques de production.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Figure 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le choix final doit s'adapter à la fois au modèle et au cluster. Frequent tensor-parallel collectives favorise les liaisons rapides, tandis que les étapes du pipeline échangent des activations et des gradients à leurs limites."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mise en page est donc un candidat, et non une réponse fournie par l'équation. Nous devons mesurer la mémoire de pointe, le temps d'étape et la communication laissée après le chevauchement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "memory-optimization",
+      "level": 1,
+      "title": "Optimisation de la mémoire"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un modèle peut s'adapter selon le calcul de l'état persistant et toujours à court de mémoire pendant une étape. Peut-être un paramètre de collecte de chevauchements avec un tenseur d'activation grand, ou plusieurs micro-composants de pipeline sont en train de vivre ensemble."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une erreur telle que celle qui suit nous indique une attribution échouée, mais pas qui stockait des tenseurs a créé la pression."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "RuntimeError: CUDA out of memory",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, inspecter le pic, pas seulement l'utilisation de la mémoire avant les premiers pas. Les instantanés de la mémoire de PyTorch aident à identifier les allocations actives et leurs histoires. Mais certaines allocations faites en dehors de l'allocateur de PyTorch, y compris certaines allocations de communication, ne sont pas visibles là. "
+        },
+        {
+          "text": "PyTorch, Comprendre l'utilisation de la mémoire CUDA",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/torch_cuda_memory.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "activation-checkpointing",
+      "level": 2,
+      "title": "Contrôle d'activation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant l'arrière, le modèle a besoin de valeurs calculées en avant. Nous pouvons les enregistrer ou enregistrer suffisamment d'informations pour les recalculer au besoin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le contrôle d'activation fait le second choix pour certaines régions. Il maintient les entrées de limites et réexécute ces régions en arrière, échangeant des calculs supplémentaires pour le stockage d'activation moinss sauvegardés. Ceci est différent de l'écriture d'un contrôle d'entraînement au disque. "
+        },
+        {
+          "text": "Chen et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1604.06174"
+        },
+        {
+          "text": " Suivez les pas en arrière ci-dessous du dernier segment au premier, comparant les points de contrôle enregistrés à la mémoire de travail actuelle."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Attacher des points de contrôle sur une chaîne de 12 couches avec un point de contrôle tous les quatre produits. Récalcule un segment à la fois depuis son point de contrôle, donc la mémoire tient les points de contrôle et un segment.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez une chaîne simplifiée de 80 couches avec des activations enregistrées de taille égale. Enregistrer les limites toutes les dix couches laisse environ huit tenseurs de limite persistantes. Mais vers l'arrière aussi a besoin d'activations temporaires tout en recomptabilisant un segment. Nous n'avons pas réduit le pic à seulement huit tenseurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ce modèle simplifié, la longueur du segment "
+        },
+        {
+          "kind": "math",
+          "text": "k"
+        },
+        {
+          "text": " donne un stockage d'activation sur l'ordre de "
+        },
+        {
+          "kind": "math",
+          "text": "80/k+k"
+        },
+        {
+          "text": ". Le premier terme compte les limites, et le second compte un segment recalculé en direct. À "
+        },
+        {
+          "kind": "math",
+          "text": "k=10"
+        },
+        {
+          "text": ", c'est-à-dire environ 18 unités de tenseur plutôt que 80, ignorant les paramètres et autres tampons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat de la racine carrée est dû à l'équilibre de ces deux termes. Cela ne signifie pas que chaque configuration de contrôle réalise la même sauvegarde. "
+        },
+        {
+          "text": "Chen et al., 2016",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1604.06174"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une couche à l'intérieur du segment commençant à la couche 40, nous rétablissons cette limite et réexécutons les opérations avant requises avant de continuer en arrière. Ces valeurs temporaires peuvent être libérées après que leurs gradients ont été calculés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais quelles valeurs devrions-nous recalculer? Korthikanti et la stratégie sélective de ses collègues recalculent les intermédiaires de mémoire-heur à l'intérieur de l'attention centrale tout en conservant des résultats plus coûteux. Il ne prescrit pas de recalculer le MLP au lieu de l'attention. "
+        },
+        {
+          "text": "Korthikanti et consorts, 2022, section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.05198"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et si un noyau d'attention fusionné évite déjà de stocker ces intermédiaires, le meilleur choix peut changer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les outils de contrôle de PyTorch gèrent l'état RNG par défaut, avec des limitations documentées pour les changements d'appareil dans la fonction contrôlée. "
+        },
+        {
+          "text": "PyTorch, contrôle d'activation",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/checkpoint.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, mesurez la mémoire enregistrée et le temps supplémentaire de l'étape dans l'implémentation que vous utilisez réellement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gradient-accumulation",
+      "level": 2,
+      "title": "Cumul progressif"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'accumulation progressive permet à une réplique de construire un lot d'optimiseurs à partir de micro-comprimés plus petits tout en gardant moins d'activations en vie à la fois. "
+        },
+        {
+          "text": "Bâtir un gros lot",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#building-a-large-batch",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " couvre le calcul du lot et la normalisation pondérée des jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, nous devons demander quand les rangs communiquent et quand ils mettent à jour."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec DDP, les rangs peuvent différer la synchronisation lors de micro-batchs intermédiaires s'ils suivent tous le même horaire. Une fois leurs contributions combinées et normalisées, clipez le dégradé complet. La mise en place séparée de la contribution de chaque micro-batch produirait une mise à jour différente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le même principe s'applique aux gradients durs. Calculez la norme à travers les shards pertinents plutôt que de couper chaque shard indépendamment. Puis mettez à jour une fois pour le lot efficace. "
+        },
+        {
+          "text": "PyTorch, DistribuéDataParallel",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les micro-commutateurs plus petits peuvent changer le temps de l'horloge murale en fonction des tailles du noyau, des coûts de lancement répétés, de la synchronisation et de la programmation des pipelines."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-loading",
+      "level": 1,
+      "title": "Chargement des données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même un modèle distribué efficace peut attendre son prochain lot. Le chemin de données doit fournir des exemples à la vitesse que la boucle d'entraînement les consomme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme l'a expliqué le chapitre précédent, nous pouvons préparer des chevrons de jetons en version à l'avance. La formation doit encore sélectionner les enregistrements, lire les chevrons, former des lots et transférer des tenseurs aux appareils."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Commencez par un simple calcul de la bande passante. À un million de jetons d'entrée par seconde, les ID de jeton stockés à quatre octets ne représentent que 4 Mo/s avant les métadonnées et autres tenseurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc un compte d'accélérateurs grand seul ne prouve pas que la bande passante brute de lecture de jetons est le goulot d'étranglement. Petite lecture aléatoire, latence de l'arrêt à distance, décompression, prétraitement ou travail en double peut importer plus que le compte d'octets agrégés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mesurez ces étapes séparément. La mise en cache locale peut aider à lire à distance. Les processus de travail et la pré-traitement peuvent préparer les lots à venir, et la mémoire hôte épinglée peut aider à transférer vers le GPU."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais plus de travailleurs et des files d'attente plus profondes consomment aussi CPU et la mémoire hôte. Les tuner contre le temps d'attente mesuré plutôt que de supposer que plus est toujours mieux. "
+        },
+        {
+          "text": "PyTorch, Optimisation du chargement des données",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/intermediate/intermediate_data_loading_tutorial.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les lots doivent également être les bons. Les répliques parallélistes de données ont besoin des échantillons distincts prévus, tandis que les rangs coopérant sur une réplique modèle ont besoin du même lot logique ou de sa tranche attribuée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ensembles de données itérables nécessitent également une partition au niveau des travailleurs. Autrement, chaque travailleur peut retourner involontairement les mêmes enregistrements. "
+        },
+        {
+          "text": "PyTorch, chargement des données",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/data.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'emballage peut réduire le rembourrage, mais il doit quand même suivre la politique de la documentation-boundary et de la perte-masque de "
+        },
+        {
+          "text": "Des documents aux formations",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering#from-documents-to-training-sequences",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et nous devons récupérer la position du chargeur ou l'état d'échantillonnage. Si un chargeur rapide rejoue silencieusement ou saute les données non désirées après un redémarrage, il a changé la recette d'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "monitoring-and-debugging-at-scale",
+      "level": 1,
+      "title": "Surveillance et débogage à l'échelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le suivi d'une course signifie poser deux questions. Le système effectue-t-il les mises à jour prévues? Et où va le temps? Perte de formation et les événements numériques peuvent révéler une course interrompue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le chapitre suivant, "
+        },
+        {
+          "text": "Évaluation pendant la préformation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#loss-curves-and-training-dynamics",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ", explique comment utiliser les courbes de perte et les mesures de retenue comme preuve d'apprentissage."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-actually-matters",
+      "level": 2,
+      "title": "Qu'est-ce qui compte?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Perte de formation",
+          "kind": "strong"
+        },
+        {
+          "text": " est une alarme de fonctionnement. Enregistrez-la contre les jetons traités et les étapes d'optimisation, ainsi que les identifiants de lots, le mélange source et les changements de calendrier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si elle s'épanouit, ces enregistrements nous aident à étudier les données, un problème numérique ou un changement de recette. La forme de la courbe ne permet pas à elle seule d'identifier la cause."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour étudier une pointe, enregistrez également "
+        },
+        {
+          "text": "les normes de gradient et les événements numériques",
+          "kind": "strong"
+        },
+        {
+          "text": ", y compris la norme avant de couper, la fréquence des coupures, les valeurs non finies et les mises à jour en suspens si le schéma de précision les utilise."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais il n'existe pas de gamme universelle de normes saines indépendamment du modèle, de la réduction des pertes, des lots et de la phase d'entraînement. "
+        },
+        {
+          "text": "Clippage progressif",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#gradient-clipping",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " explique ce que le découpage limite réellement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir si la course utilise bien son temps, enregistrer les jetons globaux par seconde, la durée de l'étape et le temps consacré au calcul, à la communication, aux attentes en matière de données et aux points de contrôle. "
+        },
+        {
+          "text": "débit",
+          "kind": "strong"
+        },
+        {
+          "text": ", dites si la fenêtre inclut les redémarrages et autres temps d'arrêt."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Utilisation des FLOPs du modèle",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou UFM, résume une partie de cette performance. Il compare une estimation des FLOPs de formation utiles du modèle par seconde avec le pic matériel pertinent. La recomputation supplémentaire est exclue du numérateur de travail utile. "
+        },
+        {
+          "text": "Chowdhéry et al., 2022, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2204.02311"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'utilisation des FLOPs matériels peut compter qui a exécuté la recomputation, de sorte que les deux mesures répondent à des questions différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une course hypothétique faire "
+        },
+        {
+          "kind": "math",
+          "text": "10^{15}"
+        },
+        {
+          "text": " modèle utile FLOPs par étape, avec dix GPU chacun coté à "
+        },
+        {
+          "kind": "math",
+          "text": "10^{14}"
+        },
+        {
+          "text": " Les FLOP/s pour la précision choisie, une étape de deux secondes donne 50% MFU. Si l'estimation omet des travaux importants d'attention ou si le dénominateur matériel utilise la mauvaise précision, ce pourcentage est trompeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'activité GPU est une autre mesure encore. Un GPU occupé ne nous dit pas combien de travail utile modèle il a terminé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparer l'exécution avec sa propre base de référence mesurée, puis inspecter les délais par rang lorsque le temps d'étape change. Le profileur de PyTorch peut enregistrer le timing de l'opération, les formes et l'activité mémoire. "
+        },
+        {
+          "text": "PyTorch, profileur",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/profiler.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "when-things-go-wrong",
+      "level": 2,
+      "title": "Quand les choses tournent mal"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que les pics de perte ou une valeur deviennent non-finis. D'abord préserver les identifiants de lots, les commandes, les paramètres d'optimisation et la configuration de précision. Ensuite, localisez la première opération non-finie si possible, et vérifiez si l'anomalie se répète avec ces données et cet état."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La réduction du taux d'apprentissage ou la modification de la précision peuvent être utiles pour le test."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la course échoue plutôt avec un "
+        },
+        {
+          "text": "Erreur hors mémoire",
+          "kind": "strong"
+        },
+        {
+          "text": ", identifiez la répartition de pic et ce qui était en direct à côté. Un micro-lot local plus petit, différentes recomputation ou des limites ajustées de la collection de paramètres s'attaquent à différentes causes. L'accumulation peut préserver le lot efficace prévu après avoir réduit le micro-lot."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si les étapes deviennent plus lentes, comparez les temps de calcul et de communication par rang, l'attente d'entrée et les changements récents du système. Le rang le plus lent peut être d'attendre sur une autre dépendance plutôt que d'avoir un GPU défectueux."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi FALCON distingue les tragglers de calcul des tragglers de communication. "
+        },
+        {
+          "text": "Wu et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2410.12588"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-debugging-mindset",
+      "level": 2,
+      "title": "Le jeu de la débogage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que nous avons un échec suspect, commencez par la plus petite configuration qui peut le tester. Un seul appareil ou un modèle plus petit peut exposer des données, des pertes et des erreurs d'optimisation. Mais il ne peut pas exclure un bug qui n'apparaît que dans un collectif distribué ou à une taille de tenseur particulière."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une vérification utile consiste à vérifier si le modèle peut réduire son objectif sur un petit lot. S'il ne peut pas, inspecter les étiquettes, les cibles décalées, les masques et le débit de gradient."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est un exercice de diagnostic, pas une promesse que chaque modèle réussi s'adaptera à chaque petit ensemble de données sous des paramètres arbitraires. L'approche progressive suit la recette pratique de débogage de Karpathy. "
+        },
+        {
+          "text": "Karpathie, 2019",
+          "kind": "link",
+          "href": "https://karpathy.github.io/2019/04/25/recipe/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, comparez le résultat distribué avec un calcul de référence sur un petit problème. Les opérations fractionnées reconstruisent-elles la même sortie? Est-ce qu'un gradient cumulé pondéré correspond au gradient plein lot dans une tolérance numérique appropriée? Ces vérifications testent la signification du calcul avant d'optimiser sa vitesse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour répéter un essai en panne, enregistrez plus que ses graines initiales. Nous avons besoin des états actuels du générateur de nombre aléatoire, de la position des données, de la configuration et des versions logicielles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les paramètres déterministes peuvent aider à isoler les problèmes, mais PyTorch ne garantit pas des résultats identiques pour les versions, les plateformes ou toutes les opérations. Et changer l'ordre de réduction peut changer l'arrondi en point flottant. "
+        },
+        {
+          "text": "PyTorch, reproductibilité",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/notes/randomness.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque l'un des grades échoue, les autres peuvent signaler des temps d'attente plus tard. Conserver les journaux de tous les grades sous une forme qui peut être cherchée par le temps et par étape, afin que nous puissions trouver le premier échec pertinent et ses dépendances."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "checkpointing-and-fault-tolerance",
+      "level": 1,
+      "title": "Pointage et tolérance aux défauts"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plus tôt, le checkpoint d'activation a échangé la recomputation de mémoire à l'intérieur d'une étape. Un "
+        },
+        {
+          "text": "point de contrôle de la formation",
+          "kind": "strong"
+        },
+        {
+          "text": " résout un problème différent. Il sauve assez d'état persistant pour continuer après l'arrêt du processus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La distinction change à la fois ce que nous stockons et quand nous le stockons. Pour une récupération ordinaire, une limite d'optimiseur-étape propre est plus facile à restaurer qu'une mise à jour partiellement accumulée."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "checkpointing-strategy",
+      "level": 2,
+      "title": "Stratégie de contrôle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'économie de poids du modèle ne suffit pas pour reprendre la même course d'entraînement. Les conseils de contrôle de PyTorch incluent des compteurs d'état et de progrès optimisés ainsi que le modèle. "
+        },
+        {
+          "text": "Modèles PyTorch, Enregistrement et Chargement",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les états de calendrier et de nombre aléatoire affectent ce qui se passe lors de la prochaine mise à jour. Si le prochain lot dépend d'un chargeur de données ou échantillonneur de qualité, conservez sa position aussi. "
+        },
+        {
+          "text": "Face de hugging, Accélérer la gestion de l'État",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/accelerate/en/basic_tutorials/migration"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si le schéma de précision utilise un échelleur de gradient, sauvez son état aussi. "
+        },
+        {
+          "text": "PyTorch, Précision Mixte Automatique, Enregistrement/Reprise",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/recipes/recipes/amp_recipe.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gardez la configuration du modèle, les versions tokenizer et corpus avec les métadonnées de contrôle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À une limite de mise à jour complétée, les gradients peuvent normalement être effacés et omis. Si nous économisons à mi-parcours par accumulation, les gradients accumulés et la position micro-étape deviennent partie intégrante de ce qui doit être récupéré."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc l'estimation de 16 octets pour l'état du modèle en direct n'est pas automatiquement la taille d'un point de contrôle sur disque. Supposons que nous sauvions les paramètres master FP32 et deux moments FP32, que nous reconstruisions les poids de travail 16 bits sur charge et que nous omettions les gradients."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les paramètres 70B, soit 840 Go avant métadonnées. D'autres formats de points de contrôle peuvent conserver plus de copies ou utiliser différentes précisions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comment écrire cet état sans le collecter d'abord sur un appareil? Les points de contrôle rehaussés permettent aux rangs d'écrire leurs parties attribuées. PyTorch Distributed Checkpoint prend en charge l'enregistrement et le chargement parallèles, y compris les formes supportées de resharding temps de charge. "
+        },
+        {
+          "text": "PyTorch, point de contrôle distribué",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais nous devons encore tester la compatibilité avec la configuration que nous avons l'intention de restaurer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si un bloquant prend 30 secondes après toutes les dix minutes de formation utile, il consomme environ 4,8 % de ce cycle de 630 secondes. Une défaillance juste avant le prochain sauvegarde peut perdre près de dix minutes de progrès."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'épargne réduit plus souvent le travail à risque, mais augmente les économies sur les frais généraux."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisissez l'intervalle en utilisant des temps d'enregistrement et de restauration mesurés, des interruptions observées et la quantité de travail qui vaut le risque. Gardez plusieurs points de contrôle validés de sorte qu'un nouvel enregistrement échoué ou incomplet ne supprime pas le point de récupération précédent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'enregistrement Asynchronous peut déplacer certains E/S hors du chemin critique. Mais la mise en scène a besoin de mémoire, et l'écriture doit finir. Un point de contrôle encore copié n'est pas encore un point de récupération durable. "
+        },
+        {
+          "text": "PyTorch, asynchronous check-point",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/recipes/distributed_async_checkpoint_recipe.html"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "automatic-recovery",
+      "level": 2,
+      "title": "Récupération automatique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'économie n'est que la moitié de la récupération. Nous devrions tester le chemin de redémarrage avant de le besoin. Après une défaillance, conserver les diagnostics, obtenir des ressources saines et charger le dernier point de contrôle complet et valide."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si la même erreur de logiciel déterministe se répète, une boucle de redémarrage sans fin ne la corrigera pas. Diagnostiquez plutôt cette défaillance."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comment savoir si un point de contrôle est complet? Vérifiez les shards, métadonnées, comptes de contrôle attendus là où disponibles et une restauration réussie. Marquez-le complet seulement après tous les écrits requis réussissent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le stockage local peut aider à la mise en place, mais cette copie peut ne pas être disponible si son hôte échoue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, vérifiez le compteur de marche repris, le taux d'apprentissage et les identifiants de données suivants. Restaurer un fichier de poids ne permet pas en soi d'établir que la trajectoire d'entraînement reprend comme prévu."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le rapport de Lama 3 décrit les redémarrages et les diagnostics automatiques et signale plus de 90 % de temps d'entraînement efficace durant son instantané de 54 jours malgré les interruptions. Il s'agit d'une mesure opérationnelle de bout en bout, distincte de l'UGM pendant que les GPU fonctionnent. "
+        },
+        {
+          "text": "Grattafiori et al., 2024, Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "hardware-considerations",
+      "level": 1,
+      "title": "Considérations matérielles"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Revenez maintenant aux appareils qui effectuent chaque étape. La mise en page parallèle doit correspondre aux liens qu'elle utilise."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez les différents liens qu'un transfert pourrait utiliser. NVLink de quatrième génération de H100 offre jusqu'à 900 Go/s de bande passante bidirectionnelle agrégée par GPU. Une liaison réseau de 400 Gb/s correspond à 50 Go/s avant les frais de protocole. "
+        },
+        {
+          "text": "NVIDIA, architecture Hopper",
+          "kind": "link",
+          "href": "https://www.nvidia.com/en-us/data-center/technologies/hopper-architecture/"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "NVIDIA, manuel de commutateur QM97XX",
+          "kind": "link",
+          "href": "https://networking-docs.nvidia.com/qm97x0hw/introduction"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces spécifications décrivent différentes zones de liaison, et non le débit mesuré d'un groupe entier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un collectif répété à l'intérieur de chaque couche nécessite des transferts fréquents, si rapides les liens locaux peuvent rendre pratique un groupe tensor-parallèle. Cela aide à expliquer pourquoi ces groupes sont souvent placés dans un domaine d'interconnexion local. Il ne rend pas le parallélisme tensor huit voies universel ou tensor tensor parallèle croisé impossible. Topologie, conflit de liens, taille du message et la quantité de calcul disponible pour recouper toutes les matières."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais la largeur de bande n'est qu'une limite. Certaines opérations sont limitées par le trafic de mémoire, d'autres par le débit arithmétique ou la communication. Les grands multiplicateurs matriciaux peuvent bien utiliser des unités de calcul, alors que les petites opérations par élément ou les shards de faible taille peuvent ne pas être."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le bilan change avec la taille des micro-lots, la longueur de la séquence et l'implémentation du noyau. Le guide de multiplication matricielle de NVIDIA explique cela par l'intensité arithmétique. "
+        },
+        {
+          "text": "NVIDIA, performance des matrices",
+          "kind": "link",
+          "href": "https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La comparaison pratique est le coût et la durée de la charge de travail que nous pouvons réellement exécuter, y compris la capacité de mémoire, le support de la mémoire et du noyau, la communication, le stockage et la récupération."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "conclusion",
+      "level": 1,
+      "title": "Conclusion"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons commencé par un modèle qui ne s'inscrivait pas dans un GPU. La solution était de décider où vit son état, où chaque opération fonctionne et quand les appareils échangent leurs résultats."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le parallélisme des données divise les exemples. Le parallélisme des tensions divise les travaux à l'intérieur des couches. Le parallélisme des pipelines divise la profondeur et planifie les micro-combats. Le remaniement et la recomputation réduisent la pression de mémoire de différentes façons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le système environnant doit ensuite maintenir ce calcul en mouvement. Le chargeur fournit les lots prévus, le contrôle des temps d'exécution repère les défauts numériques et les goulets d'étranglement, et les points de contrôle validés préservent les progrès au fil des interruptions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous n'avons pas besoin de toutes les techniques pour chaque course. Nous avons besoin d'une configuration qui correspond, préserve la mise à jour prévue et fonctionne bien sur le matériel disponible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans le chapitre suivant, "
+        },
+        {
+          "text": "Objectifs avancés de préformation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ", nous changeons le plan de formation au fil du temps en fonction des programmes, des contextes plus longs, de la préformation continue et du raffinement final."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Beaucoup de ces étapes utilisent toujours la même perte de prochain jeton. Ce qui change est les données, le contexte ou le calendrier fournis au système de formation que nous venons de construire."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Grattafiori et al., Le troupeau de modèles de lama 3",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rajbhandari et al., ZeRO: Optimisations de la mémoire vers l'entraînement des modèles de paramètres de Trillion",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.02054"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wu et al., FALCON: Pinpointing and Mitigating Stragglers for Large-Scale Hybrid-Parallel Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2410.12588"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Opérations collectives de la CCNL",
+                "kind": "link",
+                "href": "https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/usage/collectives.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Données distribuées en parallèle",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/notes/ddp.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DeepSpeed, ZeRO",
+                "kind": "link",
+                "href": "https://deepspeed.readthedocs.io/en/latest/zero3.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Commencer par des données entièrement rechardées (FSDP2)",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shoeybi et al., Megatron-LM: Formation de modèles de langage multi-billions utilisant le parallélisme modèle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1909.08053"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Korthikanti et al., Reduce Activation Recomputation in Large Transformer Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.05198"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Huang et al., GPipe: Formation efficace des réseaux neuronaux géants utilisant le parallélisme pipelinier",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1811.06965"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Narayanan et al., Formation efficace de modèles de langage à grande échelle sur les grappes de GPU utilisant Megatron-LM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.04473"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Harlap et al., PipeDream: Formation parallèle rapide et efficace sur les pipelines DNN",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1806.03377"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Paquet Contexte parallèle",
+                "kind": "link",
+                "href": "https://docs.nvidia.com/megatron-core/developer-guide/latest/user-guide/features/context_parallel.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et coll., FlashAttention: Une attention rapide et efficace avec la mémoire avec la connaissance de l'IO",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., L'attention de la bague avec les transformateurs Blockwise pour le contexte quasi infini",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2310.01889"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yang et coll., Contexte Parallélisme pour l'inférence scalable de millions de tonnes",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.01783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Comprendre l'utilisation de la mémoire CUDA",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/torch_cuda_memory.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et coll., Formation de filets profonds avec coût de mémoire sublinéaire",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1604.06174"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, torch.utils.point de contrôle",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/checkpoint.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, DistribuéDataParallel",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.parallel.DistributedDataParallel.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Optimisation du chargement des données dans PyTorch",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/intermediate/intermediate_data_loading_tutorial.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, torch.utils.data",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/data.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chowdhery et al., PaLM: Modélisation du langage de mise à l'échelle avec chemins",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2204.02311"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, torch.profiler",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/profiler.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Karpathy, une recipe pour la formation des réseaux neuraux",
+                "kind": "link",
+                "href": "https://karpathy.github.io/2019/04/25/recipe/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Reproductibilité",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/notes/randomness.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Modèles PyTorch, Enregistrement et Chargement",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de câlin, ajouter une vitesse à votre code",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/accelerate/en/basic_tutorials/migration"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Précision Mixte Automatique",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/recipes/recipes/amp_recipe.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, point de contrôle distribué",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/distributed.checkpoint.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Asynchronous Sauve avec Point de Contrôle Distribué (DCP)",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/recipes/distributed_async_checkpoint_recipe.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Architecture de l'UPG Hopper",
+                "kind": "link",
+                "href": "https://www.nvidia.com/en-us/data-center/technologies/hopper-architecture/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, QM97XX 1U NDR 400Gbps Systèmes de commutateurs à bande infinie Manuel de l'utilisateur",
+                "kind": "link",
+                "href": "https://networking-docs.nvidia.com/qm97x0hw/introduction"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "NVIDIA, Guide de l'utilisateur sur la multiplication des matrices",
+                "kind": "link",
+                "href": "https://docs.nvidia.com/deeplearning/performance/dl-performance-matrix-multiplication/index.html"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "db2fc4e00fdd26af61b845bf70f6436b8f777ca258bcc335f85c116fde589689",
+  "translation": "machine"
+}

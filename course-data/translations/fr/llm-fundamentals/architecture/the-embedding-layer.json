@@ -1,0 +1,1433 @@
+{
+  "id": "llm-fundamentals/architecture/the-embedding-layer",
+  "title": "La couche d'intégration",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En "
+        },
+        {
+          "text": "Tokenisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": ", nous avons transformé le texte en jetons ID. Avec la même "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " vocabulaire, "
+        },
+        {
+          "text": "The cat is",
+          "kind": "code"
+        },
+        {
+          "text": " devient "
+        },
+        {
+          "text": "[976, 9059, 382]",
+          "kind": "code"
+        },
+        {
+          "text": ". Mais ces chiffres n'identifient que les entrées dans un vocabulaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La ID 9059 nous dit quel jeton chercher, dans ce cas "
+        },
+        {
+          "text": " cat",
+          "kind": "code"
+        },
+        {
+          "text": " avec son espace de tête. Il ne nous dit pas comment ce jeton se rapporte à "
+        },
+        {
+          "text": " dog",
+          "kind": "code"
+        },
+        {
+          "text": " ou "
+        },
+        {
+          "text": " kitten",
+          "kind": "code"
+        },
+        {
+          "text": ". Un ID proche ne représente pas nécessairement un mot similaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, notre prochaine étape est de donner à chaque jeton un "
+        },
+        {
+          "text": "vecteur appris",
+          "kind": "strong"
+        },
+        {
+          "text": " que le reste du modèle peut utiliser. C'est ce que fournit le calque d'intégration."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "L'étape d'entrée surlignée contient des jetons et des ancrages de position dans l'architecture GPT originale.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce diagramme suit l'architecture GPT originale. Sa boîte surlignée comprend à la fois des jetons et des emboîtements de position. Ici, nous allons nous concentrer sur la partie jeton, puis prendre position dans le chapitre suivant. La pile 12 couches et la branche de classification des tâches appartiennent à cette configuration historique. "
+        },
+        {
+          "text": "Radford et coll., 2018, figure 1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "one-hot-encoding",
+      "level": 1,
+      "title": "Encodage mono-hotte"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Essayons d'abord une représentation qui ne enregistre que les jetons que nous avons. Ceci s'appelle "
+        },
+        {
+          "text": "encodage à une seule chaleur",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que notre vocabulaire de jouet ait cinq entrées, "
+        },
+        {
+          "text": "[\"The\", \"cat\", \"is\", \"playing\", \".\"]",
+          "kind": "code"
+        },
+        {
+          "text": ", avec des ID de 0 à 4. Ce sont des ID illustratifs, séparés du tokenizer réel ci-dessus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour représenter "
+        },
+        {
+          "text": "The",
+          "kind": "code"
+        },
+        {
+          "text": ", nous faisons un vecteur de longueur cinq, "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " à l'index 0, et remplir les autres positions avec des zéros. "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", les "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " passe à l'index 1."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "\"The\" → [1, 0, 0, 0, 0]\n\"cat\" → [0, 1, 0, 0, 0]",
+      "language": "text"
+    },
+    {
+      "kind": "embed",
+      "title": "Vecteurs à une seule touche pour un vocabulaire de jouet avec cinq entrées, y compris la ponctuation.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela préserve l'identité de chacun des jetons. Mais il donne à chaque paire de jetons distincts la même relation géométrique. Deux vecteurs différents à un seul chaud ont un produit point de zéro et une distance euclidienne de "
+        },
+        {
+          "kind": "math",
+          "text": "\\sqrt{2}"
+        },
+        {
+          "text": ". Changer l'emplacement du "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " ne rend pas "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": " plus proche de "
+        },
+        {
+          "text": "kitten",
+          "kind": "code"
+        },
+        {
+          "text": " que de "
+        },
+        {
+          "text": "airplane",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a aussi un problème de stockage si on écrit chaque entrée. Avec un vocabulaire de 50 000 jetons, chaque vecteur contient 4 999 zéros et un "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": ". Nous pouvons éviter de stocker ces zéros en gardant seulement l'ID symbolique, mais l'ID seul ne fournit toujours pas une représentation apprise."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question est donc de savoir comment transformer cette identité en nombres que le modèle peut ajuster pendant la formation.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "dense-embeddings",
+      "level": 1,
+      "title": "Embedages denses"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A "
+        },
+        {
+          "text": "densément intégré",
+          "kind": "strong"
+        },
+        {
+          "text": " représente chaque jeton avec une liste de longueur fixe de nombres appris. Sa longueur est la "
+        },
+        {
+          "text": "dimension d'intégration",
+          "kind": "strong"
+        },
+        {
+          "text": ", que nous choisissons lors de la conception du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Par exemple, nous pourrions remplacer un vecteur à une chaleur de 50 000 entrées par un vecteur contenant 512 valeurs apprises. Les chiffres ci-dessous sont illustratifs."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "One-hot representation with 50,000 entries\n\"cat\" → [0, 0, 0, ..., 1, ..., 0, 0, 0]\n\nDense embedding with 512 entries\n\"cat\" → [0.2, -0.5, 0.8, ..., 0.3]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Contrairement aux zéros et aux zéros fixes, ces valeurs peuvent changer au fur et à mesure que le modèle apprend. Les jetons utilisés de façon similaire peuvent développer des similarités utiles dans leurs représentations. L'apprentissage de tels vecteurs conjointement avec un modèle de langue est l'idée derrière les représentations de mots distribués dans "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il n'y a rien de obligatoire environ 512. Le papier original du transformateur appelle cette largeur "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\text{model}}"
+        },
+        {
+          "text": ", qui donne également le nombre de valeurs dans chaque jeton embarquant. "
+        },
+        {
+          "text": "de base",
+          "kind": "strong"
+        },
+        {
+          "text": " utilisation du modèle "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\text{model}} = 512"
+        },
+        {
+          "text": ", pendant la période "
+        },
+        {
+          "text": "gros",
+          "kind": "strong"
+        },
+        {
+          "text": " Utilisations de configuration "
+        },
+        {
+          "kind": "math",
+          "text": "d_{\\text{model}} = 1024"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Vaswani et consorts, tableau 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/1706.03762v7#S6.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le plus grand, "
+        },
+        {
+          "text": "175 milliards de paramètres GPT-3",
+          "kind": "strong"
+        },
+        {
+          "text": " Les dimensions utilisées sont 12 288. Il s'agit de configurations de modèles différentes, et non d'une largeur unique utilisée par tous les transformateurs. "
+        },
+        {
+          "text": "Brown et al., tableau 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.T1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Que représentent ces dimensions? Pour chaque jeton, le modèle apprend une valeur numérique sur chaque dimension. Nous n'affectons pas normalement une coordonnée à la « taille » et une autre à la « fureur ». L'information utile peut être répartie entre plusieurs coordonnées, et les axes individuels n'ont pas besoin d'avoir des significations simples lisibles par l'homme. "
+        },
+        {
+          "text": "Park et al., 2017",
+          "kind": "link",
+          "href": "https://aclanthology.org/D17-1041/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "understanding-visualizing-dimensions",
+      "level": 2,
+      "title": "Comprendre et visualiser les dimensions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le mot \"dimension\" peut sembler plus compliqué que l'idée sous-jacente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur un graphique bidimensionnel, nous avons une axe des x et une axe des y. Si nous choisissons le vecteur illustratif "
+        },
+        {
+          "kind": "math",
+          "text": "[5, -0.2]"
+        },
+        {
+          "text": " pour "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", son point d'arrivée se situe à cinq unités à droite et à 0,2 unité en bas."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Un vecteur illustratif bidimensionnel, avec un point final à 5, -0,2.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un vecteur 512-dimensionnel fonctionne de la même façon mathématiquement. Il a 512 coordonnées plutôt que deux. Nous ne pouvons pas dessiner tous ces axes, mais le modèle peut encore calculer avec les nombres."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour faciliter la proximité, nous allons utiliser un exemple séparé, construit à la main. Nous nommerons ses deux axes \"Vivre\" et \"Mécanique\" et choisirons nous-mêmes ces valeurs."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Cat       [0.95, 0.02]\nDog       [0.97, 0.04]\nAirplane  [0.01, 0.85]",
+      "language": "text"
+    },
+    {
+      "kind": "embed",
+      "title": "Les mêmes trois vecteurs tracés. Chat et chien atterrissent presque sur l'autre, tandis que l'avion est loin.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, chat et chien sont à proximité parce que les deux coordonnées sont similaires. L'avion est plus loin. Ceci montre comment une liste de nombres peut représenter des différences entre les éléments."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les noms et les coordonnées de l'axe sont des choix d'enseignement. Un modèle formé apprend ses propres valeurs par la tâche de prédiction. Les vecteurs proches peuvent révéler des modèles utiles, mais la distance seule n'explique pas tout ce que le modèle fait avec eux."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-embedding-matrix",
+      "level": 1,
+      "title": "La matrice d'assemblage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant que nous avons l'idée d'un vecteur, comment un jeton ID sélectionne-t-il un vecteur?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calque d'intégration est un "
+        },
+        {
+          "text": "tableau de recherche",
+          "kind": "strong"
+        },
+        {
+          "text": ", stocké comme une matrice. Pensez-y comme un tableur avec une ligne par entrée de vocabulaire et une colonne par coordonnée d'intégration."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si le vocabulaire contient "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " entrées et chaque embarquation a "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " coordonnées, la matrice "
+        },
+        {
+          "kind": "math",
+          "text": "E"
+        },
+        {
+          "text": " a une forme "
+        },
+        {
+          "kind": "math",
+          "text": "V \\times d"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "E \\in \\mathbb{R}^{V \\times d}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le symbole "
+        },
+        {
+          "kind": "math",
+          "text": "\\mathbb{R}"
+        },
+        {
+          "text": " signifie que les entrées sont des nombres réels, représentés par des formats numériques tels que le point flottant dans l'implémentation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour l'identification des jetons "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", nous récupérons la ligne "
+        },
+        {
+          "kind": "math",
+          "text": "E[i]"
+        },
+        {
+          "text": ".xs commence à zéro, donc ID 1 sélectionne la deuxième ligne. Dans notre vocabulaire de jouet à cinq entrées, c'est la ligne pour "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ". Cette recherche est l'opération implémentée par un calque d'intégration. "
+        },
+        {
+          "text": "Implémentation de PyTorch",
+          "kind": "link",
+          "href": "https://github.com/pytorch/pytorch/blob/main/torch/nn/modules/sparse.py"
+        },
+        {
+          "text": "\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La recherche elle-même. Token ID 1 sélectionne la ligne 1, qui est le vecteur d'intégration pour le chat. Les valeurs sont indicatives.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le chiffre utilise le vocabulaire de cinq entrées de jouets donc chaque ligne correspond à la page, et ses valeurs sont des exemples plutôt que des poids tirés d'un modèle formé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons mis un codage à chaud à part comme un gaspillage, mais il n'a jamais été faux. C'était une façon plus lente d'écrire la même opération."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez "
+        },
+        {
+          "text": "cat",
+          "kind": "code"
+        },
+        {
+          "text": ", qui est ID 1 dans notre vocabulaire de jouet. Sa ligne à une chaud a la forme "
+        },
+        {
+          "kind": "math",
+          "text": "1 \\times V"
+        },
+        {
+          "text": ", cinq entrées ici, avec le "
+        },
+        {
+          "text": "1",
+          "kind": "code"
+        },
+        {
+          "text": " en position 1."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "h_1 = [0, 1, 0, 0, 0]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Multiplier cette ligne par le poids de la table chaque ligne de "
+        },
+        {
+          "kind": "math",
+          "text": "E"
+        },
+        {
+          "text": " par son entrée correspondante."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Chaque ligne de E pondérée par sa valeur correspondante de h. Quatre sont multipliées par zéro et tombent, donc la ligne 1 est tout ce qui reste.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quatre rangées disparaissent et une survit, donc ce qui sort est la rangée 1. Il en va de même pour n'importe quelle identification."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "h_i E = E[i]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi les papiers décrivent souvent le calque d'intégration comme une matrice se multiplier même si les index d'implémentation dans la table au lieu. C'est aussi pourquoi nous pouvons sauter le vecteur d'une chaleur, puisque construire une rangée de nombres "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " qui est presque tous zéros ne nous gagne rien."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il explique également comment la table est formée du tout. Un index dans un tableau n'est pas évidemment quelque chose que vous pouvez différencier, mais une matrice est les multiplicateurs. "
+        },
+        {
+          "kind": "math",
+          "text": "h_i E"
+        },
+        {
+          "text": " fait le gradient bien défini. Et parce que "
+        },
+        {
+          "kind": "math",
+          "text": "h_i"
+        },
+        {
+          "text": " est zéro partout sauf la position "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": ", ligne seulement "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": " prend un gradient de ce jeton, donc une étape d'entraînement fait glisser les ancrages des jetons qui sont réellement apparus et laisse le reste de la table seul."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une entrée de jetons "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": ", nous recherchons des lignes "
+        },
+        {
+          "kind": "math",
+          "text": "n"
+        },
+        {
+          "text": " et les conservons en ordre de séquence. Le résultat a la forme "
+        },
+        {
+          "kind": "math",
+          "text": "n \\times d"
+        },
+        {
+          "text": ". Nous avons encore un vecteur par position de jeton."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La même identité pour une séquence entière. \"Le chat est\" est ids 0, 1 et 2, donc trois lignes à une chaleur sélectionnent trois lignes de E, dans l'ordre.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La table elle-même peut être grande. En utilisant la largeur GPT-3 175B de 12.288 et son vocabulaire GPT-2 de 50,257 entrées donne"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "50{,}257 \\times 12{,}288 = 617{,}558{,}016"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est à propos de "
+        },
+        {
+          "text": "617,6 millions de paramètres",
+          "kind": "strong"
+        },
+        {
+          "text": " dans la table d'intégration des jetons. Ce nombre exclut les ancrages de position. "
+        },
+        {
+          "text": "Architecture GPT-3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2005.14165v4#S2.T1"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Définition du vocabulaire GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py#L26"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-embeddings-learn-meaning",
+      "level": 1,
+      "title": "Comment s'enrôler \"apprendre\" signifie"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous ne codisons pas manuellement les valeurs d'intégration. Lorsque vous entraînez un modèle à partir de zéro, la table commence par des valeurs aléatoires. Elle est alors mise à jour avec les autres paramètres d'entraînement. "
+        },
+        {
+          "text": "GPT-2 initialisation d'intégration",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L154-L155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour un modèle de langue de style GPT, l'objectif de formation est la prédiction suivante. "
+        },
+        {
+          "text": "perte",
+          "kind": "strong"
+        },
+        {
+          "text": " mesure la comparaison de la distribution prévue avec la cible. "
+        },
+        {
+          "text": "Défaut de propagation",
+          "kind": "strong"
+        },
+        {
+          "text": " calcule les gradients, et la "
+        },
+        {
+          "text": "optimiser",
+          "kind": "strong"
+        },
+        {
+          "text": " utilise ces gradients pour mettre à jour les paramètres, y compris les emboîtements. C'est la boucle de formation que nous avons introduite dans le "
+        },
+        {
+          "text": "Présentation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une mise à jour peut encore être utile lorsque la prédiction la plus élevée de probabilité est correcte. La perte dépend également de la probabilité que le modèle attribué à cette réponse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez ces phrases."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"Le "
+              },
+              {
+                "text": "chat",
+                "kind": "strong"
+              },
+              {
+                "text": " s'assit sur le tapis.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"Le "
+              },
+              {
+                "text": "chien",
+                "kind": "strong"
+              },
+              {
+                "text": " s'assit sur le tapis.\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"Le "
+              },
+              {
+                "text": "avion",
+                "kind": "strong"
+              },
+              {
+                "text": " vola dans le ciel.\""
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les chats et les chiens se trouvent dans des environnements similaires ici. Dans de nombreux cas, des similitudes utiles entre leurs représentations peuvent aider le modèle à réutiliser ce qu'il apprend. Les éléments qui y sont intégrés changent par leur contribution à la perte de prédiction. "
+        },
+        {
+          "text": "Bengio et al., 2003",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il faut aussi distinguer les "
+        },
+        {
+          "text": "intégration des entrées",
+          "kind": "strong"
+        },
+        {
+          "text": " des représentations produites plus tard dans le modèle. Avec les paramètres fixés, le même identifiant de jeton sélectionne à chaque fois le même vecteur d'entrée. Les couches de calques plus tard combinent les informations des jetons environnants auxquels ils sont autorisés à s'adresser, de sorte que leurs représentations dépendent du contexte. "
+        },
+        {
+          "text": "Mise en œuvre du modèle GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L157-L165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Certains ancrages de mots formés présentent également des relations approximatives qui peuvent être explorées par "
+        },
+        {
+          "text": "arithmétique vectorielle",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "v(\\text{king}) - v(\\text{man}) + v(\\text{woman}) \\approx v(\\text{queen})"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "v(w)"
+        },
+        {
+          "text": " signifie le vecteur pour mot "
+        },
+        {
+          "kind": "math",
+          "text": "w"
+        },
+        {
+          "text": ". L'idée est que le décalage de l'homme au roi peut ressembler au décalage de la femme à la reine. Ces régularités ont été étudiées dans des modèles de mot-vecteur, y compris le travail de "
+        },
+        {
+          "text": "Mikolov et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/1301.3781"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour évaluer une analogie, nous calculons le vecteur de résultat et le comparons aux vecteurs de mot candidats. Mikolov et ses collègues ont utilisé la similitude cosine, qui compare les directions vectorielles, et exclu les trois mots d'entrée des réponses candidates. Il n'est pas garanti pour chaque mot embarquant ou LLM."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple interactif ci-dessous utilise "
+        },
+        {
+          "text": "vectoriaux tridimensionnels à main",
+          "kind": "strong"
+        },
+        {
+          "text": ". Ses coordonnées font fonctionner exactement les années précédentes, afin que nous puissions suivre l'addition et la soustraction. Il illustre la géométrie, pas le résultat de la formation d'un modèle de langue ou de la recherche d'un vocabulaire appris. Il exécute king - man + woman en premier. Ensuite, choisissez une équation et appuyez sur rush. Vous pouvez glisser pour tourner la scène et faire défiler pour zoomer."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les vecteurs de mots manuels en trois dimensions, avec les vecteurs d'une analogie ajoutée et soustraite pas à pas de l'origine",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le vecteur du premier mot commence à l'origine. Le mot soustrait apparaît dans sa propre direction d'abord et retourne ensuite, parce que soustraire un vecteur est le même que d'ajouter son négatif. La dernière flèche, tirée de l'origine, est la somme des trois."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il se pose exactement sur la réponse parce que les coordonnées ont été choisies de sorte que chaque paire diffère par le même décalage, comme l'homme au roi et la femme à la reine. Appris embarque seulement approximativement cela, c'est pourquoi l'étape de comparaison ci-dessus est nécessaire."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "recap-and-the-missing-piece",
+      "level": 1,
+      "title": "Récapitulation et pièce manquante"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Relier les deux étapes que nous avons couvertes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 1. Le texte devient des ID jeton.",
+          "kind": "strong"
+        },
+        {
+          "text": " Le tokenizer divise l'entrée en pièces et les map aux entrées de vocabulaire. La figure suivante utilise le vocabulaire de GPT-2, de sorte que ses IDs diffèrent de la "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " Les marqueurs de l'espace de tête font partie des pièces de jeton affichées.\n "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Exemple de tokenisation GPT-2 vérifié. Les bots rendent visible les espaces de tête.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Étape 2. Chaque ID sélectionne un vecteur d'intégration.",
+          "kind": "strong"
+        },
+        {
+          "text": " Nous récupérons une ligne par jeton dans la table apprise. Les valeurs ci-dessous sont illustratives."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Valeurs d'intégration illustrées, et non des mesures à partir d'un modèle formé.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant une séquence de vecteurs. Mais la recherche seule n'ajoute pas un signal explicite indiquant chaque jeton où il se produit."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Considérez les deux phrases."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"Les "
+              },
+              {
+                "text": "chat",
+                "kind": "strong"
+              },
+              {
+                "text": " J'ai mangé la "
+              },
+              {
+                "text": "souris",
+                "kind": "strong"
+              },
+              {
+                "text": ".\""
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "\"Les "
+              },
+              {
+                "text": "souris",
+                "kind": "strong"
+              },
+              {
+                "text": " J'ai mangé la "
+              },
+              {
+                "text": "chat",
+                "kind": "strong"
+              },
+              {
+                "text": ".\""
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'échange de chat et de souris change l'ordre de leurs vecteurs. Les deux séquences d'entrée sont donc différentes. Cependant, la recherche donne à chaque jeton le même vecteur où qu'il apparaisse."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une façon de fournir des informations de position, utilisée par GPT-2, est d'ajouter un vecteur de position appris à chaque position de jeton. Si l'ID de jeton "
+        },
+        {
+          "kind": "math",
+          "text": "i_p"
+        },
+        {
+          "text": " se produit à la position "
+        },
+        {
+          "kind": "math",
+          "text": "p"
+        },
+        {
+          "text": ", son vecteur d'entrée est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "x_p = E[i_p] + P[p]"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "E[i_p]"
+        },
+        {
+          "text": " est le jeton embarquant et "
+        },
+        {
+          "kind": "math",
+          "text": "P[p]"
+        },
+        {
+          "text": " est le vecteur de position. "
+        },
+        {
+          "kind": "math",
+          "text": "d"
+        },
+        {
+          "text": " Les coordonnées sont alors ajoutées par coordonnées. Cet ajout se produit séparément à chaque position. Nous n'ajoutons pas tous les jetons ensemble dans un vecteur de phrase. "
+        },
+        {
+          "text": "Mise en œuvre du modèle GPT-2",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py#L157"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les autres architectures gèrent la position différemment. Par exemple, les ancrages de position rotatifs appliquent des rotations dépendantes de la position dans l'attention. Nous allons explorer ces choix dans "
+        },
+        {
+          "text": "Encodage positionnel",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Su et al., RoFormer",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bengio et al., Un modèle de langage probabiliste neuronal",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume3/bengio03a/bengio03a.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Mikolov et al., Efficientestimation des représentations de mots dans l'espace vectoriel",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1301.3781"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et coll., L'attention est tout ce dont vous avez besoin",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Améliorer la compréhension linguistique par une préformation génératrice",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Park et al., Représentations vectorielles par rotation et leur interprétabilité",
+                "kind": "link",
+                "href": "https://aclanthology.org/D17-1041/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, mise en œuvre du modèle GPT-2",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ressources suivantes fournissent des explications complémentaires."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le participant annoté",
+                "kind": "link",
+                "href": "https://nlp.seas.harvard.edu/annotated-transformer/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "La couche d'intégration",
+                "kind": "link",
+                "href": "https://medium.com/@hunter-j-phillips/the-embedding-layer-27d9c980d124"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "4f0157006fdeb0ce98223d2d44f51e58bc926aff08b109fe2978e8b6f0861291",
+  "translation": "machine"
+}

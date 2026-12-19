@@ -1,0 +1,65 @@
+{
+  "sourceDigest": "ec3ca3239667ec0f12e1699eb9d4a942c97772c765091f10cb129d66efb0e517",
+  "figures": [
+    {
+      "id": "fig_llamaarch",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "jetons texte d'entrée",
+        "jeton emboîte",
+        "couche 1",
+        "l'auto-attention",
+        "réseau de flux",
+        "⋮",
+        "dernière couche",
+        "l'auto-attention",
+        "réseau de flux",
+        "sortie jeton suivant",
+        "décodage autorégressif",
+        "La structure globale de Lama 3, un transformateur dense qui prédit le jeton suivant. Chaque couche a l'auto-attention et un réseau de flux, et la génération alimente chaque jeton nouveau retour dans."
+      ],
+      "controls": [],
+      "language": "fr"
+    },
+    {
+      "id": "llama3_layout",
+      "captured": true,
+      "graphics": [
+        "5b8514404c29419d47c14ec2ea0501c35ef989c994bcc533c41b808579e5de89.svg"
+      ],
+      "lines": [
+        "Un cluster, trois mises en page",
+        "Contexte 8K, 8 192 GPU",
+        "Contexte 8K, 16 384 GPU",
+        "128K contexte, 16 384 GPU",
+        "TB 8",
+        "×",
+        "CP 1",
+        "×",
+        "PP 16",
+        "×",
+        "DB 128",
+        "= 16,384 GPUs",
+        "séquences par étape",
+        "16 per replica × 128 replicas =",
+        "2,048",
+        "jetons par étape",
+        "2,048 × 8,192 =",
+        "16,777,216",
+        "régime déclaré",
+        "400",
+        "TFLOP/s par GPU,",
+        "41%",
+        "MFU",
+        "TP 8, CP 1, PP 16, DP 128, 16 384 GPU. 2 048 séquences de 8 192 jetons par étape, 16 777 216 jetons. 400 TFLOP/s par GPU, 41 % MFU."
+      ],
+      "controls": [
+        "8K context, 8,192 GPUs",
+        "8K context, 16,384 GPUs",
+        "128K context, 16,384 GPUs"
+      ],
+      "language": "fr"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "advanced/distillation/chapter-quiz",
+  "title": "Chapter quiz",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "What information can soft teacher targets provide that a one-hot hard label cannot?",
+      "choices": [
+        "Additional ground-truth labels created by the optimizer",
+        "A complete copy of the student's learned weights",
+        "A guarantee that the student has the teacher's capacity",
+        "The teacher's relative probabilities for plausible alternatives"
+      ],
+      "expected": 6
+    }
+  ]
+}

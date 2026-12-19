@@ -1,0 +1,1898 @@
+{
+  "id": "llm-fundamentals/post-training/supervised-fine-tuning",
+  "title": "Supervised Fine-Tuning",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "the previous chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ", we put together a small fine-tuning experiment. We chose a conversation format, loaded demonstration data, and decided whether to update the whole model or train adapters."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But a working training loop leaves an important question unanswered. What should those demonstrations teach?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supervised fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": ", or SFT, trains the model on examples of the responses we want it to produce. InstructGPT, for example, used human-written demonstrations before collecting comparisons for preference training. The demonstrations already expressed choices about helpfulness and appropriate behavior. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So choosing demonstrations means deciding what we want the model to learn from them. We will start with the training targets, then follow that choice through the dataset and into evaluation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-superficial-alignment-hypothesis",
+      "level": 1,
+      "title": "The Superficial Alignment Hypothesis"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before choosing those targets, it helps to ask how much the model can already do. After all, SFT begins with a pretrained model. How much can a small set of demonstrations change its behavior?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "LIMA",
+          "kind": "strong"
+        },
+        {
+          "text": " study fine-tuned a 65B-parameter LLaMA model on 1,000 selected examples. The authors proposed the "
+        },
+        {
+          "text": "Superficial Alignment Hypothesis",
+          "kind": "strong"
+        },
+        {
+          "text": ", which suggests that much of a model's knowledge and capability comes from pretraining, while alignment training teaches how to present it. "
+        },
+        {
+          "text": "Zhou et al., 2023, Sections 1 and 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.11206"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But that result leaves room for a much broader role for SFT. The hypothesis comes from a particular experiment, so it does not establish that SFT can only change style or that 1,000 examples will suffice for every model and task. The Llama 3 report, for instance, describes post-training data designed to improve coding and reasoning as well as conversation. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the demonstrations we need will depend on what our model can already do and what we want to teach it. Whether we begin with a small set or a larger mixture, we still have to decide which parts of each example the model should learn to predict."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "instruction-masking",
+      "level": 1,
+      "title": "Instruction Masking"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To make that choice, let’s return to the next-token cross-entropy we studied in "
+        },
+        {
+          "text": "Training the Stack",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". SFT can use that same objective. But once our example becomes a conversation, we have another choice to make. Which token predictions should contribute to the loss?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Overview used the full conversation, excluding padding. Here we will follow what changes when we score only the response. "
+        },
+        {
+          "text": "Hugging Face, SFT Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "text": "instruction masking",
+          "kind": "strong"
+        },
+        {
+          "text": ", the prompt remains visible to the model, but its tokens are excluded as prediction targets. The loss scores selected assistant-response tokens instead. In PyTorch cross-entropy, the default ignored-target value is "
+        },
+        {
+          "text": "-100",
+          "kind": "code"
+        },
+        {
+          "text": ". It belongs in the labels, not in the model's input token IDs. "
+        },
+        {
+          "text": "PyTorch, CrossEntropyLoss",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can make that distinction visible with a small example. The token IDs below are invented, and each displayed item is one toy token. These are not Gemma tokenization results."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "tokens = [\"<bos>\", \"<user>\", \"2+2?\", \"<assistant>\", \"4\", \"<end>\", \"<pad>\"]\ninput_ids = list(range(len(tokens)))\nscore_target = [False, False, False, False, True, True, False]\nlabels = [\n    token_id if should_score else -100\n    for token_id, should_score in zip(input_ids, score_target)\n]\n\nassert any(label != -100 for label in labels[1:])\nprint(input_ids)\nprint(labels)",
+      "language": "python"
+    },
+    {
+      "kind": "code",
+      "value": "[0, 1, 2, 3, 4, 5, 6]\n[-100, -100, -100, -100, 4, 5, -100]",
+      "language": "text"
+    },
+    {
+      "kind": "embed",
+      "title": "The toy example as input tokens and labels. The prompt tokens stay in the input with labels of -100, while the answer and the end marker carry labels. Each is predicted from the position before it, and the padding label is ignored.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now look at the two lists together. The labels stay aligned with the input IDs, even though we are predicting the next token. During causal loss computation, the prediction at the assistant prefix is compared with the target "
+        },
+        {
+          "text": "4",
+          "kind": "code"
+        },
+        {
+          "text": ", and the next prediction with "
+        },
+        {
+          "text": "<end>",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The causal loss implementation handles that one-token shift. So we keep the stored labels in place rather than shifting them again ourselves. "
+        },
+        {
+          "text": "Hugging Face, Causal language-model loss implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/transformers/blob/v5.18.0/src/transformers/loss/loss_utils.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And notice that the end marker is a target too. Learning how to finish an answer is part of the behavior we want."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the prompt still matters to that answer. Masking its targets does not prevent the answer loss from updating computations that used the prompt. In other words, the mask selects the errors we score, not which context the model can read. "
+        },
+        {
+          "text": "Hugging Face, Causal language-model loss implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/transformers/blob/v5.18.0/src/transformers/loss/loss_utils.py"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-data-collator",
+      "level": 2,
+      "title": "The Data Collator"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the toy example, we chose the labels by hand. For the training run, dataset preparation and the "
+        },
+        {
+          "text": "data collator",
+          "kind": "strong"
+        },
+        {
+          "text": " turn those choices into batches. In the TRL 1.14.1 implementation used in the Overview, preparation constructs labels and masks, and the collator pads the sequences while keeping padding labels ignored. "
+        },
+        {
+          "text": "Hugging Face, SFTTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/sft_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The masking option depends on how we organize the example. For a prompt-completion dataset, "
+        },
+        {
+          "text": "completion_only_loss=True",
+          "kind": "code"
+        },
+        {
+          "text": " selects completion targets. For conversational data, "
+        },
+        {
+          "text": "assistant_only_loss=True",
+          "kind": "code"
+        },
+        {
+          "text": " selects assistant spans. If we want to supervise only the final reply, we can place the earlier conversation in "
+        },
+        {
+          "text": "prompt",
+          "kind": "code"
+        },
+        {
+          "text": " and that reply in "
+        },
+        {
+          "text": "completion",
+          "kind": "code"
+        },
+        {
+          "text": ", then use completion-only loss. "
+        },
+        {
+          "text": "Hugging Face, SFT Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For that assistant-only option to work, the template needs generation markers that identify the assistant spans. TRL can supply compatible training versions for recognized templates, including Gemma 3's. But the template also determines which boundaries are included, so we still need to inspect the prepared labels. "
+        },
+        {
+          "text": "Hugging Face, Training template utilities",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/chat_template_utils.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The same check we made in the toy example now becomes useful on real data. Before training, decode the tokens whose labels are not "
+        },
+        {
+          "text": "-100",
+          "kind": "code"
+        },
+        {
+          "text": ". We should see the intended responses and ending markers, with at least some targets remaining after truncation. And for a multi-turn conversation, we need to inspect every assistant turn that should be scored. That lets us see whether the prepared batch actually matches the behavior we intended to teach."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-sft-data-looks-like",
+      "level": 1,
+      "title": "What SFT Data Looks Like"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now know how to choose the targets. The next question is how to store the demonstrations without losing the boundaries between instructions, context, and responses."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-formats",
+      "level": 2,
+      "title": "Data Formats"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "Alpaca format",
+          "kind": "strong"
+        },
+        {
+          "text": " separates "
+        },
+        {
+          "text": "instruction",
+          "kind": "code"
+        },
+        {
+          "text": ", optional "
+        },
+        {
+          "text": "input",
+          "kind": "code"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "output",
+          "kind": "code"
+        },
+        {
+          "text": ". Those fields describe the example before a template turns it into model input. The original Alpaca release used different prompt templates depending on whether the input field was empty. "
+        },
+        {
+          "text": "Stanford, Alpaca repository",
+          "kind": "link",
+          "href": "https://github.com/tatsu-lab/stanford_alpaca"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " For example, we could write the following demonstration. It is an illustrative row, not a quoted dataset record."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "{\n  \"instruction\": \"Sort these words alphabetically. Return only the sorted words.\",\n  \"input\": \"pear, apple, banana\",\n  \"output\": \"apple, banana, pear\"\n}",
+      "language": "json"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here are two rows from the released dataset, one without an input and one with. "
+        },
+        {
+          "text": "Stanford, Alpaca dataset",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/tatsu-lab/alpaca"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "instruction",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "input",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "output",
+              "kind": "code"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "What is the capital of France?"
+            }
+          ],
+          [
+            {
+              "text": "(empty)",
+              "kind": "em"
+            }
+          ],
+          [
+            {
+              "text": "The capital of France is Paris."
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Identify the odd one out."
+            }
+          ],
+          [
+            {
+              "text": "Twitter, Instagram, Telegram"
+            }
+          ],
+          [
+            {
+              "text": "Telegram"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The dataset also stores a rendered "
+        },
+        {
+          "text": "text",
+          "kind": "code"
+        },
+        {
+          "text": " column. For the second row, it holds the template filled in with all three fields."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Below is an instruction that describes a task, paired with an input that provides further context. Write a response that appropriately completes the request.\n\n### Instruction:\nIdentify the odd one out.\n\n### Input:\nTwitter, Instagram, Telegram\n\n### Response:\nTelegram",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we have two forms of the same example. The fields keep its parts separate, while the rendered text puts them into a template. This is why choosing a storage schema and choosing a model's chat template are separate decisions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now suppose our sorting request has a follow-up. We need to preserve the sequence of messages as well as the individual instruction and response. The following illustrative example does that with the "
+        },
+        {
+          "text": "messages",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "role",
+          "kind": "code"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "content",
+          "kind": "code"
+        },
+        {
+          "text": " structure supported by TRL and used in the Overview. "
+        },
+        {
+          "text": "Hugging Face, Dataset formats and types",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "{\n  \"messages\": [\n    {\"role\": \"user\", \"content\": \"Sort these words alphabetically: pear, apple, banana.\"},\n    {\"role\": \"assistant\", \"content\": \"apple, banana, pear\"},\n    {\"role\": \"user\", \"content\": \"Now reverse that order.\"},\n    {\"role\": \"assistant\", \"content\": \"pear, banana, apple\"}\n  ]\n}",
+      "language": "json"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, “that order” refers back to the first answer. Keeping the turns together preserves the context needed to interpret the follow-up. The chat template then supplies the model-specific role and turn markers, as we saw in "
+        },
+        {
+          "text": "Chat Templates",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview#chat-templates",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ". So a JSON key such as "
+        },
+        {
+          "text": "role",
+          "kind": "code"
+        },
+        {
+          "text": " describes the message in our stored data, but is not itself a special token. "
+        },
+        {
+          "text": "Hugging Face, Chat templates",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/chat_templating"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sources-of-instruction-data",
+      "level": 2,
+      "title": "Sources of Instruction Data"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the format in place, we can turn to the demonstrations that will fill it. There are several ways to obtain them, and each tells us something about how an example was created. We still have to inspect whether its answer is correct and useful. These sources can also overlap, since a task collection may combine human and synthetic examples."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One way to target a desired behavior directly is to use "
+        },
+        {
+          "text": "human-written data",
+          "kind": "strong"
+        },
+        {
+          "text": ". No Robots contains 10,000 examples created by annotators. OpenAssistant used community contributions, including rankings, to build conversation trees. Neither process makes every response a perfect target automatically. "
+        },
+        {
+          "text": "Hugging Face, No Robots dataset",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/HuggingFaceH4/no_robots"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Kopf et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2304.07327"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also ask a model to generate instructions, responses, or both. This gives us "
+        },
+        {
+          "text": "synthetic data",
+          "kind": "strong"
+        },
+        {
+          "text": ". Alpaca released 52,000 demonstrations generated using "
+        },
+        {
+          "text": "text-davinci-003",
+          "kind": "code"
+        },
+        {
+          "text": ". Self-Instruct also shows that the generator need not be a separate, stronger teacher. We will examine that process below. "
+        },
+        {
+          "text": "Stanford, Alpaca repository",
+          "kind": "link",
+          "href": "https://github.com/tatsu-lab/stanford_alpaca"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Wang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.10560"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Another starting point is the requests people already bring to a model. These "
+        },
+        {
+          "text": "user conversations",
+          "kind": "strong"
+        },
+        {
+          "text": " can reveal requests that dataset designers would not have written themselves. WildChat collected consenting users' interactions with models and applied filtering and de-identification. That collection process is part of the dataset's provenance, alongside the model that supplied each response. "
+        },
+        {
+          "text": "Zhao et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.01470"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "WildChat dataset card",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/allenai/WildChat-1M"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And when we already have tasks we want the model to handle, "
+        },
+        {
+          "text": "task collections",
+          "kind": "strong"
+        },
+        {
+          "text": " offer a way to turn them into instructions. The Flan Collection studied mixtures of tasks and prompt formats for instruction tuning. This offers a way to add targeted coverage, although benchmark-style tasks and open-ended conversation ask different things of a model. "
+        },
+        {
+          "text": "Longpre et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2301.13688"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the source gives us a starting point for inspection. When choosing among these datasets, look at actual rows. Ask whether the prompt is clear, whether the response satisfies it, and whether the source permits the intended use. Keep source information with the examples so that later filtering and evaluation can trace problems back to their origin."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "quality-vs-quantity",
+      "level": 1,
+      "title": "Quality vs. Quantity"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once we start combining these sources, the number of examples can grow quickly. But that count only tells us how many demonstrations we have. To decide whether we need more, we have to ask what they cover."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can return to LIMA to see why that distinction matters. Its separate 7B ablations favored response quality and prompt diversity, while gains from increasing a fixed source's size plateaued. This is evidence about those data and evaluations, not a universal limit on useful dataset size. "
+        },
+        {
+          "text": "Zhou et al., 2023, Section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.11206"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But careful selection can also be part of a much larger recipe. Tulu 3 developed its SFT mixture through experiments on target capabilities. So the choice is how to combine curation and scale for the behaviors we want to teach. "
+        },
+        {
+          "text": "Lambert et al., 2024, Sections 4.1.2 and 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our own experiment, a useful starting point is a set we can inspect closely. If held-out failures show that it lacks follow-up questions or examples with several constraints, add those cases and test again. Duplicating familiar examples would increase the count without supplying the missing coverage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "When those failures reveal a gap, we have a reason to generate more data and a clearer idea of what the new demonstrations should add."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "synthetic-data-generation",
+      "level": 1,
+      "title": "Synthetic Data Generation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With that gap in mind, we can ask a model to propose new demonstrations. But generating an example is only the first part of the process. We still need to decide whether its response is something we want our model to learn."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The methods below approach these two decisions in different ways. Some change the instructions, while others keep the prompt and select among possible answers."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "self-instruct",
+      "level": 2,
+      "title": "Self-Instruct"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "One way to build that pool of candidates is to begin with a small set of tasks. "
+        },
+        {
+          "text": "Self-Instruct",
+          "kind": "strong"
+        },
+        {
+          "text": " starts from 175 seed tasks and uses a language model to propose instructions and generate instances. Filtering removes examples that fail its validity or similarity checks, and accepted tasks expand the pool used for further generation. "
+        },
+        {
+          "text": "Wang et al., 2022, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.10560"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the four stages, or choose a stage to inspect it. Follow the branch for classification tasks and the accepted tasks returning to the pool."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The Self-Instruct pipeline grows a task pool through instruction generation, classification task identification, instance generation, and filtering. Classification tasks get their label first, and other tasks get their input first.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Redrawn from ",
+          "kind": "em"
+        },
+        {
+          "text": "Wang et al., 2022, Figure 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.10560"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that the figure has two branches for generating instances. The output-first branch generates a class label before constructing a matching input, helping avoid a collection dominated by a few labels. The other branch generates inputs before outputs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So even within one method, the kind of task changes how we generate the example. The order of generation is one of the choices used to obtain useful variation. "
+        },
+        {
+          "text": "Wang et al., 2022, Section 2 and Figure 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.10560"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evol-instruct",
+      "level": 2,
+      "title": "Evol-Instruct"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also start with an instruction and change what it asks the model to do. "
+        },
+        {
+          "text": "Evol-Instruct",
+          "kind": "strong"
+        },
+        {
+          "text": ", introduced with WizardLM, rewrites instructions by adding constraints, increasing specificity, or requiring more reasoning. It also creates new instructions to expand the range of topics and skills. The method includes filtering for unsuccessful evolutions. "
+        },
+        {
+          "text": "Xu et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2304.12244"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, start with \"Summarize this paragraph.\" We could then ask for a summary in two sentences that preserves the dates and avoids technical terms. Now the model has several requirements to satisfy together. This is an illustrative transformation, rather than a quoted dataset record."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But those extra requirements also give us more to check. We need to inspect whether the revised instruction is coherent and whether its generated answer meets the new requirements. So the revised instruction and its response need to be checked together before we use them for training."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "rejection-sampling",
+      "level": 2,
+      "title": "Rejection Sampling"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So far, we have focused on generating or changing instructions. Another choice is to keep the prompt fixed and generate several candidate answers. In the Llama 3 post-training recipe, a reward model scores candidates and selects responses for SFT. This is selection under a learned quality signal, rather than proof that the selected answer is correct. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 4.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "If the task has a checkable answer, we can change how those candidates are selected and use a verifier instead. Yuan et al. sampled mathematical solutions, rejected incorrect final answers or calculations, and removed duplicate calculation paths before fine-tuning. Their "
+        },
+        {
+          "text": "rejection sampling fine-tuning",
+          "kind": "strong"
+        },
+        {
+          "text": " therefore combined additional generation, filtering, and training. "
+        },
+        {
+          "text": "Yuan et al., 2023, Section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.01825"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In both cases, the selection rule defines what is accepted. A matching final answer does not by itself verify every intermediate reasoning step, just as a model's high score is not a guarantee of correctness."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "domain-specific-generation",
+      "level": 2,
+      "title": "Domain-Specific Generation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This brings us back to the behavior we wanted the new data to teach. To choose a useful selection rule, we need to know which parts of that behavior we can actually check."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Llama 3 report describes code generation with execution-based filtering, mathematical data with task-specific checks, and long-context question-answering data. The checks differ because the failure modes differ. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 4.3.1, 4.3.3, and 4.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our sorting example, we can compare the output with a sorted copy of the input. For a generated code solution, tests can check selected inputs, but passing those tests does not prove correctness on every possible input. We made the same distinction in "
+        },
+        {
+          "text": "Evaluation During Pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Chen et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.03374"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So record how each candidate was checked. An exact-match test, a reward-model score, and a human review provide different kinds of evidence."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-mixing",
+      "level": 1,
+      "title": "Data Mixing"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "At this point, we have ways to collect demonstrations and check their responses. But selecting the examples leaves another decision open. How often should the model see each source?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We introduced sampling mixtures in "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ". Here the same choice determines the balance of demonstrated behaviors."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tulu 3 combined general instruction-following data with targeted sources for mathematics, coding, and other capabilities. The detailed recipe and ablations belong in "
+        },
+        {
+          "text": "the Tulu 3 case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/case-study-on-tulu-3",
+          "lessonId": "llm-fundamentals/post-training/case-study-on-tulu-3"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Lambert et al., 2024, Sections 4.1.2 and 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can make that balance visible in a smaller experiment by tracking both examples and supervised tokens by source and task. Equal numbers of short answers and long solutions do not provide equal numbers of target tokens. And this connects back to instruction masking, because the selected loss positions and loss reduction determine how those tokens contribute. "
+        },
+        {
+          "text": "Hugging Face, SFTTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/sft_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before we train on that mixture, there is one more boundary to check. The data we use to evaluate the model needs to be kept separate from its training examples. Tulu 3 removed datasets flagged as contaminated with its unseen evaluations. For development evaluations, it either removed a contaminated dataset or filtered matching examples. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Here, the split matters as much as the dataset name. Using a benchmark's designated training split is different from training on its held-out test answers. GSM8K, for example, supplies separate training and test problems. State which split was used, and check overlap before interpreting test scores. "
+        },
+        {
+          "text": "GSM8K repository",
+          "kind": "link",
+          "href": "https://github.com/openai/grade-school-math"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We covered the limits of overlap tests in "
+        },
+        {
+          "text": "the evaluation chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#benchmark-contamination",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ". Here we apply those checks to the demonstrations as well as the earlier pretraining data."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-considerations",
+      "level": 1,
+      "title": "Training Considerations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With the mixture prepared, we can return to the full-tuning and QLoRA code from the Overview. We now know more about what that training run should teach, so the next step is to choose settings for its data and objective."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Start with which parameters we are updating. Full fine-tuning and adapter training need not use the same learning-rate scale. TRL's guidance notes that adapter training commonly uses a higher rate. The Overview's different rates illustrate that distinction, without establishing either as optimal for its demonstration subset. "
+        },
+        {
+          "text": "Hugging Face, SFT Trainer",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then we need to decide how long to train. The number of passes through the data is another experimental choice. LIMA trained for 15 epochs but selected checkpoints from epochs 5 to 10 using 50 development prompts. Validation perplexity did not track its observed generation quality, so checkpoint selection used the generated responses. "
+        },
+        {
+          "text": "Zhou et al., 2023, Section 3 and Appendix B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.11206"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before comparing those settings in a longer run, return to the prepared batches. Sequence limits can truncate examples, while packing combines examples into longer sequences. Inspect which response tokens survive, the handling of conversation boundaries, and the padding labels. "
+        },
+        {
+          "text": "Hugging Face, SFTTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/sft_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once those batches look right, compare a small set of training settings against the same held-out requests. Record the checkpoint, data mixture, template, scored spans, learning rate, and amount of training. Compare validation losses only under the same tokenization and masking policy, since those choices define what the loss measures. "
+        },
+        {
+          "text": "Hugging Face, SFTTrainer implementation",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/sft_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And because we use those development results to choose among runs, we need to keep the final test set separate. Tulu 3 makes this development-versus-unseen distinction explicit. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evaluation",
+      "level": 1,
+      "title": "Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comparing runs brings us to the question of what an improvement actually looks like. Return to our sorting example. Correct ordering matters, but so do following the requested format and handling the follow-up. A more conversational answer is not necessarily a better answer to that task."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Use "
+        },
+        {
+          "text": "the evaluation principles from pretraining",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " to keep comparisons consistent. Then add checks for the particular assistant behaviors SFT is meant to teach."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "automatic-benchmarks",
+      "level": 2,
+      "title": "Automatic Benchmarks"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Some of those behaviors can be checked directly. "
+        },
+        {
+          "text": "IFEval",
+          "kind": "strong"
+        },
+        {
+          "text": ", for example, focuses on instructions that can be checked programmatically, such as including a specified keyword or satisfying a length constraint. These checks make a part of instruction following measurable, but do not establish every aspect of an answer's usefulness. "
+        },
+        {
+          "text": "Jeffrey Zhou et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.07911"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But we also want to know what happened to the model's other capabilities. That is why we keep capability tests alongside those behavior checks. We already covered knowledge, reasoning, mathematics, and code benchmarks in the evaluation chapter. Here their role includes detecting regressions after tuning, while task-specific requests test whether the new demonstrations had the intended effect."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "llm-as-judge",
+      "level": 2,
+      "title": "LLM-as-Judge"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Those direct checks cover only part of what we might want from an answer. For open-ended responses, we can also use an LLM to score an answer or compare it with another. "
+        },
+        {
+          "text": "MT-Bench",
+          "kind": "strong"
+        },
+        {
+          "text": " studies multi-turn responses, while "
+        },
+        {
+          "text": "AlpacaEval",
+          "kind": "strong"
+        },
+        {
+          "text": " compares model outputs with reference outputs. The judge, prompt, and reference model are part of the evaluation setup. "
+        },
+        {
+          "text": "Zheng et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.05685"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "AlpacaEval repository",
+          "kind": "link",
+          "href": "https://github.com/tatsu-lab/alpaca_eval"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once we use a model as the judge, though, we also have to examine its judgments. A judge can favor answer position or verbosity and can make reasoning errors. The MT-Bench study tested these effects and explored mitigations, including reversing answer order and supplying reference solutions. Agreement on its tasks does not establish reliability for every domain. "
+        },
+        {
+          "text": "Zheng et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.05685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That concern about verbosity also motivates AlpacaEval's length-controlled version, which addresses response-length bias. Keep the evaluation version and scoring convention fixed when comparing checkpoints, and inspect a sample of the judgments against the underlying answers. "
+        },
+        {
+          "text": "Dubois et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.04475"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "human-evaluation",
+      "level": 2,
+      "title": "Human Evaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can also ask people to compare the responses. This lets us judge them against the intended users' needs. Show the same request with anonymized answers, use a defined rubric, and record wins, losses, and ties. InstructGPT's evaluation illustrates why the prompt distribution and the people judging it belong in the description of the result. "
+        },
+        {
+          "text": "Ouyang et al., 2022, Sections 3 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The way those judgments are counted matters too. For example, LIMA reported 43% preferred-or-tied responses against GPT-4 on its 300 test prompts. This includes ties, so it is not a 43% strict win rate or a claim of equivalence across all tasks. "
+        },
+        {
+          "text": "Zhou et al., 2023, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.11206"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the prompts can change along with the people doing the judging. Chatbot Arena extended anonymous pairwise comparison to users' own prompts. Its 2024 paper describes aggregate rankings and uncertainty estimates from those votes. Such a ranking concerns the collected prompts and judgments, rather than a context-free measurement of intelligence. "
+        },
+        {
+          "text": "Chiang et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.04132"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For our experiment, keep a few concrete failures alongside the aggregate scores. A response can be well written yet violate an instruction, and a preferred response can still contain a factual error. Those observations tell us what to change in the next dataset revision."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-doesn-t-work",
+      "level": 2,
+      "title": "What Doesn't Work"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have several ways to measure the result, from loss to instruction checks and preference judgments. The problem comes when we treat them as answers to the same question."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On a fixed held-out set, lower average loss means better prediction of its scored targets under the same loss definition. A higher preference score measures a change under a particular comparison protocol. We still need task evaluations to see which behaviors improved. "
+        },
+        {
+          "text": "PyTorch, CrossEntropyLoss",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Zheng et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.05685"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That distinction becomes useful when we inspect a disappointing result. If answers violate explicit constraints, inspect whether the demonstrations satisfy them. If the assistant loses the thread of a conversation, inspect the multi-turn examples and formatting. If longer answers win more votes, check whether the judge is rewarding length. More training is a possible intervention, not a substitute for identifying the problem."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-modern-sft-pipeline",
+      "level": 1,
+      "title": "The Modern SFT Pipeline"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now follow the whole experiment from the behavior we want to the evidence that it improved. First, define the behaviors and evaluation requests. Collect or generate candidate demonstrations, check their responses, and assemble a mixture that covers those behaviors. Then inspect the formatted training targets and run the experiment."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The evaluation results then bring us back to the data and settings we chose. Use development results to revise them, then assess the result on held-out tests. We will see this process in "
+        },
+        {
+          "text": "the Tulu 3 case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/case-study-on-tulu-3",
+          "lessonId": "llm-fundamentals/post-training/case-study-on-tulu-3"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Lambert et al., 2024, Sections 2.2 and 4.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For the next iteration, we can also use selected model outputs as new demonstrations, as the Llama 3 recipe does. But an iteration is an opportunity to improve the dataset, not a guarantee that the next model will be better. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 4.1.6 and 4.2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that selecting those outputs already involves a preference. We choose which responses are worth turning into demonstrations. SFT learns from the selected responses, but it does not directly receive an explicit comparison saying which candidate is preferred."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That comparison is the additional training signal we will introduce in "
+        },
+        {
+          "text": "Preference Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/preference-optimization",
+          "lessonId": "llm-fundamentals/post-training/preference-optimization"
+        },
+        {
+          "text": ". We will look at how preferred and rejected responses are used, and how methods such as RLHF and DPO turn those comparisons into updates. "
+        },
+        {
+          "text": "Ouyang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Rafailov et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Training Language Models to Follow Instructions with Human Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhou et al., LIMA: Less Is More for Alignment",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.11206"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Llama Team, The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, SFT Trainer",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/sft_trainer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, CrossEntropyLoss",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Transformers 5.18.0 Loss Implementation",
+                "kind": "link",
+                "href": "https://github.com/huggingface/transformers/blob/v5.18.0/src/transformers/loss/loss_utils.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, TRL 1.14.1 SFTTrainer Implementation",
+                "kind": "link",
+                "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/sft_trainer.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, TRL 1.14.1 Training Template Utilities",
+                "kind": "link",
+                "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/chat_template_utils.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Stanford, Alpaca: A Strong, Replicable Instruction-Following Model",
+                "kind": "link",
+                "href": "https://github.com/tatsu-lab/stanford_alpaca"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Stanford, Alpaca Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/tatsu-lab/alpaca"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Dataset Formats and Types",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Chat Templates",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/chat_templating"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, No Robots Dataset",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/HuggingFaceH4/no_robots"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kopf et al., OpenAssistant Conversations: Democratizing Large Language Model Alignment",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2304.07327"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wang et al., Self-Instruct: Aligning Language Models with Self-Generated Instructions",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2212.10560"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhao et al., WildChat: 1M ChatGPT Interaction Logs in the Wild",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.01470"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Allen Institute for AI, WildChat-1M Dataset Card",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/allenai/WildChat-1M"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Longpre et al., The Flan Collection: Designing Data and Methods for Effective Instruction Tuning",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2301.13688"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et al., Tulu 3: Pushing Frontiers in Open Language Model Post-Training",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.15124"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xu et al., WizardLM: Empowering Large Language Models to Follow Complex Instructions",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2304.12244"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yuan et al., Scaling Relationship on Learning Mathematical Reasoning with Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.01825"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et al., Evaluating Large Language Models Trained on Code",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2107.03374"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, GSM8K Dataset Repository",
+                "kind": "link",
+                "href": "https://github.com/openai/grade-school-math"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Jeffrey Zhou et al., Instruction-Following Evaluation for Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.07911"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zheng et al., Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.05685"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "AlpacaEval, An Automatic Evaluator for Instruction-Following Language Models",
+                "kind": "link",
+                "href": "https://github.com/tatsu-lab/alpaca_eval"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dubois et al., Length-Controlled AlpacaEval: A Simple Way to Debias Automatic Evaluators",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.04475"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chiang et al., Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.04132"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rafailov et al., Direct Preference Optimization: Your Language Model is Secretly a Reward Model",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.18290"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

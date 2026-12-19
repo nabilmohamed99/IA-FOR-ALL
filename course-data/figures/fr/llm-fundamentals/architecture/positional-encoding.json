@@ -1,0 +1,459 @@
+{
+  "sourceDigest": "6e4cdabd5a8570c660f7059f1c1e444fa26ccc7f27a99650babb756320f8714b",
+  "figures": [
+    {
+      "id": "fig_gptinput",
+      "captured": true,
+      "graphics": [
+        "d929747d11d931a3d65d2722b29bef2602aec4c5cca0ea7113236493117ed3bd.svg"
+      ],
+      "lines": [
+        "Retiré de Radford et coll., 2018, figure 1. La case surlignée est l'étape à laquelle se rapporte ce chapitre."
+      ],
+      "controls": [],
+      "language": "fr"
+    },
+    {
+      "id": "pe_distinct",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Qui a mordu qui ?",
+        "Trier les mots",
+        "mots marqués",
+        "trier les mots",
+        "comparer",
+        "Gardez chaque mot avec son étiquette",
+        "une balise différente à chaque position",
+        "0",
+        "1",
+        "2",
+        "première phrase",
+        "dog",
+        "Morsures",
+        "homme",
+        "deuxième phrase",
+        "homme",
+        "Morsures",
+        "dog",
+        "paires de mots-étiquettes",
+        "·",
+        "positions 0 et 2 partager une balise",
+        "0",
+        "1",
+        "2",
+        "première phrase",
+        "dog",
+        "Morsures",
+        "homme",
+        "deuxième phrase",
+        "homme",
+        "Morsures",
+        "dog",
+        "paires de mots-étiquettes",
+        "·",
+        "1 sur 3"
+      ],
+      "controls": [
+        "play",
+        "sort the words",
+        "tagged words",
+        "sort words",
+        "compare",
+        "previous",
+        "next"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_offsets",
+      "captured": true,
+      "graphics": [
+        "b8d587993d428bf1078feb2173fa889b3b385357fc4c41b1ab6f96f8b0063ab1.svg",
+        "21cabf3caee13d3243fd966f3710816f2fb6cf2347335d9890932299a790c840.svg"
+      ],
+      "lines": [
+        "Un pas est toujours pareil ?",
+        "position du jeton",
+        "4",
+        "étapes égales",
+        "tourner de 3 à 4",
+        "12.0°",
+        "les étapes de réduction",
+        "tourner de 3 à 4",
+        "20.0°",
+        "ce jeton",
+        "le jeton avant",
+        "Position 4. Étapes égales tourner 12 degrés. Étapes de réduction tourner 20.0 degrés."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_longer",
+      "captured": true,
+      "graphics": [
+        "95b25d70c12b9e32ab7f191e26fdb4dec7e35b6ed6bb5585e893517b0b8a09ca.svg",
+        "52b08559919174ff42b2d4c531803679a5f023fb13b51b5c51c5da694ab2362e.svg",
+        "bb2d39a4c9f5ea3312f85c827453cd499587ab7d1d9122457a2dfccedce7b523.svg",
+        "04059ebc7f62f634faecc3fca1c6948ecbd82207e82f515ac67bc8a38ab6ff1d.svg",
+        "ad859b405e5a5566d21722cca6f630a4935f9042e28f3b07a44e0f735753023a.svg",
+        "ccd110382a37980bf27d4be13b47f8af3bc741f9be2d1986bffc201bfa594741.svg",
+        "61a0d10f791aef2febcad8a6bb54c64be156eb1450a13ad44ac64b607df60646.svg",
+        "14ef6a363b97558749505fc68ccf961c17b4298dc8b27cca95244ab5de09460d.svg",
+        "f3450465ca598c213df3dd5968753fedc03ec9af1547b8fff62d4469bfd9b4d4.svg",
+        "05338974c2e7e3c0d6bee0ddf72bad1b48389394846a54dc0ece361442b46af7.svg",
+        "95b25d70c12b9e32ab7f191e26fdb4dec7e35b6ed6bb5585e893517b0b8a09ca.svg",
+        "52b08559919174ff42b2d4c531803679a5f023fb13b51b5c51c5da694ab2362e.svg",
+        "bb2d39a4c9f5ea3312f85c827453cd499587ab7d1d9122457a2dfccedce7b523.svg",
+        "04059ebc7f62f634faecc3fca1c6948ecbd82207e82f515ac67bc8a38ab6ff1d.svg",
+        "ad859b405e5a5566d21722cca6f630a4935f9042e28f3b07a44e0f735753023a.svg",
+        "ccd110382a37980bf27d4be13b47f8af3bc741f9be2d1986bffc201bfa594741.svg",
+        "61a0d10f791aef2febcad8a6bb54c64be156eb1450a13ad44ac64b607df60646.svg",
+        "14ef6a363b97558749505fc68ccf961c17b4298dc8b27cca95244ab5de09460d.svg",
+        "c6795c641e6fe6fe89346bdcbd07c2c99e789b43cd1cf79ef402caeca15f6674.svg",
+        "c6795c641e6fe6fe89346bdcbd07c2c99e789b43cd1cf79ef402caeca15f6674.svg"
+      ],
+      "lines": [
+        "Et si le texte est plus long ?",
+        "supprimer un mot",
+        "10 mots",
+        "ajouter un mot",
+        "une formule, marque toute position",
+        "0",
+        "the",
+        "1",
+        "cat",
+        "2",
+        "sat",
+        "3",
+        "on",
+        "4",
+        "the",
+        "5",
+        "mat",
+        "6",
+        "et",
+        "7",
+        "puis",
+        "8",
+        "it",
+        "9",
+        "dormi",
+        "une table, stocke des étiquettes pour les positions 0 à 7",
+        "0",
+        "the",
+        "1",
+        "cat",
+        "2",
+        "sat",
+        "3",
+        "on",
+        "4",
+        "the",
+        "5",
+        "mat",
+        "6",
+        "et",
+        "7",
+        "puis",
+        "8",
+        "it",
+        "9",
+        "dormi",
+        "étiqueté par formule",
+        "10 sur 10",
+        "étiqueté par tableau",
+        "8 sur 10",
+        "la durée de la formation",
+        "10 mots. La formule les marque tous. La table les marque 8."
+      ],
+      "controls": [
+        "remove a word",
+        "add a word",
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_add_position",
+      "captured": true,
+      "graphics": [
+        "c88e13700322f2e952b9f988f5a650af8df1738ed2a1bf8370d54082821350b2.svg",
+        "0099f43789300bd8e793d24c3bc0b581cdd80589886654bce97875a602ed8da3.svg"
+      ],
+      "lines": [
+        "Ajoute simplement le numéro de position",
+        "fonction",
+        "0",
+        "0",
+        "1",
+        "10",
+        "127",
+        "à l'échelle, à partir de l'origine",
+        "zoomé sur les conseils",
+        "angle, chat et avion",
+        "88°",
+        "similarité avec la corsine",
+        "0.033",
+        "chat [0,95, 0,02]",
+        "chien [0,97, 0,04]",
+        "avion [0.01, 0.85]",
+        "Position 0. Cat et avion sont à 88.12 degrés distants."
+      ],
+      "controls": [
+        "0",
+        "1",
+        "10",
+        "127",
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_scaled",
+      "captured": true,
+      "graphics": [
+        "82c47c276683e0b057c4126b5663556ca6c62b3462b6120998cdac174318fdad.svg"
+      ],
+      "lines": [
+        "Diviser par la longueur",
+        "enlever un jeton",
+        "5 jetons",
+        "ajouter un jeton",
+        "valeur du chat, position 1",
+        "0.50",
+        "vs 0,25",
+        "écart entre voisins",
+        "0.50",
+        "vs 0,25",
+        "5 jetons. Cat est à 0,25 dans le deuxième texte et 0,5 dans le premier."
+      ],
+      "controls": [
+        "remove a token",
+        "add a token",
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_binary",
+      "captured": true,
+      "graphics": [
+        "5b3eee032e726eafa374f42ede04e0b10172cfeed870c24b72e6f0b0d08fc386.svg",
+        "cc9a62a561105d17ca5db4be796c6c28e6361b067e6ed70ef6fb3afa3a1cee61.svg"
+      ],
+      "lines": [
+        "Écrivez la position en binaire",
+        "pas de la position",
+        "7→8",
+        "7 [1, 1, 1, 0, 0]",
+        "to",
+        "8 [0, 0, 0, 1, 0]",
+        "4",
+        "changement de bits, longueur de l'étape",
+        "√4 = 2",
+        "bit est 1",
+        "bit change sur cette étape",
+        "De 7 à 8, 4 bits changent."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "sin_pairs",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Coordonnées lues en paires",
+        "0",
+        "1",
+        "péché",
+        "pour",
+        "paire 0",
+        "2",
+        "3",
+        "péché",
+        "pour",
+        "paire 1",
+        "4",
+        "5",
+        "péché",
+        "pour",
+        "paire 2",
+        "……",
+        "510",
+        "511",
+        "péché",
+        "pour",
+        "paire 255",
+        "512 coordonnées, lues comme 256 paires. Coordonnée 2i tient le sinus de paire i, et coordonnée 2i + 1 tient son cosinus."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "sin_circle",
+      "captured": true,
+      "graphics": [
+        "5cca3b0a1e63fed37f4217277a1fc3ae661d4b388146460f3f617a8b88deb548.svg"
+      ],
+      "lines": [
+        "Une paire comme un point sur un cercle",
+        "Une paire est un point sur un cercle, avec son sinus à travers et son cosinus vers le haut. Angles 0 et π partagent un sinus de 0. Seul le cosinus les sépare."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_sin_dials",
+      "captured": true,
+      "graphics": [
+        "2f779538511865d9afd5baaab49e68769f639ba3e4877dc984419d274ceb8ab9.svg",
+        "b1242230f2602a1ee977466d9fc7411aa1280668662634d582ffb5fca3daa86e.svg",
+        "ae836be4aff45a60aff35cac1d1c88e60da1a2b1f2368cfb8903f1bb8a533174.svg",
+        "72347d0cd613c21bf9f8ccad5e01b20e02fdcf03d3bfa62c86e2d525179f6fda.svg",
+        "822b533ad9d76852f7a632087060b57a3ba78f9298d05e118815c179991e1c27.svg",
+        "96327162357c02309bef387be05378e7ce727b4ec69bc9fca7ba03cdaee9b827.svg"
+      ],
+      "lines": [
+        "Chaque paire tourne à sa propre vitesse",
+        "position p",
+        "1",
+        "décalé k",
+        "aucune",
+        "1",
+        "2",
+        "5",
+        "paire 0",
+        "λ 6.28",
+        "paire 1",
+        "λ 6.51",
+        "paire 50",
+        "λ 37.97",
+        "paire 128",
+        "λ 628",
+        "paire 255",
+        "λ 60,611",
+        "position p",
+        "position p + k",
+        "Fonction 1."
+      ],
+      "controls": [
+        "none",
+        "1",
+        "2",
+        "5",
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "pe_sin_heatmap",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Toutes les 512 dimensions à la fois",
+        "fonction",
+        "1",
+        "0",
+        "128",
+        "256",
+        "384",
+        "511",
+        "0",
+        "50",
+        "100",
+        "150",
+        "199",
+        "fonction",
+        "1 [0.841, 0.540, 0.822, 0.570, …, 0.000, 1.000]",
+        "−1",
+        "+1"
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "sin_sum",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Vecteurs jeton et encodages de position",
+        "The",
+        "à 0",
+        "cat",
+        "à 1",
+        "sat",
+        "à 2 ans",
+        "vecteur de jeton",
+        "0.2",
+        "-0.5",
+        "0.8",
+        "…",
+        "0.1",
+        "0.4",
+        "-0.2",
+        "…",
+        "-0.3",
+        "0.2",
+        "0.9",
+        "…",
+        "+",
+        "+",
+        "+",
+        "encodage de la position",
+        "0",
+        "1",
+        "0",
+        "…",
+        "0.841",
+        "0.540",
+        "0.822",
+        "…",
+        "0.909",
+        "-0.416",
+        "0.936",
+        "…",
+        "=",
+        "=",
+        "=",
+        "entrée pour bloquer 1",
+        "0.2",
+        "0.5",
+        "0.8",
+        "…",
+        "0.941",
+        "0.940",
+        "0.622",
+        "…",
+        "0.609",
+        "-0.216",
+        "1.836",
+        "…",
+        "The",
+        "à 0",
+        "vecteur de jeton",
+        "0.2",
+        "-0.5",
+        "0.8",
+        "…",
+        "+ codage de position"
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    }
+  ]
+}

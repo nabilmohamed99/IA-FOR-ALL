@@ -1,0 +1,2164 @@
+{
+  "id": "llm-fundamentals/architecture/tokenization",
+  "title": "Tokenization",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Before a transformer can process text, that text needs a numerical representation. When you type \"Hello world\" into ChatGPT, you see letters. The model receives token IDs, which it uses to look up the vectors it works with. We touched on this in the "
+        },
+        {
+          "text": "Introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": ". Now let's look more closely at how the text becomes those IDs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In this chapter, we'll start with individual characters, then try whole words. Each choice solves one problem but introduces another. This will lead us to "
+        },
+        {
+          "text": "subword tokenization",
+          "kind": "strong"
+        },
+        {
+          "text": ", where a word can be represented using smaller, reusable pieces."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By the end, we'll be able to follow a sentence from text to tokens to IDs, and back again. We'll use GPT-4o's "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " tokenizer for the real examples, including the demonstration below. Its vocabulary and model mapping are documented in "
+        },
+        {
+          "text": "OpenAI's tiktoken implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken/model.py"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "0db7dd031cb2c5dcd9e0be994c4cd5930a74b46946d5803ebd3a9f79c3defb48.gif",
+      "alt": "tiktokenizer.gif"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The colors show token boundaries as the input changes. Notice that spaces and punctuation are represented too. The displayed count is for the entered text, rather than the full formatted conversation."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "why-do-we-need-numbers",
+      "level": 1,
+      "title": "Why do we need numbers?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In the Introduction, we saw how a GPT-style language model learns to predict the next "
+        },
+        {
+          "text": "token",
+          "kind": "strong"
+        },
+        {
+          "text": ". The training text supplies the target at each position, so people do not need to label every next-token answer by hand. This is the self-supervised part of pretraining. "
+        },
+        {
+          "text": "GPT-2 paper, section 2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But before we can train that model, we need to decide what a token is. Should it be one letter, a whole word, or something in between?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tokenization",
+          "kind": "strong"
+        },
+        {
+          "text": " breaks text into units and maps those units to entries in a vocabulary. Each entry has an integer ID. These IDs identify the tokens, while the model learns how to use their representations. The visual below follows a short prompt from text to IDs, through the model, and back to text. It plays once by itself, and replay runs it again."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The prompt The cat sat on the turned into tokens and o200k_base IDs, run through a Transformer twice to produce the IDs for mat and a full stop, and decoded back into The cat sat on the mat.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The IDs are from "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": ", and the model's two predictions, "
+        },
+        {
+          "text": " mat",
+          "kind": "code"
+        },
+        {
+          "text": " and then "
+        },
+        {
+          "text": ".",
+          "kind": "code"
+        },
+        {
+          "text": ", are illustrative. The model writes one ID per run. That ID joins the input for the next run, so the second run reads six IDs. Everything inside the model is compressed into one box here. Our focus in this chapter is the conversion between text and IDs at either end."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "characters-bytes-and-unicode",
+      "level": 1,
+      "title": "Characters, bytes, and Unicode"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Computers already have ways to represent text as numbers. So let's start there."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ASCII",
+          "kind": "strong"
+        },
+        {
+          "text": " assigns values from 0 to 127 to basic Latin letters, digits, punctuation, and control characters. For example, "
+        },
+        {
+          "text": "T",
+          "kind": "code"
+        },
+        {
+          "text": " has the value 84 and a space has the value 32. The phrase "
+        },
+        {
+          "text": "The cat",
+          "kind": "code"
+        },
+        {
+          "text": " can therefore be represented as shown below. "
+        },
+        {
+          "text": "An ASCII table in decimal",
+          "kind": "link",
+          "href": "https://theasciicode.com.ar/"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The characters in The cat mapped to their ASCII values.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This works for these characters, but ASCII cannot represent scripts such as Devanagari or Japanese, or symbols such as emoji."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Unicode",
+          "kind": "strong"
+        },
+        {
+          "text": " provides a much larger repertoire. It assigns numbers called "
+        },
+        {
+          "text": "code points",
+          "kind": "strong"
+        },
+        {
+          "text": " to characters. A visible character can also consist of several code points, as happens with some accented letters and many emoji. So one symbol on the screen does not always mean one code point. "
+        },
+        {
+          "text": "Unicode's character FAQ",
+          "kind": "link",
+          "href": "https://www.unicode.org/faq/char_combmark.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "UTF-8",
+          "kind": "strong"
+        },
+        {
+          "text": " tells us how to store Unicode text as bytes. A byte can have any value from 0 to 255, and UTF-8 uses one to four bytes for each Unicode scalar value, meaning a code point that can be encoded on its own. For the ASCII characters above, each value fits in one byte. Other characters can require several. "
+        },
+        {
+          "text": "Unicode's UTF FAQ",
+          "kind": "link",
+          "href": "https://www.unicode.org/faq/utf_bom.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We can now preserve the text. But we still need to choose the units the model will predict."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "finding-meaningful-chunks",
+      "level": 2,
+      "title": "Finding meaningful chunks"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Consider the word "
+        },
+        {
+          "text": "Understanding",
+          "kind": "code"
+        },
+        {
+          "text": ". We could represent it in a few different ways."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "With "
+              },
+              {
+                "text": "character-level tokenization",
+                "kind": "strong"
+              },
+              {
+                "text": ", it takes 13 tokens, one for each letter."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "With "
+              },
+              {
+                "text": "word-level tokenization",
+                "kind": "strong"
+              },
+              {
+                "text": ", it takes one token if the word is in the vocabulary."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "With "
+              },
+              {
+                "text": "subword tokenization",
+                "kind": "strong"
+              },
+              {
+                "text": ", it could be split into pieces such as "
+              },
+              {
+                "text": "Under",
+                "kind": "code"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "text": "stand",
+                "kind": "code"
+              },
+              {
+                "text": ", and "
+              },
+              {
+                "text": "ing",
+                "kind": "code"
+              },
+              {
+                "text": ". That split is illustrative. A particular tokenizer might use different pieces or keep the whole word."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In ordinary generation, the model selects one token at a time. So the units we choose affect how many steps it takes to produce the same text. They also affect vocabulary size and how much text fits within a fixed token limit. Actual speed depends on the model and its implementation too."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's first try the smallest of these units."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "character-level-tokenization",
+      "level": 1,
+      "title": "Character-Level Tokenization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A simple character tokenizer can treat each Unicode code point as a token. For our English example, this gives one token per letter. To keep the mapping familiar, we'll use the ASCII values as IDs in this illustration."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Input: \"Understanding\"\n\nCharacters: [\"U\", \"n\", \"d\", \"e\", \"r\", \"s\", \"t\", \"a\", \"n\", \"d\", \"i\", \"n\", \"g\"]\n\nExample IDs: [85, 110, 100, 101, 114, 115, 116, 97, 110, 100, 105, 110, 103]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "A real tokenizer can assign its own IDs. They do not have to equal the character codes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a small alphabet, this gives us a compact vocabulary. It also lets us represent new words using familiar letters. But the same passage usually needs more tokens than a word or subword representation. Here, just one word occupies 13 positions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model can still learn patterns in spelling and meaning. It has to learn them across these smaller units. And if we restrict the character vocabulary, a character outside that set still needs some way to be handled. "
+        },
+        {
+          "text": "Sennrich et al., 2016, section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/P16-1162.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "word-level-tokenization",
+      "level": 1,
+      "title": "Word-level tokenization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What if we keep whole words together instead?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In a simple "
+        },
+        {
+          "text": "word-level tokenizer",
+          "kind": "strong"
+        },
+        {
+          "text": ", we split text at spaces and separate punctuation, then give each retained word or punctuation mark an entry in the vocabulary."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A simple word-level split, with punctuation kept separately.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each vocabulary entry receives an integer ID. The mapping stays fixed when we use that tokenizer with a trained model. A different tokenizer can assign completely different numbers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The lookup works the same way for other kinds of tokens too. To connect this with the Introduction, the next two diagrams reuse our "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " example. Its pieces happen to align with whole words in this sentence, although it is a subword tokenizer. Several pieces also contain a leading space."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The",
+                "kind": "code"
+              },
+              {
+                "text": " maps to 976."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": " cat",
+                "kind": "code"
+              },
+              {
+                "text": ", including its leading space, maps to 9059."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": ".",
+                "kind": "code"
+              },
+              {
+                "text": " maps to 13."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These are entries in a particular vocabulary. Their numbers do not tell the model what the words mean. "
+        },
+        {
+          "text": "OpenAI's encoding definitions",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Vocabulary lookup for the o200k_base example. Several displayed pieces include a leading space.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The reverse process is detokenization",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After the model selects output token IDs, we need to turn them into readable text. Looking up the corresponding pieces and reconstructing the text is called "
+        },
+        {
+          "text": "detokenization",
+          "kind": "strong"
+        },
+        {
+          "text": ", or token decoding."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For example, "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " decodes "
+        },
+        {
+          "text": "[976, 9059]",
+          "kind": "code"
+        },
+        {
+          "text": " to "
+        },
+        {
+          "text": "The cat",
+          "kind": "code"
+        },
+        {
+          "text": ". The capital "
+        },
+        {
+          "text": "T",
+          "kind": "code"
+        },
+        {
+          "text": " and the space are part of what is represented."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Decoding the o200k_base IDs back into the sentence, including spaces and punctuation.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For this tokenizer, encoding ordinary text and decoding the result preserves that text. Other tokenizers can discard information, for example by replacing an unknown word or normalizing its spelling. In either case, the model must use the vocabulary and processing rules it was trained with. "
+        },
+        {
+          "text": "OpenAI's tiktoken implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-out-of-vocabulary-problem",
+      "level": 3,
+      "title": "The \"Out of Vocabulary\" Problem"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Now let's return to a vocabulary made of whole words. Names, inflections, spelling variations, and newly coined words make it difficult to include every word we might encounter. Keeping more entries also makes the model's embedding and output tables larger."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we can limit the vocabulary, perhaps retaining only the most frequent words in the training text. But what happens when we encounter a word outside that list?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose, as a small illustrative example, we build a vocabulary of 900 words from older texts. Later, we give it a sentence containing "
+        },
+        {
+          "text": "desktop",
+          "kind": "code"
+        },
+        {
+          "text": ", which is absent from that vocabulary."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is an "
+        },
+        {
+          "text": "out-of-vocabulary (OOV)",
+          "kind": "strong"
+        },
+        {
+          "text": " word. One way to handle it is to substitute an "
+        },
+        {
+          "text": "unknown token",
+          "kind": "strong"
+        },
+        {
+          "text": ", often written "
+        },
+        {
+          "text": "<unk>",
+          "kind": "code"
+        },
+        {
+          "text": ". The spelling depends on the tokenizer."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "Input       The cat sat on desktop\nTokens      The | cat | sat | on | <unk>",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below runs that sentence through a small word vocabulary. It tries all three last words once by itself, and then you can switch between "
+        },
+        {
+          "text": "sofa",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "desktop",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "laptop",
+          "kind": "code"
+        },
+        {
+          "text": ". The IDs are example values, with 0 standing for "
+        },
+        {
+          "text": "<unk>",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The sentence The cat sat on with a final word that is either in a small word vocabulary or replaced by the unknown token, with example token IDs",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The surrounding words remain available, but the identity of "
+        },
+        {
+          "text": "desktop",
+          "kind": "code"
+        },
+        {
+          "text": " is lost. If "
+        },
+        {
+          "text": "laptop",
+          "kind": "code"
+        },
+        {
+          "text": " is also unknown, it becomes the same placeholder. The model can no longer distinguish those two words from their tokens alone. "
+        },
+        {
+          "text": "Sennrich et al., 2016",
+          "kind": "link",
+          "href": "https://aclanthology.org/P16-1162/"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "special-tokens",
+      "level": 3,
+      "title": "Special tokens"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The unknown token has a different job from an ordinary word. Other "
+        },
+        {
+          "text": "special tokens",
+          "kind": "strong"
+        },
+        {
+          "text": " can mark structure in a sequence."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "A "
+              },
+              {
+                "text": "beginning-of-sequence token",
+                "kind": "strong"
+              },
+              {
+                "text": ", sometimes written "
+              },
+              {
+                "text": "<bos>",
+                "kind": "code"
+              },
+              {
+                "text": ", marks where a sequence starts."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "An "
+              },
+              {
+                "text": "end-of-sequence token",
+                "kind": "strong"
+              },
+              {
+                "text": ", sometimes written "
+              },
+              {
+                "text": "<eos>",
+                "kind": "code"
+              },
+              {
+                "text": ", marks its end and can provide a stopping signal during generation."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "A "
+              },
+              {
+                "text": "padding token",
+                "kind": "strong"
+              },
+              {
+                "text": ", sometimes written "
+              },
+              {
+                "text": "<pad>",
+                "kind": "code"
+              },
+              {
+                "text": ", can fill unused positions when sequences are grouped into a batch."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These names are examples. Models differ in which special tokens they use and what those tokens mark. A message ending is not necessarily the end of a whole conversation. "
+        },
+        {
+          "text": "Transformers tokenizer documentation",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/main_classes/tokenizer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Why padding?",
+          "kind": "strong"
+        },
+        {
+          "text": " Suppose a batch contains sequences of five and ten tokens. One common approach is to add five padding positions to the shorter sequence, so both fit in a rectangular array. Attention masks prevent real tokens from attending to those padding positions, and padded targets are excluded from the training loss. We will examine attention later. "
+        },
+        {
+          "text": "Padding documentation",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/pad_truncation"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "attention masks",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/glossary#attention-mask"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "language-model data collator",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/main_classes/data_collator#transformers.DataCollatorForLanguageModeling"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chat models also need a consistent way to distinguish messages. A "
+        },
+        {
+          "text": "chat template",
+          "kind": "strong"
+        },
+        {
+          "text": " formats roles such as "
+        },
+        {
+          "text": "system",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "user",
+          "kind": "code"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "assistant",
+          "kind": "code"
+        },
+        {
+          "text": ", together with their message contents, into the sequence expected by the model. Different templates use different separators and control tokens. "
+        },
+        {
+          "text": "Chat template documentation",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/main/en/chat_templating"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "cf89fbd663397418069c1c9603594f26ed8d9cbbb6451c949338f125d50a0058.png",
+      "alt": "A tokenizer tool displays message roles and boundary markers. The exact format depends on the model."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The screenshot shows one tool's representation of message boundaries. It illustrates how structure can be added around the text, rather than establishing the exact format used by every GPT model. The role names themselves do not all have to be special tokens."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sub-word-tokenization",
+      "level": 1,
+      "title": "Sub-word Tokenization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Whole words give us short sequences, but a fixed word vocabulary struggles with unfamiliar words. Individual characters give us more flexibility, but usually produce longer sequences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Subword tokenization",
+          "kind": "strong"
+        },
+        {
+          "text": " gives us another choice. We keep frequently occurring sequences together and use smaller pieces for other words. Those pieces can resemble word parts, but they do not have to follow grammatical or meaningful boundaries."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So how do we decide which pieces belong in the vocabulary?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "byte-pair-encoding",
+      "level": 2,
+      "title": "Byte Pair Encoding"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Originally, "
+        },
+        {
+          "text": "Byte Pair Encoding (BPE)",
+          "kind": "strong"
+        },
+        {
+          "text": " was a data compression technique introduced by "
+        },
+        {
+          "text": "Philip Gage in 1994",
+          "kind": "link",
+          "href": "https://www.derczynski.com/papers/archive/BPE_Gage.pdf"
+        },
+        {
+          "text": ". It repeatedly replaced frequent adjacent byte pairs with unused byte values."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Later, "
+        },
+        {
+          "text": "Sennrich and colleagues, in work published at ACL 2016",
+          "kind": "link",
+          "href": "https://aclanthology.org/P16-1162/"
+        },
+        {
+          "text": ", adapted this merging idea for subword segmentation in neural machine translation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For a simple character-based example, imagine our entire training corpus contains the words "
+        },
+        {
+          "text": "cat sat mat the the",
+          "kind": "code"
+        },
+        {
+          "text": ". We start with separate characters inside each word and count adjacent pairs. For this example, we keep word boundaries separate and omit end-of-word markers."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The pair "
+              },
+              {
+                "text": "a t",
+                "kind": "code"
+              },
+              {
+                "text": " occurs three times, so we merge it into "
+              },
+              {
+                "text": "at",
+                "kind": "code"
+              },
+              {
+                "text": ". The words "
+              },
+              {
+                "text": "cat",
+                "kind": "code"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "text": "sat",
+                "kind": "code"
+              },
+              {
+                "text": ", and "
+              },
+              {
+                "text": "mat",
+                "kind": "code"
+              },
+              {
+                "text": " now contain "
+              },
+              {
+                "text": "c at",
+                "kind": "code"
+              },
+              {
+                "text": ", "
+              },
+              {
+                "text": "s at",
+                "kind": "code"
+              },
+              {
+                "text": ", and "
+              },
+              {
+                "text": "m at",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "We count again. Both "
+              },
+              {
+                "text": "t h",
+                "kind": "code"
+              },
+              {
+                "text": " and "
+              },
+              {
+                "text": "h e",
+                "kind": "code"
+              },
+              {
+                "text": " occur twice. Suppose our tie-breaking rule chooses "
+              },
+              {
+                "text": "t h",
+                "kind": "code"
+              },
+              {
+                "text": ", giving "
+              },
+              {
+                "text": "th e",
+                "kind": "code"
+              },
+              {
+                "text": " in both occurrences of "
+              },
+              {
+                "text": "the",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Now "
+              },
+              {
+                "text": "th e",
+                "kind": "code"
+              },
+              {
+                "text": " is the most frequent pair, so we merge it into "
+              },
+              {
+                "text": "the",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We continue until we reach the chosen vocabulary size or another stopping condition. The useful pieces depend on the training corpus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is "
+        },
+        {
+          "text": "tokenizer training",
+          "kind": "strong"
+        },
+        {
+          "text": ". It learns a vocabulary and merge order before the language model uses them. When we later encode a new sentence, we apply those saved merges. We do not count pair frequencies and learn a new vocabulary from each prompt. "
+        },
+        {
+          "text": "OpenAI's educational BPE implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken/_educational.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But character-based BPE still depends on its starting alphabet. If a character is outside that alphabet and there is no fallback, the tokenizer cannot represent it using its learned pieces. It may have to substitute an unknown token."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we have made unfamiliar words easier to represent, but we have not necessarily solved unfamiliar characters. Could we start from a smaller set of units that covers all of our text?"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "byte-level-bpe",
+      "level": 2,
+      "title": "Byte-level BPE"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the approach used by GPT-2. "
+        },
+        {
+          "text": "Byte-level BPE",
+          "kind": "strong"
+        },
+        {
+          "text": " starts from the 256 possible byte values and learns merges over them. Because valid Unicode text can be encoded as UTF-8 bytes, the base vocabulary can represent it even when no larger piece matches. "
+        },
+        {
+          "text": "GPT-2 paper, section 2.2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " For example, "
+        },
+        {
+          "text": "🚀",
+          "kind": "code"
+        },
+        {
+          "text": " is encoded in UTF-8 as "
+        },
+        {
+          "text": "[240, 159, 154, 128]",
+          "kind": "code"
+        },
+        {
+          "text": ". These are byte values, not token IDs. A byte-level tokenizer has a way to represent all four, and its learned merges may combine some of them into larger tokens. "
+        },
+        {
+          "text": "RFC 3629, section 3",
+          "kind": "link",
+          "href": "https://datatracker.ietf.org/doc/html/rfc3629#section-3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This particular emoji uses four bytes. Other visible emoji can contain several code points and require more bytes, so we should not treat four bytes as a rule for every emoji. "
+        },
+        {
+          "text": "Unicode's emoji standard",
+          "kind": "link",
+          "href": "https://unicode.org/reports/tr51/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In GPT-2's implementation, text is first divided into pieces using a fixed pattern. Each piece is converted to UTF-8 bytes, and BPE applies the learned merge order within it. The tokenizer does not inspect a word's meaning or learn new merges while processing it. "
+        },
+        {
+          "text": "GPT-2 encoder implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/encoder.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " tokenizer in our examples also uses byte-level BPE. For "
+        },
+        {
+          "text": "bycloudAI",
+          "kind": "code"
+        },
+        {
+          "text": ", it produces "
+        },
+        {
+          "text": "by",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "cloud",
+          "kind": "code"
+        },
+        {
+          "text": ", and "
+        },
+        {
+          "text": "AI",
+          "kind": "code"
+        },
+        {
+          "text": ", with IDs "
+        },
+        {
+          "text": "[2345, 21616, 17527]",
+          "kind": "code"
+        },
+        {
+          "text": ". The screenshot below shows those three pieces."
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "asset": "119456d5d8e15ce40f4bf40bf4537b7d02b6d678eddb17703e01c5854bffdfec.png",
+      "alt": "1bycloudtik.png"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So an unfamiliar word does not need a vocabulary entry of its own. It can be assembled from existing pieces, down to individual bytes where needed. Having those bytes available avoids an unknown-token replacement for ordinary text. It does not mean the language model has learned what every possible word means. "
+        },
+        {
+          "text": "OpenAI's encoding definitions",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BPE is one way to build reusable pieces. Before we bring the pipeline together, let's look at two other names you will encounter.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "wordpiece-tokenization",
+      "level": 1,
+      "title": "WordPiece Tokenization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "WordPiece",
+          "kind": "strong"
+        },
+        {
+          "text": " is the subword method used by BERT. Like BPE, it builds a vocabulary of reusable pieces. The original WordPiece approach selected additions using a language-model likelihood criterion, whereas BPE selects adjacent pairs by frequency. That criterion concerns building the tokenizer's vocabulary. "
+        },
+        {
+          "text": "Wu et al., 2016, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/pdf/1609.08144"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Devlin et al., 2019",
+          "kind": "link",
+          "href": "https://aclanthology.org/N19-1423/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once the vocabulary is fixed, BERT's tokenizer processes a word from left to right. At each position, it takes the longest available piece. A piece that continues a word carries a "
+        },
+        {
+          "text": "##",
+          "kind": "code"
+        },
+        {
+          "text": " prefix."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So, in an illustrative vocabulary, "
+        },
+        {
+          "text": "playing",
+          "kind": "code"
+        },
+        {
+          "text": " could become "
+        },
+        {
+          "text": "play",
+          "kind": "code"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "text": "##ing",
+          "kind": "code"
+        },
+        {
+          "text": ". If "
+        },
+        {
+          "text": "playing",
+          "kind": "code"
+        },
+        {
+          "text": " itself is available, it can stay as one token. If BERT's tokenizer cannot complete the word using its vocabulary, it returns "
+        },
+        {
+          "text": "[UNK]",
+          "kind": "code"
+        },
+        {
+          "text": " for that word. "
+        },
+        {
+          "text": "BERT's tokenizer implementation",
+          "kind": "link",
+          "href": "https://github.com/google-research/bert/blob/master/tokenization.py"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "WordPiece splits and IDs from the bert-base-uncased vocabulary. The continuation marker is shown by ##.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These splits and IDs come from BERT's released "
+        },
+        {
+          "text": "bert-base-uncased",
+          "kind": "code"
+        },
+        {
+          "text": " vocabulary, which has no entry for "
+        },
+        {
+          "text": "tokenization",
+          "kind": "code"
+        },
+        {
+          "text": " but does have one for "
+        },
+        {
+          "text": "playing",
+          "kind": "code"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "BERT's released models",
+          "kind": "link",
+          "href": "https://github.com/google-research/bert"
+        },
+        {
+          "text": " The "
+        },
+        {
+          "text": "##",
+          "kind": "code"
+        },
+        {
+          "text": " marker tells us to attach the following piece to the preceding one when reconstructing the word."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "sentencepiece-tokenization",
+      "level": 1,
+      "title": "SentencePiece Tokenization"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is another question we have not addressed yet. Do we need to split a sentence into words before learning its pieces? That is less straightforward for languages such as Chinese and Japanese, where spaces do not normally separate words."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SentencePiece",
+          "kind": "strong"
+        },
+        {
+          "text": " is a tokenizer library that can train directly on raw sentences. It supports algorithms including BPE and Unigram, so its name does not identify a single segmentation algorithm. "
+        },
+        {
+          "text": "Kudo and Richardson, 2018",
+          "kind": "link",
+          "href": "https://aclanthology.org/D18-2012/"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SentencePiece represents spaces using "
+        },
+        {
+          "text": "▁",
+          "kind": "code"
+        },
+        {
+          "text": ", the Unicode character U+2581. This lets whitespace remain part of the token sequence. The marker records spaces rather than discovering word boundaries in languages that do not write them. Removing the need for a separate word splitter does not guarantee equally good tokenization for every language. "
+        },
+        {
+          "text": "SentencePiece documentation",
+          "kind": "link",
+          "href": "https://github.com/google/sentencepiece"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "With "
+        },
+        {
+          "text": "Unigram",
+          "kind": "strong"
+        },
+        {
+          "text": ", tokenizer training starts with a large set of candidate pieces. It estimates their probabilities and gradually removes pieces whose removal would reduce the likelihood of the training text least. Once training is complete, ordinary encoding chooses a segmentation with the highest probability under that learned token model. "
+        },
+        {
+          "text": "Kudo, 2018, section 3",
+          "kind": "link",
+          "href": "https://aclanthology.org/P18-1007.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is also a detail to remember when decoding. SentencePiece can normalize the input before segmentation. Its default settings can change characters and collapse repeated spaces, so decoding does not necessarily recover the original formatting. "
+        },
+        {
+          "text": "SentencePiece normalization documentation",
+          "kind": "link",
+          "href": "https://github.com/google/sentencepiece/blob/master/doc/normalization.md"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "These methods make different choices about vocabulary size, sequence length, and coverage. Character and character-based subword tokenizers depend on their supported alphabet. Whole-word vocabularies can lose unfamiliar words. Byte-level BPE keeps every byte available, but some text may still require many small tokens. So being able to represent text and representing it efficiently are separate questions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The visual below runs one text through several of these choices at once. Type your own text or pick an example. The whole-word row checks each word against the whole-word entries of BERT's 30,522-entry vocabulary, lowercased, so its misses are real ones rather than invented."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The same text split into characters, whole words, GPT-2 byte-level BPE pieces and BERT WordPiece pieces, with SentencePiece's space marker and the number of tokens each needs",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Characters never lose anything, but they need the most tokens. Whole words usually need the fewest, yet any word outside the vocabulary becomes "
+        },
+        {
+          "text": "[UNK]",
+          "kind": "code"
+        },
+        {
+          "text": ". GPT-2's byte-level BPE falls back to smaller pieces, and for an emoji it can go all the way down to byte values, shown here as numbers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "WordPiece marks the pieces that continue a word with "
+        },
+        {
+          "text": "##",
+          "kind": "code"
+        },
+        {
+          "text": ", shown in green. It can still produce "
+        },
+        {
+          "text": "[UNK]",
+          "kind": "code"
+        },
+        {
+          "text": " when a word contains something its vocabulary lacks. The SentencePiece row shows only the space marker, because the pieces a SentencePiece model then chooses depend on how it was trained."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-complete-pipeline",
+      "level": 1,
+      "title": "The complete pipeline"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Let's put it all together using "
+        },
+        {
+          "text": "The cat is playing.",
+          "kind": "code"
+        },
+        {
+          "text": " and the same "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": " vocabulary we have used throughout."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Start with the text.",
+                "kind": "strong"
+              },
+              {
+                "text": " Our input is "
+              },
+              {
+                "text": "The cat is playing.",
+                "kind": "code"
+              },
+              {
+                "text": ", including the final period."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Encode it into tokens and IDs.",
+                "kind": "strong"
+              },
+              {
+                "text": " The pieces are "
+              },
+              {
+                "text": "[\"The\", \" cat\", \" is\", \" playing\", \".\"]",
+                "kind": "code"
+              },
+              {
+                "text": ", and their IDs are "
+              },
+              {
+                "text": "[976, 9059, 382, 8252, 13]",
+                "kind": "code"
+              },
+              {
+                "text": ". Notice the leading spaces."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Decode those IDs.",
+                "kind": "strong"
+              },
+              {
+                "text": " Looking up and joining the pieces gives us "
+              },
+              {
+                "text": "The cat is playing.",
+                "kind": "code"
+              },
+              {
+                "text": " again."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is a tokenization round trip. It does not involve generating a new sentence. The values come from "
+        },
+        {
+          "text": "OpenAI's published encoding vocabulary",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/main/tiktoken_ext/openai_public.py"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The steps above are fixed, so here is one you can run yourself, using GPT-2's tokenizer. It first plays the round trip once, building the piece with the most merges one merge at a time. Then type a sentence or pick an example, and click any token to see the merges that built its piece."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "GPT-2's tokenizer cutting text into pieces, merging each piece into tokens with their IDs, listing the merges for one piece, and decoding the IDs back into the text",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-2 first cuts the text with a fixed pattern, which keeps a space attached to the word after it. That is why most pieces start with a dot, which stands for the space. Within each piece, the tokenizer repeatedly merges the adjacent pair that was learned earliest, until no learned pair is left. Decoding looks up each ID and joins the bytes, so the text comes back exactly. "
+        },
+        {
+          "text": "GPT-2 encoder implementation",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/encoder.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The IDs it reports will not match the ones above. This demonstration uses GPT-2's vocabulary rather than "
+        },
+        {
+          "text": "o200k_base",
+          "kind": "code"
+        },
+        {
+          "text": ", because GPT-2 is the model we build from scratch in "
+        },
+        {
+          "text": "a later chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ". So "
+        },
+        {
+          "text": " cat",
+          "kind": "code"
+        },
+        {
+          "text": " is 3797 there and 9059 here. Both are correct, and the disagreement is the useful part. An ID means nothing on its own. It only means something next to the vocabulary it came from."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To generate a continuation, the language model uses the input IDs to look up embeddings, computes next-token probabilities, and selects another token according to a decoding rule. That new token is added to the sequence, and the process repeats, as we saw in the "
+        },
+        {
+          "text": "Introduction",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-s-next",
+      "level": 1,
+      "title": "What's Next?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We now have IDs that preserve the token sequence. But the number 9059, which identifies "
+        },
+        {
+          "text": " cat",
+          "kind": "code"
+        },
+        {
+          "text": " in our example, is just a vocabulary index. Its numerical distance from another ID says nothing about how closely their meanings are related."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the next step is to look up a learned vector for each ID. These "
+        },
+        {
+          "text": "embeddings",
+          "kind": "strong"
+        },
+        {
+          "text": " give the model numerical representations it can adjust during training. We'll follow that step in "
+        },
+        {
+          "text": "The Embedding Layer",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Unicode Consortium, Characters and Combining Marks",
+                "kind": "link",
+                "href": "https://www.unicode.org/faq/char_combmark.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "The Unicode Consortium, UTF-8, UTF-16, UTF-32 and BOM",
+                "kind": "link",
+                "href": "https://www.unicode.org/faq/utf_bom.html"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gage, A New Algorithm for Data Compression",
+                "kind": "link",
+                "href": "https://www.derczynski.com/papers/archive/BPE_Gage.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sennrich et al., Neural Machine Translation of Rare Words with Subword Units",
+                "kind": "link",
+                "href": "https://aclanthology.org/P16-1162/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Language Models are Unsupervised Multitask Learners",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, tiktoken",
+                "kind": "link",
+                "href": "https://github.com/openai/tiktoken"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wu et al., Google's Neural Machine Translation System",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1609.08144"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://aclanthology.org/N19-1423/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kudo and Richardson, SentencePiece",
+                "kind": "link",
+                "href": "https://aclanthology.org/D18-2012/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kudo, Subword Regularization",
+                "kind": "link",
+                "href": "https://aclanthology.org/P18-1007/"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The following resources provide further explanations and demonstrations."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Build a Large Language Model from Scratch, accompanying code",
+                "kind": "link",
+                "href": "https://github.com/rasbt/LLMs-from-scratch"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, Tokenizer summary",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/en/tokenizer_summary"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Understanding LLMs from Scratch Using Middle School Math",
+                "kind": "link",
+                "href": "https://medium.com/data-science/understanding-llms-from-scratch-using-middle-school-math-e602d27ec876"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Tiktokenizer",
+                "kind": "link",
+                "href": "https://tiktokenizer.vercel.app/"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

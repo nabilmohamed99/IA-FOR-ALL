@@ -1,0 +1,2742 @@
+{
+  "id": "llm-fundamentals/pre-training/training-data-engineering",
+  "title": "Formation Ingénierie des données",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "Élargissement des lois et optimisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ", nous avons choisi une taille de modèle et un certain nombre de jetons de formation. Mais un budget symbolique ne dit que combien le texte sera lu. Il ne dit pas quel texte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quels jetons devraient y entrer?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un budget de 500 milliards de jetons pourrait être 500 milliards de jetons différents du web. Il pourrait également être une collection beaucoup plus petite lu plusieurs fois, ou un mélange qui se leans lourdement sur quelques sources. Le calcul est le même dans tous les cas, mais le modèle tire des leçons de données très différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons donc suivre le texte sur la voie de la boucle d'entraînement. Nous allons commencer par d'où il vient, puis le nettoyer, supprimer les duplicatas, décider de la quantité de chaque source à utiliser, et enfin le mettre dans des séquences d'entraînement. Et à chaque étape, nous allons demander comment quelqu'un peut dire si un choix a réellement amélioré les données."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "where-the-data-comes-from",
+      "level": 1,
+      "title": "D'où proviennent les données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une grande partie du texte de pré-formation d'aujourd'hui commence sur le web. "
+        },
+        {
+          "text": "Crawl commun",
+          "kind": "strong"
+        },
+        {
+          "text": ", une archive publique gratuite de pages Web qui est collectée régulièrement depuis 2008. "
+        },
+        {
+          "text": "Crawl commun, Aperçu",
+          "kind": "link",
+          "href": "https://commoncrawl.org/overview"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est un échantillon du web, pas une copie de tout. Pourtant, un seul rampe est grand. Le rampe d'août 2026, par exemple, détient 2,14 milliards de pages, environ 360 TiB de contenu non compressé. "
+        },
+        {
+          "text": "Crawl commun, 2026",
+          "kind": "link",
+          "href": "https://commoncrawl.org/blog/august-2026-crawl-archive-now-available"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque rampe est présentée sous deux formes qui comptent ici. "
+        },
+        {
+          "text": "WARC",
+          "kind": "strong"
+        },
+        {
+          "text": " les fichiers conservent les réponses brutes, y compris le HTML complet. "
+        },
+        {
+          "text": "METTRE EN OEUVRE",
+          "kind": "strong"
+        },
+        {
+          "text": " fichiers tiennent le texte que Common Crawl a déjà extrait, qui enregistre le travail mais conserve plus des menus et autres plaques de chaudière. "
+        },
+        {
+          "text": "Penedo et al., 2024, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles précédents s'appuyaient sur des sources plus petites qui étaient filtrées plus à la main. Le WebText de GPT-2, par exemple, a recueilli les pages derrière les liens Reddit sortants qui avaient reçu au moins trois karma. Les votes étaient un signe rugueux que les gens trouvaient une page intéressante, éducative ou tout simplement drôle. Après une dédoublement et un certain nettoyage, il détenait un peu plus de 8 millions de documents et 40 Go de texte. "
+        },
+        {
+          "text": "Radford et al., 2019, section 2.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec l'essor des modèles, les labs ont commencé à mélanger le web avec des sources curées. GPT-3 combiné filtred Common Crawl avec WebText2, deux collections de livres et Wikipedia, environ 499 milliards de jetons en tout, et formé sur 300 milliards de jetons de celui-ci. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces deux chiffres ne sont pas une typographie. "
+        },
+        {
+          "text": "corps stocké",
+          "kind": "strong"
+        },
+        {
+          "text": ", le texte qui est disponible. "
+        },
+        {
+          "text": "budget de formation",
+          "kind": "strong"
+        },
+        {
+          "text": ", le nombre de jetons que le modèle traite réellement, répète inclus. Nous reviendrons à l'écart entre eux quand nous regarderons le mélange."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ensembles de données ouverts ont suivi le même schéma. Le Pile a combiné 22 sources, du texte Web et des documents aux avis de code et de cour, en 825 GiB de texte. "
+        },
+        {
+          "text": "Gao et al., 2020, section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.00027"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Plus tard, RedPajama a reproduit le mélange original LLaMA dans environ 1.2 billions de jetons. RefinedWeb filtre Common Crawl seul dans environ 5 billions de jetons et en a libéré 600 milliards publiquement. Et FineWeb a traité 96 snapshots Common Crawl en 15 billions de jetons. "
+        },
+        {
+          "text": "Ensemble, ordinateur, 2023",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Penedo et al., 2023, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces nombres dépendent du tokenizer, cependant. Le même texte donne un nombre différent de jetons sous un vocabulaire différent, comme nous l'avons vu dans "
+        },
+        {
+          "text": "Tokenisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": ". Le tokenizer de Llama 3, par exemple, correspond à 3,94 caractères d'anglais dans chaque token en moyenne, contre 3,17 pour Llama 2. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, y a-t-il assez de texte pour continuer?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Villalobos et ses collègues ont estimé que le web indexé contient environ 320 billions de jetons de texte public, écrit par l'homme, qui vaut la peine d'être formé, une fois que vous autorisez le filtrage et quelques répétitions. Leur plage d'incertitude est large, d'environ 65 billions à 1700 billions. Et ils ont prévu que, si les tendances se poursuivaient, les ensembles de formation augmenteraient aussi gros que l'ensemble du stock entre 2026 et 2032."
+        },
+        {
+          "text": "Villalobos et al., 2024, sections 2.3 et 2.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.04325"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une réponse est "
+        },
+        {
+          "text": "données synthétiques",
+          "kind": "strong"
+        },
+        {
+          "text": ", texte écrit par d'autres modèles. Il a besoin d'un enregistrement propre, en disant quel modèle l'a généré, à partir de quelles invites, et comment les sorties ont été sélectionnées et vérifiées, parce que le texte fluide n'est pas nécessairement correct."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gerstgrasser et ses collègues ont formé des générations successives de modèles linguistiques, chacun sur le texte produit par celui qui a précédé. Lorsque le texte généré a remplacé les données originales, les modèles ont régulièrement empirer, mais quand il a été ajouté aux données originales, ils ne l'ont pas fait. "
+        },
+        {
+          "text": "Gerstgrasser et al., 2024, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.01413"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les données générées jouent un rôle beaucoup plus important plus tard, dans la post-formation et dans "
+        },
+        {
+          "text": "distillation",
+          "kind": "link",
+          "href": "/en/advanced/distillation/distillation",
+          "lessonId": "advanced/distillation/distillation"
+        },
+        {
+          "text": ". Dans la pré-formation, la plupart des travaux sont encore dans le texte écrit par l'homme que nous avons déjà."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question se déplace donc d'où il s'agit de trouver plus de texte pour en tirer le meilleur parti. C'est ce que le reste de ce chapitre est question."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-curation-pipeline",
+      "level": 1,
+      "title": "Le pipeline de la Curation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les pages Web brutes ne sont pas du texte de formation. Transformer l'une dans l'autre prend un pipeline, une série d'étapes que chaque extrait, filtre ou enlever quelque chose."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il n'y a pas de pipeline standard. Donc, au lieu d'une liste abstraite, suivons celle qui est peu documentée, celle qui se trouve derrière FineWeb. Ses auteurs ont testé la plupart de ses étapes en formant de petits modèles, et ils rapportent ce qui a changé chaque étape. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez le pipeline ci-dessous, ou choisissez une étape pour le suivre à votre propre rythme. L'étape en orange est celle qui est appliquée, tandis que les étapes en tirets sont toujours en avance."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Le pipeline FineWeb dans l'ordre de ses rapports papier. Étapes bleues préparer le texte, les documents de filtre des étapes jaunes, rose supprime près des duplicatas et gris anonymise certaines données personnelles. Environ 36T jetons restent après les premiers filtres, environ 20T après la déduplication, et 15T à la fin.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Certains filtres se déroulent avant la déduplication et d'autres après, et l'étape de l'information personnelle vient en dernier. D'autres pipelines commandent les choses différemment. CCNET, par exemple, a supprimé les duplicatas avant d'identifier les langues, parce que la plaque de chaudière anglaise comme les avertissements de cookies sur les pages non-anglaises était confuse le classificateur de langue. "
+        },
+        {
+          "text": "Wenzek et al., 2020, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et avant tout cela, nous devons pouvoir retrouver chaque document à sa source. Si nous conservons un ID de document, le crawl et l'URL qu'il provient, et la version de chaque étape de traitement, nous pouvons expliquer plus tard pourquoi un document a disparu, et reconstruire le corpus exact d'une exécution antérieure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le même enregistrement devrait contenir les termes que chaque source a donnés. Falcon, par exemple, n'a pris son code que sur des sites sous licence GitHub. "
+        },
+        {
+          "text": "Almazrouei et al., 2023, Tableau 15",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.16867"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "extraction",
+      "level": 2,
+      "title": "Extraction"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première étape consiste à sortir le texte du HTML. Une page Web contient bien plus que son article, avec la navigation, les bannières de cookies, les pied de page, les annonces et les liens vers d'autres pages toutes mélangées dans la même balisage."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les extracteurs comme trafilatura utilisent la structure de la page pour garder le texte principal et laisser tomber le reste. FineWeb a comparé ceci avec le propre texte WET de Common Crawl en formant le même modèle petit sur chaque, et le texte trafilatura a clairement donné de meilleurs scores de référence. Ainsi, le coût supplémentaire de l'exploitation de sa propre extraction a payé. "
+        },
+        {
+          "text": "Penedo et al., 2024, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais l'extraction n'est jamais parfaite. Certains chaudronniers passent, et certains contenus réels, comme une table ou un bloc de code, peuvent être perdus. L'équipe de Llama 3 a construit son propre analyseur HTML, mis au point pour enlever chaudronniers tout en conservant le contenu, et a pris particulièrement soin de garder la structure des maths et des codes, y compris le texte alte des images qui contenaient des équations. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "language-identification",
+      "level": 2,
+      "title": "Identification linguistique"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, chaque document obtient une étiquette de langue. De nombreux pipelines, dont les avant-postes, FineWeb et Llama 3's, utilisent le classificateur fastText qui regarde les n-grams de caractères et donne une note pour chacune des 176 langues. "
+        },
+        {
+          "text": "Wenzek et al., 2020, section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb, par exemple, n'a conservé un document que si fastText l'a marqué en anglais avec au moins 0,65. "
+        },
+        {
+          "text": "Penedo et al., 2024, section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'étiquette est encore une idée de modèle. Les pages courtes, les pages qui mélangent les langues et les pages pleines de plaque de chaudière anglaise sont toutes faciles à se tromper. Et ces erreurs coûtent le plus cher aux langues à faible ressources, parce qu'elles ont le moins de texte à perdre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "quality-filtering",
+      "level": 2,
+      "title": "Filtrage de qualité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est maintenant la plus difficile, qui décide des documents qui méritent d'être formés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais que signifie la qualité ici?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En pratique, cela signifie quelque chose comme \"l'apparence du texte que nous voulons que le modèle tire des leçons\", et chaque filtre définit cela à sa manière."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les filtres simples sont des règles manuscrites. C4, le corpus derrière T5, ne gardait que des lignes qui se terminaient par une marque de ponctuation terminale, et laissait tomber des pages contenant moins de cinq phrases. Il supprimait également toute page contenant un crochet bouclé, l'expression «lorem ipsum», ou un mot d'une liste de mots mauvais. "
+        },
+        {
+          "text": "Raffel et coll., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.10683"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le MassiveText de Gopher a utilisé des règles comme celles-ci. Il a supprimé des documents avec moins de 50 ou plus de 100 000 mots, et des documents qui ne contenaient pas au moins deux mots anglais communs tels que \"le\", \"de\" ou \"et\". Cette dernière règle est un moyen bon marché pour attraper des pages qui semblent en anglais mais ne contiennent pas de vraies phrases. "
+        },
+        {
+          "text": "Rae et al., 2021, appendice A.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2112.11446"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les règles comme celles-ci sont bon marché et faciles à inspecter. Mais chacun jette aussi le texte que nous pourrions vouloir. La règle de la boucle de la porte supprime le code, et la règle de ponctuation tombe liste des éléments, lignes de table et en vedettes, qui se terminent rarement dans un arrêt complet. DOD et collègues ont mesuré un tel coût en C4. Sa liste de mots mauvais a supprimé les documents en anglais afro-américain et hispanique-aligned anglais à des taux beaucoup plus élevés, 42% et 32%, que les documents en anglais blanc-aligned, à 6,2%. "
+        },
+        {
+          "text": "DODÉ et al., 2021, section 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.08758"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un filtre est donc un choix politique autant qu'une étape de nettoyage. Les auteurs de RefinedWeb ont fait un point similaire lorsqu'ils ont constaté que des règles basées sur des mots comme C4 peuvent bloquer des pages médicales et juridiques. "
+        },
+        {
+          "text": "Penedo et al., 2023, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'autre famille de filtres utilise un modèle. "
+        },
+        {
+          "text": "Filtrage de perplexité",
+          "kind": "strong"
+        },
+        {
+          "text": " forme un petit modèle de langue sur un corpus de confiance, souvent Wikipedia, et note chaque document en indiquant à quel point ce modèle le trouve surprenant. "
+        },
+        {
+          "text": "Wenzek et al., 2020, section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais une faible perplexité signifie \"looks ass Wikipedia\", pas \"est bon\". Les auteurs de l'avant-garde ont remarqué que les commentaires de blog et les forums spécialisés avec leur propre jargon se sont retrouvés dans la queue, même quand ils étaient parfaitement valides texte. "
+        },
+        {
+          "text": "Wenzek et al., 2020, section 5.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Filtre de classement",
+          "kind": "strong"
+        },
+        {
+          "text": " Le filtre de GPT-3 était une régression logistique formée pour séparer le texte curé, comme WebText, Wikipedia et les livres, du crawl commun brut. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il est intéressant de noter que les documents ne sont pas simplement au-dessus d'un seuil. Chaque document a survécu avec une probabilité qui a augmenté avec sa note, donc la plupart des documents à forte note ont été conservés, mais certains documents à faible note étaient aussi. Les auteurs ont fait cela exprès, pour garder un texte qui semblait différent des sources curées. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LLaMA a utilisé un classificateur qui a prédit si une page serait citée comme référence sur Wikipedia. Et Llama 3 est allé un peu plus loin. Son équipe a demandé à Llama 2 de juger si des documents d'échantillon répondaient à un ensemble de qualités, puis a formé un modèle beaucoup plus petit DistilRoberta sur ces jugements, afin qu'il puisse marquer l'ensemble du corpus à bon marché. "
+        },
+        {
+          "text": "Touvron et al., 2023a, section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb-Edu a pris la même idée dans une direction spécifique. Llama 3 70B Instruct a évalué 460 000 pages web pour leur qualité éducative, un petit modèle a appris à prédire ces cotes, et le filtre qui en résulte a conservé 1,3 billion de 15 billions de jetons FineWeb. "
+        },
+        {
+          "text": "Penedo et al., 2024, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En revanche, RefindWeb a choisi de ne pas utiliser de filtres appris, en dehors de l'identification linguistique. Ses auteurs voulaient éviter les biais qu'un modèle appris peut apporter, donc ils se sont fondés sur des règles simples et une déduplication stricte. "
+        },
+        {
+          "text": "Penedo et al., 2023, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ainsi, les deux familles peuvent travailler, et aucune ne définit la qualité par elle-même. Chaque filtre est un mandataire, et la seule façon de savoir si cela aide est de le tester."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "personal-information-and-safety",
+      "level": 2,
+      "title": "Renseignements personnels et sécurité"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Certains filtrages ne concernent pas du tout la qualité. Pipelines essaient également de supprimer le contenu adulte, les sites dangereux et les renseignements personnels."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces étapes sont généralement plus étroites que leurs noms suggèrent. La publication publique de FineWeb anonymisé les adresses électroniques et les adresses IP publiques en utilisant des modèles, et le pipeline de Lama 3 a supprimé des domaines entiers connus pour contenir beaucoup de renseignements personnels. Aucune étape ne garantit que chaque élément de renseignements personnels est disparu. "
+        },
+        {
+          "text": "Penedo et al., 2024, section 3.7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il vaut donc mieux décrire exactement ce qu'une telle étape fait, et vérifier des échantillons de ce qu'elle manque, que d'appeler un corpus libre de données personnelles."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "testing-a-filter",
+      "level": 2,
+      "title": "Essai d'un filtre"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comment savoir si un filtre aide réellement?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous formons le même modèle deux fois, une fois sur les données avec le filtre et une fois sans, et comparer. Tout le reste reste fixe, l'architecture, le nombre de jetons d'entraînement et les évaluations."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb a fait exactement cela, plusieurs fois. Ses modèles d'ablation avaient 1,71 milliard de paramètres et ont été formés sur environ 28 milliards de jetons par course, avec deux tours par version des données, chacun sur un échantillon aléatoire différent et des semences. Les repères ont été choisis parce qu'ils ont donné un signal stable à cette petite échelle. "
+        },
+        {
+          "text": "Penedo et coll., 2024, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est ainsi qu'ils ont fait certains de leurs choix évidents. La règle de ponctuation terminale de C4 a donné le plus grand coup de pouce sur HellaSwag, mais elle a retiré environ 30% des jetons. Donc ils ont abandonné. Au lieu de cela, ils ont conçu trois nouvelles règles qui ensemble ont enlevé environ 22% des jetons et ont augmenté leur score moyen d'environ 1%. "
+        },
+        {
+          "text": "Penedo et al., 2024, sections 3.5 et 3.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les données brutes du web ont marqué 52,7 % sur leur moyenne de tâches, le filtrage a augmenté de 54,3 % et la dédoublement de 56,2 %. Dans la même configuration, The Pile a marqué 53,4 % et C4 55,7 %. "
+        },
+        {
+          "text": "Penedo et al., 2023, Tableau 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais ils ont aussi constaté que le filtrage n'aide pas chaque ensemble de données. Leurs filtres abaissent légèrement le score d'une version OSCAR, tandis que la dédoublement aide chaque ensemble de données qu'ils ont essayé. "
+        },
+        {
+          "text": "Penedo et coll., 2023, Tableau 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont de petits modèles et un ensemble de repères, donc les nombres ne sont pas universels. L'habitude est ce qui se passe. Un filtre est une hypothèse, et une comparaison assortie est la façon dont nous le testons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a encore une chose à regarder dans un tel test. Un filtre strict peut laisser trop peu de données. Si un filtre ne conserve que 20 milliards de jetons et que nous prévoyons de nous entraîner sur 100 milliards, le modèle va lire ce texte cinq fois. Donc, le comparer avec 100 milliards de jetons frais teste le filtre et la répétition en même temps."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "deduplication",
+      "level": 2,
+      "title": "Dédoublement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le web se répète constamment. Le même article apparaît sur les miroirs et les agrégateurs, le même modèle remplit des milliers de pages, et le même avertissement se trouve au bas de chaque page d'un site."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si toutes ces copies sont en formation, le texte répété devient beaucoup plus lourd que tout autre. Lee et ses collègues ont trouvé une phrase de 61 mots qui est apparue 61,036 fois dans C4. "
+        },
+        {
+          "text": "Lee et al., 2022, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles formés sur leurs ensembles de données dédoublés ont produit des textes de formation mémorisés une dizaine de fois plus souvent, et ont besoin de moins d'étapes de formation pour atteindre la même précision ou une meilleure précision. "
+        },
+        {
+          "text": "Lee et al., 2022, section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les duplicatas se présentent sous quelques formes différentes, et chacun a besoin de sa propre méthode."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Doublons exacts",
+          "kind": "strong"
+        },
+        {
+          "text": " sont le cas facile. Nous hachages chaque document et groupeons ceux avec des hachages égaux. Cela s'échelle bien, parce que les hachages peuvent être triés ou divisés sur de nombreuses machines, et cela peut être fait sur les URLs en premier. Llama 3, par exemple, a gardé seulement la version la plus récente de chaque URL. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même ici, « identique » est un choix. Normaliser l'espace blanc ou le cas avant de hachage capture plus de copies, mais pour le code, où le formatage peut porter un sens, il peut fusionner des fichiers qui sont réellement différents."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voies répétées",
+          "kind": "strong"
+        },
+        {
+          "text": " sont des copies d'une partie de texte dans des documents autrement différents, comme un pied de page partagé ou un paragraphe cité. C4 ne conservait qu'une seule copie de toute portée de trois phrases qui apparaissait plus d'une fois, et Lee et ses collègues utilisaient des tableaux de suffixes pour trouver chaque étendue répétée d'au moins 50 jetons. "
+        },
+        {
+          "text": "Raffel et coll., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.10683"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Lee et al., 2022, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 a enlevé des lignes qui apparaissaient plus de 6 fois dans chaque seau de 30 millions de documents. Son équipe a remarqué que cela a également supprimé certains textes de haute qualité fréquents, mais l'étape a encore amélioré leurs évaluations. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Presque des duplicata",
+          "kind": "strong"
+        },
+        {
+          "text": " sont les cas difficiles. Deux pages d'un site de voyage peuvent différer seulement dans une destination ou un mois. Leurs hachages sont complètement différents, mais les pages sont presque les mêmes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour les attraper, il nous faut d'abord un moyen de mesurer la similitude de deux documents. Nous coupons chaque document en groupes de mots qui se chevauchent, appelés "
+        },
+        {
+          "text": "Bardeaux",
+          "kind": "strong"
+        },
+        {
+          "text": ", et nous comparons les deux ensembles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez par l'exemple ci-dessous, des deux pages aux bardeaux qu'ils partagent et ensuite ceux qui diffèrent."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Deux pages modélisées qui diffèrent en un mot, coupées en trois mots recoupant des bardeaux. Ils partagent 8 de leurs 10 bardeaux distincts, donc leur similarité Jaccard est 0,8.",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La mesure habituelle est le "
+        },
+        {
+          "text": "Similarité avec Jaccard",
+          "kind": "strong"
+        },
+        {
+          "text": ", le nombre de bardeaux deux documents partagent par le nombre de bardeaux distincts entre les deux,"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "J(A, B) = \\frac{|A \\cap B|}{|A \\cup B|}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans l'exemple, les deux pages partagent 8 de leurs 10 bardeaux distincts, donc "
+        },
+        {
+          "kind": "math",
+          "text": "J = 0.8"
+        },
+        {
+          "text": ". Un mot modifié n'affecte que les bardeaux qui le contiennent, c'est pourquoi presque des duplicatas notent encore haut."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais comment comparer des milliards de documents entre eux?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il est hors de question de comparer chaque paire. Les auteurs de la Pile ont estimé qu'une simple comparaison de toutes les paires dans leurs données aurait pris plusieurs centaines de milliers d'années. "
+        },
+        {
+          "text": "Gao et al., 2020, appendice D.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.00027"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le truc, c'est que "
+        },
+        {
+          "text": "MinHash",
+          "kind": "strong"
+        },
+        {
+          "text": ". Nous prenons une fonction de hachage, l'appliquons à chaque zona dans un document, et ne conservons que la plus petite valeur. Ensuite nous faisons la même chose pour l'autre document, avec la même fonction de hachage. Les deux plus petites valeurs correspondent seulement lorsque le zona avec la plus petite hache sur les deux documents est un qu'ils partagent. Et comme une bonne fonction de hachage met les zonas dans un ordre aléatoire, cela se produit avec une probabilité égale à la similitude de Jaccard. "
+        },
+        {
+          "text": "Penedo et al., 2024, appendice E.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, avec de nombreuses fonctions de hachage, la fraction des estimations des matches "
+        },
+        {
+          "kind": "math",
+          "text": "J"
+        },
+        {
+          "text": ". Chaque document est résumé par un bref "
+        },
+        {
+          "text": "signature",
+          "kind": "strong"
+        },
+        {
+          "text": ", la liste de ses plus petits hachages, et à partir de là, nous ne comparons que les signatures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple ci-dessous vérifie les cinq fonctions de hachage une à la fois. Passez par eux et regardez qui zona chaque page conserve, puis comment chaque résultat change l'estimation."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Cinq fonctions de hachage, chacune mettant les dix bardeaux dans un ordre aléatoire différent. Chaque page conserve le premier de ses propres bardeaux, et les deux pics ne sont d'accord que quand un bardeau partagé arrive en premier. Ici 3 sur 5 sont d'accord, une estimation de 0.6 pour une vraie Jaccard de 0.8.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici la même idée en quelques lignes de Python, avec un haschisch ensemencé pour chaque fonction de haschisch."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import hashlib\n\ndef shingles(text, n=3):\n    words = text.split()\n    return {\" \".join(words[i:i + n]) for i in range(len(words) - n + 1)}\n\ndef minhash(shingle_set, num_hashes):\n    signature = []\n    for seed in range(num_hashes):\n        salt = seed.to_bytes(16, \"little\")            # each seed gives a different hash function\n        hashes = [hashlib.blake2b(s.encode(), digest_size=8, salt=salt).digest() for s in shingle_set]\n        signature.append(min(hashes))                 # keep the smallest\n    return signature\n\na = shingles(\"flights to paris from new york leave every day in may\")\nb = shingles(\"flights to paris from new york leave every day in june\")\nprint(len(a & b) / len(a | b))                         # exact Jaccard, 0.8\n\nfor k in (10, 112, 1000):\n    sig_a, sig_b = minhash(a, k), minhash(b, k)\n    print(k, sum(x == y for x, y in zip(sig_a, sig_b)) / k)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour cette paire, 10 fonctions de hachage estiment 0,6, 112 estimer 0,79, et 1 000 estimer 0,80. GPT-3 et The Pile ont utilisé 10 haches par document, et FineWeb a utilisé 112. Ainsi, plus de hachages donnent une meilleure estimation, à un coût plus élevé. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Gao et al., 2020, appendice D.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2101.00027"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Penedo et al., 2024, appendice E.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les signatures font chaque comparaison bon marché, mais il y a encore beaucoup trop de paires. Donc la dernière étape, "
+        },
+        {
+          "text": "hachage sensible à la localité",
+          "kind": "strong"
+        },
+        {
+          "text": ", divise chaque signature en bandes de quelques haches. Deux documents deviennent candidats seulement si chaque hachage dans au moins un match de groupe, et seulement ces candidats sont comparés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FineWeb a utilisé 112 haches dans 14 bandes de 8. Deux documents avec la similitude Jaccard "
+        },
+        {
+          "kind": "math",
+          "text": "s"
+        },
+        {
+          "text": " correspondent alors à tous les 8 haches d'une bande avec la probabilité "
+        },
+        {
+          "kind": "math",
+          "text": "s^8"
+        },
+        {
+          "text": ", et au moins une des 14 bandes avec la probabilité"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "P(\\text{match}) = 1 - (1 - s^8)^{14}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela indique une paire d'environ 56 % du temps à "
+        },
+        {
+          "kind": "math",
+          "text": "s = 0.7"
+        },
+        {
+          "text": ", 77 % à 0,75 et 92 % à 0,8. "
+        },
+        {
+          "text": "Penedo et al., 2024, appendice E.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choisissez une similarité ci-dessous, ou déplacez le curseur, pour comparer les deux paramètres au même point. Les points marquent cette paire sur chaque courbe."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La chance que deux pages soient marquées comme des duplicatas, contre leur similarité avec Jaccard, pour les 14 bandes de 8 hashes de FineWeb et de 450 bandes de 20 de Lee et al. Les deux bandes sont coupées dans près de 0,75 et les 9 000 hashes donnent une coupe beaucoup plus nette.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lee et ses collègues ont utilisé 9 000 hachages dans 450 bandes de 20, ce qui donne une coupe beaucoup plus nette autour d'un point similaire. Ils ont également vérifié chaque paire de candidats avec une similitude de modification plus lente, et traités seulement des paires au-dessus de 0,8 comme des duplicatas. "
+        },
+        {
+          "text": "Lee et coll., 2022, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enfin, les documents qui correspondent sont regroupés en groupes et un document de chaque groupe est conservé. En C4, Lee et ses collègues ont trouvé environ 1,8 million de groupes avec seulement deux documents, mais aussi 280 groupes avec plus de 5 000 documents chacun. La plupart des duplicatas qu'ils ont regardés étaient des pages générées automatiquement, comme les résultats des jeux sportifs. "
+        },
+        {
+          "text": "Lee et al., 2022, rubrique 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, devrait-on toujours enlever autant de duplicatas que nous pouvons?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pas nécessairement. FineWeb déduisait d'abord les 96 rampes les unes contre les autres. Dans les plus anciennes rampes, qui ont enlevé jusqu'à 90% des données, et les modèles formés sur ce qui restait à peine amélioré. "
+        },
+        {
+          "text": "Penedo et al., 2024, section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quand les auteurs regardaient de plus près, les 10% qui ont survécu d'un vieux rampement était en fait pire que les 90% qui avaient été supprimés, avec plus d'annonces, de listes de mots clés et de texte mal formaté. Leur hypothèse est que la plupart du gain vient de l'enlèvement de très grands groupes de duplicatas, tout en supprimant des pages qui ne récurs que quelques fois peut nuire. Ils ont donc déduqué chaque rampe à sa place, et cette version correspondait aux performances de RefinedWeb. "
+        },
+        {
+          "text": "Penedo et al., 2024, section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2406.17557"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs de Pythia ont vu quelque chose de similaire sur The Pile. Près de la duplication a diminué d'environ 300 milliards à 207 milliards de jetons, mais il n'a pas apporté de bénéfice évident à la performance de modélisation de langage. "
+        },
+        {
+          "text": "Biderman et al., 2023, sections 2.2 et 2.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2304.01373"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La déduplication élimine donc de façon fiable la pire répétition, mais la mesure dans laquelle elle doit être prise doit encore être testée comme n'importe quel autre filtre."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "keeping-evaluation-data-out",
+      "level": 3,
+      "title": "Tenir les données d'évaluation à jour"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si une question de référence se trouve dans l'ensemble de la formation, un point fort peut signifier que le modèle s'en souvient."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lee et ses collègues ont constaté des chevauchements entre les données de formation et de validation dans chaque ensemble de données qu'ils ont étudié, affectant plus de 4 % des exemples de validation dans certains d'entre eux. "
+        },
+        {
+          "text": "Lee et al., 2022, sections 5 et 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2107.06499"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il en va de même pour notre propre validation. Si nous attribuons des documents entiers, ou des groupes entiers de duplication, à une division avant de couper quoi que ce soit dans les fenêtres de formation, deux moitiés d'une page ne peuvent pas se terminer des deux côtés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs de GPT-3 ont essayé de supprimer chaque passage qui partageait une séquence de 13 mots avec n'importe quel point de repère qu'ils ont évalué. Ils ont coupé les mots correspondants plus 200 caractères autour d'eux, et ont laissé tomber des documents qui se sont brisés en plus de 10 pièces. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe C",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même ainsi, un bug signifiait qu'une partie seulement du chevauchement a été supprimée, et le recyclage était trop cher. Donc ils ont construit des versions « propres » de chaque point de repère à la place et comparé les scores. "
+        },
+        {
+          "text": "Brown et al., 2020, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela montre les deux côtés du problème. Un match de 13 mots exact capture des copies mais manque paraphrases, et il signe inoffensif phrases partagées aussi. C'est une raison Sainz et collègues soutiennent que l'étendue réelle de la contamination est inconnue, parce qu'il est si difficile à mesurer. "
+        },
+        {
+          "text": "Sainz et coll., 2023, Résumé",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.18018"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, un pipeline pratique enregistre ce qu'il a vérifié, avec quelle méthode, et ce qu'il a supprimé. La façon dont le chevauchement affecte les scores déclarés est l'objet de "
+        },
+        {
+          "text": "Contamination par des repères",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining#benchmark-contamination",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et en supprimant des copies accidentelles est différent de répéter du texte sur le but. Après la déduplication, nous pouvons encore décider de lire une petite source précieuse plusieurs fois. La différence est que la répétition est maintenant un choix que nous pouvons voir et contrôler."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-mixing",
+      "level": 1,
+      "title": "Mélange de données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois les sources nettoyées, nous devons décider de la quantité à utiliser."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'option simple consiste à échantillonner proportionnellement à la taille. Mais la plus grande source domine, et chaque petite source, aussi utile soit-elle, apparaît à peine."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La plupart des recettes ont donc établi un "
+        },
+        {
+          "text": "Poids de prélèvement",
+          "kind": "strong"
+        },
+        {
+          "text": " pour chaque source. GPT-3 a tiré 60% de ses exemples de formation de Crawl commun filtré, 22% de WebText2, 8% de chacune de ses deux collections de livres, et 3% de Wikipedia. Ces poids n'étaient délibérément pas proportionnels à la taille. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Ensemble de données"
+            }
+          ],
+          [
+            {
+              "text": "Jetons"
+            }
+          ],
+          [
+            {
+              "text": "Poids dans le mélange d'entraînement"
+            }
+          ],
+          [
+            {
+              "text": "Époques de plus de 300 B jetons"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Crawl commun (filtré)"
+            }
+          ],
+          [
+            {
+              "text": "410 milliards"
+            }
+          ],
+          [
+            {
+              "text": "60%"
+            }
+          ],
+          [
+            {
+              "text": "0.44"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Texte Web2"
+            }
+          ],
+          [
+            {
+              "text": "19 milliards"
+            }
+          ],
+          [
+            {
+              "text": "22%"
+            }
+          ],
+          [
+            {
+              "text": "2.9"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Livres1"
+            }
+          ],
+          [
+            {
+              "text": "12 milliards"
+            }
+          ],
+          [
+            {
+              "text": "8%"
+            }
+          ],
+          [
+            {
+              "text": "1.9"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Livres2"
+            }
+          ],
+          [
+            {
+              "text": "55 milliards"
+            }
+          ],
+          [
+            {
+              "text": "8%"
+            }
+          ],
+          [
+            {
+              "text": "0.43"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Wikipédia"
+            }
+          ],
+          [
+            {
+              "text": "3 milliards"
+            }
+          ],
+          [
+            {
+              "text": "3%"
+            }
+          ],
+          [
+            {
+              "text": "3.4"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La colonne de jeton est le corpus stocké, le poids est la part des exemples de formation tirés de chaque source, et la dernière colonne est le nombre de fois que chaque source a été lu plus de 300 jetons de formation. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Brown et coll., 2020, tableau 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La dernière colonne montre le résultat. Plus de 300 milliards de jetons de formation, Wikipedia a été lu 3,4 fois, tandis que le Crawl commun filtré a été lu 0,44 fois, donc la plupart n'a jamais été vu du tout. Les auteurs ont décrit cela comme acceptant un peu trop adapté en retour pour des données de meilleure qualité. "
+        },
+        {
+          "text": "Brown et al., 2020, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que les poids s'additionnent à 101 % en raison de l'arrondissement. Ils comptent des exemples d'entraînement, non des jetons, mais comme chaque exemple était une séquence pleine de jetons de 2,048, les deux sont proches. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "LLaMA a fait des choix similaires. Le Crawl commun était 67% de son mélange et Wikipedia seulement 4,5%, mais plus de 1,4 billion de jetons, Wikipedia a été lu 2,45 fois et livres 2,23 fois. Le code GitHub, également à 4,5%, a été lu seulement 0,64 fois. "
+        },
+        {
+          "text": "Touvron et al., 2023a, tableau 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour faire le concret arithmétique, supposons que nous avons 500 milliards de jetons de texte web et 5 milliards de Wikipédia, et nous voulons que Wikipédia soit 10% de la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si nous utilisons tout le texte web une fois, Wikipedia doit être 10% du total, donc il a besoin d'environ 55,6 milliards de jetons, et ses 5 milliards de jetons sont lus environ 11 fois. Si nous fixons plutôt le budget à 500 milliards, nous prenons 450 milliards de jetons web et 50 milliards de Wikipedia, qui lit Wikipedia 10 fois."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Passez par les deux choix ci-dessous. Le corpus stocké reste le point de départ, et les barres montrent combien de texte d'entraînement lit réellement."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Deux façons de donner une source 5B-token une part de 10%. Garder tous les jetons Web 500B lit Wikipedia 11,1 fois, et un budget fixe 500B lit 10 fois. De toute façon, la part supplémentaire vient de la répétition, pas de nouveau texte.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En général, si une source détient "
+        },
+        {
+          "kind": "math",
+          "text": "U_i"
+        },
+        {
+          "text": " jetons et obtient une part "
+        },
+        {
+          "kind": "math",
+          "text": "w_i"
+        },
+        {
+          "text": " d'un budget "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " jetons d'entraînement, il est lu"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "e_i = \\frac{w_i D}{U_i}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une part plus importante pour une petite source n'ajoute pas de nouveau texte. Cela signifie seulement lire le même texte plus souvent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Combien de fois peut-on répéter le texte avant qu'il cesse d'aider?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Muennighoff et ses collègues l'ont mesuré directement. Avec un budget fixe, la formation de 4 époques sur des données répétées a donné presque la même perte que les données fraîches. Leur modèle de paramètre de 8,7 milliards formé pour quatre époques s'est terminé avec seulement 0,5% plus de perte de validation que celui formé sur des données uniques. "
+        },
+        {
+          "text": "Muennighoff et al., 2023, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Au-delà de cela, chaque extra-sœurs valait la peine. Dans leur ajustement, la répétition continuait de donner des gains significatifs jusqu'à environ 16 époques, et après cela les retours tombaient très rapidement. "
+        },
+        {
+          "text": "Muennighoff et al., 2023, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, lire une petite source de haute qualité dix fois, comme Wikipedia ci-dessus, est bien passé la gamme où la répétition est presque libre. Cela peut encore être utile, mais c'est un commerce, et il devrait être délibéré."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le Falcon 180B est allé de l'autre côté. Son mélange de 3 500 milliards de jetons a été conçu pour éviter de mettre à jour n'importe quelle source, et près de 85% de ses données étaient des données web. "
+        },
+        {
+          "text": "Almazrouei et al., 2023, section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2311.16867"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "code-in-the-mix",
+      "level": 2,
+      "title": "Code dans le mélange"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même les modèles qui ne sont pas destinés à la programmation en incluent habituellement certains, et la question est de savoir combien."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La comparaison des modèles finis ne peut pas répondre à cela, car ils diffèrent de trop de façons à la fois. Mais Aryabumi et ses collègues ont fait une comparaison contrôlée. Ils ont formé six modèles sur 200 milliards de jetons chacun, avec 0%, 25%, 50%, 75%, 90% et 100% code, et le reste du texte. "
+        },
+        {
+          "text": "Aryabumi et al., 2024, section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2408.10914"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle avec un code de 25% a fait le meilleur pour le raisonnement en langage naturel, 3,4% mieux en termes relatifs que le modèle sans code. Mais la connaissance du monde a fait l'inverse. Il a légèrement baissé à 25% code, de 31% à 75%, et presque entièrement à 100%, car un modèle formé seulement sur le code ne voit jamais le texte qui provient de la connaissance. "
+        },
+        {
+          "text": "Aryabumi et al., 2024, section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2408.10914"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans leur configuration, certains codes ont aidé à raisonner, mais chaque pour cent du code était un pour cent de quelque chose d'autre. LLaMA a utilisé le code de 4,5 %, et le mélange final de Lama 3 a eu environ 17 % de code, avec environ 50% de connaissances générales, 25% de mathématiques et de raisonnement, et 8 % de texte multilingue. "
+        },
+        {
+          "text": "Touvron et al., 2023a, tableau 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "learning-the-mixture",
+      "level": 2,
+      "title": "Apprendre le mélange"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le choix des poids à la main fonctionne, mais c'est surtout l'intuition. Il y a donc eu plusieurs tentatives pour les apprendre à la place."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DoReMi forme deux petits modèles. Le premier est un "
+        },
+        {
+          "text": "modèle de référence",
+          "kind": "strong"
+        },
+        {
+          "text": ", formé sur le mélange par défaut. "
+        },
+        {
+          "text": "modèle mandataire",
+          "kind": "strong"
+        },
+        {
+          "text": ", est formé pour faire bien sur quels domaines sa perte est la plus furthth au-dessus du modèle de référence. En s'entrainant, il ajuste les poids de domaine, et la moyenne de ces poids devient le mélange pour le grand modèle. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle de référence est ce qui fait que cela fonctionne. Certains domaines ont une forte perte simplement parce que leur texte est difficile à prévoir, et aucune quantité de formation ne va corriger cela. La mesure de la perte au-dessus de la référence sépare le texte qui est dur du texte que le proxy n'a pas encore appris. "
+        },
+        {
+          "text": "Xie et al., 2023, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur The Pile, DoReMi a utilisé des modèles de paramètres 280M pour régler les poids d'un modèle de paramètres 8B. Comparé aux poids par défaut de The Pile, il a amélioré la précision moyenne d'une prise de 6,5 points de pourcentage et atteint la précision de base 2,6 fois plus rapidement. Trouver les poids coûte environ 8% du calcul de formation du grand modèle. "
+        },
+        {
+          "text": "Xie et al., 2023, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les poids appris n'étaient pas ce que l'intuition suggérerait. Pile-CC, la portion web, est passée de 11% à 61% du mélange, tandis qu'arXiv est tombé de 11% à 0,4% et PubMed Central de 11% à 0,5%. Et pourtant la perplexité du modèle 8B s'est améliorée dans tous les domaines, y compris ceux qui ont perdu du poids. "
+        },
+        {
+          "text": "Xie et al., 2023, section 3.2 et tableau 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais les poids ne sont pas uniques non plus. Avec un modèle proxy 1B, DoReMi a augmenté le plus au lieu de Pile-CC, ce qui suggère que plusieurs mélanges tout à fait différents peuvent fonctionner à peu près aussi bien. "
+        },
+        {
+          "text": "Xie et al., 2023, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.10429"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 a pris une voie plus empirique. Son équipe a formé un classificateur pour trier les données web par sujet, et l'a utilisé pour réduire les catégories d'échantillons qui sont sur-représentés sur le web, comme les arts et le divertissement. Ensuite, ils ont formé plusieurs petits modèles sur chaque mélange de candidats, ont utilisé des lois de mise à l'échelle pour prédire comment un grand modèle ferait avec, et ont répété cela pour beaucoup de candidats. Le meilleur candidat a ensuite été vérifié en formant un modèle plus grand sur lui. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un mélange peut aussi changer pendant la formation, par exemple en terminant sur un petit ensemble de données de haute qualité. C'est une décision distincte, que nous allons examiner dans "
+        },
+        {
+          "text": "Formation progressive par domaine",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives#domain-based-phased-training",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "multilingual-data",
+      "level": 1,
+      "title": "Données multilingues"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les langues sont une source de plus, et la même question de mélange s'applique à elles. Mais leurs tailles sont beaucoup plus inégales que la plupart des autres sources."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans CC-100, le corpus derrière XLM-R, l'anglais a environ 55,6 milliards de jetons et le swahili environ 275 millions, un rapport d'environ 200 à 1. "
+        },
+        {
+          "text": "Conneau et al., 2020, Annexe A",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs de Llama 2 ont estimé que 89,7 % de ses données de préformation étaient en anglais, avec 8,4% de la langue inconnue, en partie codée. Et Llama 3 a mis environ 8% de jetons multilingues dans son mélange final. "
+        },
+        {
+          "text": "Touvron et al., 2023b, Tableau 10",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2307.09288"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BLOOM est allé beaucoup plus loin. Son corpus ROOTS a couvert 46 langues naturelles et 13 langues de programmation, en 1.61 To du texte. "
+        },
+        {
+          "text": "Atelier sur les grandes sciences, 2022, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.05100"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Même là, les tailles étaient très inégales. Les familles de langues indo-européenne et sino-tibétanaise ensemble ont constitué environ 1,322 GB, tandis que toute la famille nigérienne-congo avait environ 0,4 GB. "
+        },
+        {
+          "text": "Atelier sur les sciences majeures, 2022, Figure 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2211.05100"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'ajout de langues fait mal à l'anglais?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela dépend. Les langues partagent les mêmes paramètres, de sorte que ce qu'un modèle apprend dans une langue peut passer à une autre. Conneau et ses collègues ont constaté que l'ajout de langues aide d'abord les langues à faible ressources. Ils appelaient cela le "
+        },
+        {
+          "text": "malédiction de la multilinguisme",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Conneau et coll., 2020, section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, le poids du langage est important, et une façon commune de les définir est d'élever la part de chaque langue à un pouvoir avant de normaliser. "
+        },
+        {
+          "kind": "math",
+          "text": "p_i"
+        },
+        {
+          "text": " est la langue "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "'part du texte stocké, il est échantillonné avec probabilité"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "q_i = \\frac{p_i^{\\alpha}}{\\sum_j p_j^{\\alpha}}"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 1"
+        },
+        {
+          "text": ", c'est un échantillonnage proportionnel clair. "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha"
+        },
+        {
+          "text": " se déplace vers 0, les parts s'aplatissent vers égal. "
+        },
+        {
+          "text": "Lample et Conneau, 2019, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1901.07291"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "XLM a utilisé "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 0.5"
+        },
+        {
+          "text": ". XLM-R a testé plusieurs valeurs et a constaté que des valeurs plus élevées ont aidé les langages à ressources élevées et a réduit les valeurs à faibles ressources, avec 0,3 le meilleur total. mT5 s'est également établi sur 0,3, après la comparaison avec les 0,7 de mBERT et le 0,2 d'un modèle de traduction antérieur. "
+        },
+        {
+          "text": "Lample et Conneau, 2019, section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1901.07291"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Conneau et coll., 2020, section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Xue et al., 2021, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2010.11934"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous verrez aussi que cette écriture est "
+        },
+        {
+          "text": "prélèvement de température",
+          "kind": "strong"
+        },
+        {
+          "text": ", avec "
+        },
+        {
+          "kind": "math",
+          "text": "q_i \\propto p_i^{1/T}"
+        },
+        {
+          "text": ". C'est la même règle avec "
+        },
+        {
+          "kind": "math",
+          "text": "T = 1/\\alpha"
+        },
+        {
+          "text": ", donc une température au-dessus de 1 aplatit le mélange."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le texte interactif ci-dessous applique cette règle à six langues CC-100. Chacun obtient deux barres. Le contour est sa part du texte stocké, et la barre remplie est sa part de formation. Essayez les quatre valeurs publiées et regardez ce qui arrive à Swahili."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le badge à droite compte combien de fois chaque texte de langue est lu, si nous nous entraînait sur exactement autant de jetons que les six langues tiennent ensemble. Ses couleurs suivent Muennighoff et les limites des collègues de plus tôt, vert jusqu'à 4 passes, jaune jusqu'à 16 et rose au-delà."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces parts sont calculées dans les six langues seulement, donc ce ne sont pas les mélanges réels de XLM-R qui couvrent 100 langues. "
+        },
+        {
+          "text": "Conneau et al., 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.02116"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Six langues CC-100 avec leurs parts du texte stocké et de la formation pour un exposant choisi α, et combien de fois chaque texte de langue est lu",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La prise est la même qu'avant. Une part plus importante pour Swahili ne crée pas plus de texte Swahili. À "
+        },
+        {
+          "kind": "math",
+          "text": "\\alpha = 0.3"
+        },
+        {
+          "text": ", les 275 millions de jetons de Swahili sont lus environ 21 fois, au-delà des 4 époques que Muennighoff et ses collègues ont trouvé presque libre et les environ 16 après quoi leurs retours ont chuté brusquement. "
+        },
+        {
+          "text": "Muennighoff et al., 2023, Section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.16264"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et la part supplémentaire doit venir de quelque part. L'anglais tombe de 61% du texte stocké à 31% de la formation, donc en moyenne son texte est lu seulement une demi-heure."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le filtrage nécessite le même soin dans les langues. Un modèle de perplexité formé sur l'anglais Wikipedia dit peu sur Hindi, et la règle de l'arrêt-mot anglais de Gopher jetterait presque toutes les autres langues. CCNET a formé un modèle de langue distinct pour chacune des 48 langues pour cette raison. "
+        },
+        {
+          "text": "Wenzek et al., 2020, section 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et les petites langues ont le plus à perdre des filtres conçus pour les grands. auteurs de l'avant-garde a montré ce que ce texte peut valoir. Un modèle BERT formé sur Urdu Wikipedia a fait aussi bien sur XNLI que sur un modèle qui n'a jamais été pré-formé, parce que Urdu Wikipedia est si petit, tandis que leurs données de Common Crawl filtrés ont donné une amélioration de 7 points. "
+        },
+        {
+          "text": "Wenzek et al., 2020, section 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1911.00359"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 a géré cela en doublant et en filtrant séparément dans chaque langue, avec une heuristique linguistique spécifique, et en classant les documents multilingues avec un classificateur multilingue basé sur la Lama 2. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "from-documents-to-training-sequences",
+      "level": 1,
+      "title": "Des documents aux formations"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La dernière étape transforme le texte nettoyé et mélangé en séquences de longueur fixe que le modèle s'entraîne réellement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons ensuite couper le flux en séquences de la longueur du contexte. C'est "
+        },
+        {
+          "text": "emballage",
+          "kind": "strong"
+        },
+        {
+          "text": ", et c'est ce que nous avons fait avec des nouvelles dans "
+        },
+        {
+          "text": "GPT-2 de Scratch",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch#inputs-and-shifted-targets",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ". Aucun espace n'est gaspillé sur le rembourrage, mais une séquence peut maintenant tenir la fin d'un document et le début du prochain."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jouez l'exemple ci-dessous pour suivre trois documents en deux séquences, puis comparez les masques d'attention. Dans chaque grille, une ligne est le jeton faisant une prédiction et une colonne est un jeton auquel il pourrait s'attendre."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Trois documents sont regroupés en séquences de 8 jetons. Avec un masque de causalité seul, le début du document 2 peut s'occuper du document 1, montré en rose. Un masque de document bloque ces positions.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un jeton peut-il s'occuper du document précédent?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec un masque de causalité simple, oui. GPT-3 s'est entraîné ainsi, et s'est appuyé sur le jeton de fin de texte pour dire au modèle que le texte après il est sans rapport. "
+        },
+        {
+          "text": "Brown et coll., 2020, Annexe B",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 a plutôt ajouté un masque qui bloque l'attention entre différents documents dans la même séquence. Ses auteurs ont constaté que cela ne faisait pas de différence dans la pré-formation standard, mais qu'il importait quand ils ont continué l'entraînement sur des séquences très longues. "
+        },
+        {
+          "text": "Équipe de Lama, 2024, section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc le jeton en fin de texte, le masque d'attention et les positions qui comptent pour la perte font partie de la recette de données. Elles doivent être écrites par écrit, plutôt que laissées comme par défaut dans un chargeur de données."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et ce chargeur a un travail de plus. Les shards en version, les comptes de contrôle et un ordre d'échantillonnage enregistré rendent ses entrées auditables. Pour reprendre à la prochaine tranche prévue après un accident, le poste de contrôle d'entraînement a également besoin de la position du chargeur et de l'état aléatoire pertinent. "
+        },
+        {
+          "text": "Infrastructure et systèmes de formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " explique comment les rétablir dans les rangs participants."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "La mettre ensemble"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le côté données d'une course de formation se résume donc à une poignée de décisions. Ce qui rampe et les sources entrent en jeu, comment le texte est extrait, quels filtres courent et dans quel ordre, comment des duplicatas sont trouvés, combien de chaque source est échantillonnée, et comment il est emballé dans des séquences."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Aucun de ces filtres n'a une réponse universelle. Un filtre peut supprimer le texte utile avec la jonque, la déduplication agressive peut laisser les pires pages derrière, et une plus grande part pour une petite source signifie lire encore et encore."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc l'habitude utile est de mesurer. Gardez le corpus stocké séparé de ce que la formation lit réellement. Regardez ce que chaque filtre supprime, gardez les données d'évaluation hors, et testez chaque choix avec une comparaison assortie avant de lui faire confiance."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec un corpus prêt, le prochain problème est de le déplacer à travers un modèle qui est réparti sur des milliers d'accélérateurs. C'est là que "
+        },
+        {
+          "text": "Infrastructure et systèmes de formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " prend son envol."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Crawl commun, Aperçu",
+                "kind": "link",
+                "href": "https://commoncrawl.org/overview"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Crawl commun, août 2026 Crawl Archive maintenant disponible",
+                "kind": "link",
+                "href": "https://commoncrawl.org/blog/august-2026-crawl-archive-now-available"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Penedo et al., Les ensembles de données FineWeb: Décanter le Web pour les données texte les plus riches à l'échelle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2406.17557"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Les modèles linguistiques sont des apprenants multitâches non supervisés",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et coll., Les modèles linguistiques sont peu d'apprenants",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gao et al., The Pile: Un ensemble de données de 800 Go de la série de textes de la série de textes de modélisation linguistique",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2101.00027"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ensemble ordinateur, RedPajama-Data-1T",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Penedo et al., The RefinedWeb Dataset for Falcon LLM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.01116"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Équipe de Lama, la troupeau de Lama 3 de modèles",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Villalobos et coll., allons-nous manquer de données? Limites de l'échelle de LLM basées sur des données produites par des humains",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2211.04325"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Gerstgrasser et al., Le modèle s'effondre-t-il Inéluctable? Briser la malédiction de la récursion en accumulant des données réelles et synthétiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.01413"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Wenzek et al., avant-projet: Extraire des ensembles de données monolingues de haute qualité à partir de données de collecte de données sur le Web",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.00359"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Almazrouei et al., La série Falcon de modèles en langage ouvert",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2311.16867"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Raffel et coll., Explorer les limites de l'apprentissage par transfert avec un transformateur de texte à texte unifié",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.10683"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rae et coll., Modèles de langage d'échafaudage : méthodes, analyses et perspectives de la formation Gopher",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2112.11446"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DODE et coll., Documenting Large Webtext Corpora: Une étude de cas sur le corps d'ouvrages colorés et propres",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.08758"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Modèles de langue de fondation ouverts et efficaces",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lee et coll., Dédoubler les données de formation améliore les modèles linguistiques",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2107.06499"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Biderman et coll., Pythia: Une suite pour analyser les grands modèles linguistiques à travers l'entraînement et l'échafaudage",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2304.01373"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sainz et coll., Évaluation du NLP en difficulté : sur la nécessité de mesurer la contamination des données LLM pour chaque repère",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2310.18018"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Muennighoff et al., Écalage des modèles linguistiques de données-constraintes",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.16264"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Aryabumi et al., Coder ou non Coder? Explorer l'impact du code dans la formation préalable",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2408.10914"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xie et al., DoReMi: Optimiser les mixtures de données accélère la préformation du modèle de langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.10429"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Conneau et al., L'apprentissage de la représentation translingue à l'échelle",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1911.02116"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., Llama 2: Fondation ouverte et modèles de discussion par excellence",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2307.09288"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Atelier BigScience, BLOOM: Modèle linguistique multilingue du 176B-Paramètre en libre accès",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2211.05100"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lample et Conneau, modèle linguistique translingual Préformation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1901.07291"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Xue et al., mT5: Un texte à texte transformateur massivement multilingue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2010.11934"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "9bc9862691df356015203f98bb7766b3ed5cee193e35def6e41540689a5e7cb5",
+  "translation": "machine"
+}

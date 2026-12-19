@@ -1,0 +1,444 @@
+[
+  {
+    "id": "fig_gptinput",
+    "captured": true,
+    "graphics": [
+      "1fe59258025951d90780558f26ca7d73275c5cea50de858517ab0f6e7c946c13.svg"
+    ],
+    "lines": [
+      "Redrawn from Radford et al., 2018, Figure 1. The highlighted box is the step this chapter is about."
+    ],
+    "controls": []
+  },
+  {
+    "id": "pe_distinct",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "Who bit whom?",
+      "sort the words",
+      "tagged words",
+      "sort words",
+      "compare",
+      "Keep each word with its tag",
+      "a different tag at each position",
+      "0",
+      "1",
+      "2",
+      "sentence 1",
+      "dog",
+      "bites",
+      "man",
+      "sentence 2",
+      "man",
+      "bites",
+      "dog",
+      "word-tag pairs",
+      "·",
+      "positions 0 and 2 share a tag",
+      "0",
+      "1",
+      "2",
+      "sentence 1",
+      "dog",
+      "bites",
+      "man",
+      "sentence 2",
+      "man",
+      "bites",
+      "dog",
+      "word-tag pairs",
+      "·",
+      "1 of 3"
+    ],
+    "controls": [
+      "play",
+      "sort the words",
+      "tagged words",
+      "sort words",
+      "compare",
+      "previous",
+      "next"
+    ]
+  },
+  {
+    "id": "pe_offsets",
+    "captured": true,
+    "graphics": [
+      "9d616d300b6558bd29e40ae15817bfe203119302eeb9e20adccc58e6d1029f48.svg",
+      "76a84a794d19277fb59a9358ab527ad4df9a701e8f6593ff9880f379498e84e3.svg"
+    ],
+    "lines": [
+      "Is one step always the same?",
+      "token position",
+      "4",
+      "equal steps",
+      "turn from 3 to 4",
+      "12.0°",
+      "shrinking steps",
+      "turn from 3 to 4",
+      "20.0°",
+      "this token",
+      "the token before",
+      "Position 4. Equal steps turn 12 degrees. Shrinking steps turn 20.0 degrees."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "pe_longer",
+    "captured": true,
+    "graphics": [
+      "952ee58adbfb77c21c14291c85a18b57ebfb135951459902062ef6ea35523325.svg",
+      "3d26f4052ef7eec303dc5c8d20190d4ca3158024b8353eedbfdf79cf66ec7fad.svg",
+      "a8d514da06aaad9fb83610c76520f496db4d2cc672a3a0df8d13ee716ae676e8.svg",
+      "dd109111be015eaca5b33d11d2ed3e26981497c62e35a623016d1dcd595d540d.svg",
+      "504bb1bd78046efab04b1d9930b0d84ef0560eb0e69f95ee25f9381f19f4ad00.svg",
+      "10b955c82978170166712e168d73691f70655a0c8b8b647adefa9b8dfcfae9ac.svg",
+      "76fec5fd9b192821abb85c23b245574c08e5760e5d78107020ad817b01887568.svg",
+      "ddd4f02dff2b81ed1216828f0dc6a052e40f7947972fafe6867c7b9ce2e08afd.svg",
+      "34900cee7c536c45dc2e227236e97311ecbbe72ab20b2d7830bea5c56d8a5ef4.svg",
+      "1c59d5c38a90ff65cec57fe4b04d044825d95c70b22493473960ccd8eb1ba0c9.svg",
+      "952ee58adbfb77c21c14291c85a18b57ebfb135951459902062ef6ea35523325.svg",
+      "3d26f4052ef7eec303dc5c8d20190d4ca3158024b8353eedbfdf79cf66ec7fad.svg",
+      "a8d514da06aaad9fb83610c76520f496db4d2cc672a3a0df8d13ee716ae676e8.svg",
+      "dd109111be015eaca5b33d11d2ed3e26981497c62e35a623016d1dcd595d540d.svg",
+      "504bb1bd78046efab04b1d9930b0d84ef0560eb0e69f95ee25f9381f19f4ad00.svg",
+      "10b955c82978170166712e168d73691f70655a0c8b8b647adefa9b8dfcfae9ac.svg",
+      "76fec5fd9b192821abb85c23b245574c08e5760e5d78107020ad817b01887568.svg",
+      "ddd4f02dff2b81ed1216828f0dc6a052e40f7947972fafe6867c7b9ce2e08afd.svg",
+      "df9128909810b372ad7c99a032b9009dff9de25e857896cd8b7136b30b962ef8.svg",
+      "df9128909810b372ad7c99a032b9009dff9de25e857896cd8b7136b30b962ef8.svg"
+    ],
+    "lines": [
+      "What if the text gets longer?",
+      "remove a word",
+      "10 words",
+      "add a word",
+      "a formula, tags any position",
+      "0",
+      "the",
+      "1",
+      "cat",
+      "2",
+      "sat",
+      "3",
+      "on",
+      "4",
+      "the",
+      "5",
+      "mat",
+      "6",
+      "and",
+      "7",
+      "then",
+      "8",
+      "it",
+      "9",
+      "slept",
+      "a table, stores tags for positions 0 to 7",
+      "0",
+      "the",
+      "1",
+      "cat",
+      "2",
+      "sat",
+      "3",
+      "on",
+      "4",
+      "the",
+      "5",
+      "mat",
+      "6",
+      "and",
+      "7",
+      "then",
+      "8",
+      "it",
+      "9",
+      "slept",
+      "tagged by formula",
+      "10 of 10",
+      "tagged by table",
+      "8 of 10",
+      "past the training length",
+      "10 words. The formula tags all of them. The table tags 8."
+    ],
+    "controls": [
+      "remove a word",
+      "add a word",
+      "play"
+    ]
+  },
+  {
+    "id": "pe_add_position",
+    "captured": true,
+    "graphics": [
+      "771f7a511c100536e674ed42431ee47bd29320336b7c1ce7e471f2116de7d2c6.svg",
+      "a640a23d8fd272dc942e1ebe44d547e6a711bd6f091ab04685cfe8fc65533d2c.svg"
+    ],
+    "lines": [
+      "Just add the position number",
+      "position",
+      "0",
+      "0",
+      "1",
+      "10",
+      "127",
+      "to scale, from the origin",
+      "zoomed in on the tips",
+      "angle, cat and airplane",
+      "88°",
+      "cosine similarity",
+      "0.033",
+      "cat [0.95, 0.02]",
+      "dog [0.97, 0.04]",
+      "airplane [0.01, 0.85]",
+      "Position 0. Cat and airplane are 88.12 degrees apart."
+    ],
+    "controls": [
+      "0",
+      "1",
+      "10",
+      "127",
+      "play"
+    ]
+  },
+  {
+    "id": "pe_scaled",
+    "captured": true,
+    "graphics": [
+      "3b509da7ee50b80ac77e5efca8f95609431c39384034acc8c0d9ab056a03b706.svg"
+    ],
+    "lines": [
+      "Divide by the length",
+      "remove a token",
+      "5 tokens",
+      "add a token",
+      "value of cat, position 1",
+      "0.50",
+      "vs 0.25",
+      "gap between neighbors",
+      "0.50",
+      "vs 0.25",
+      "5 tokens. Cat is at 0.25 in the second text and 0.5 in the first."
+    ],
+    "controls": [
+      "remove a token",
+      "add a token",
+      "play"
+    ]
+  },
+  {
+    "id": "pe_binary",
+    "captured": true,
+    "graphics": [
+      "949d3018ad848cc65eb57e328819cc5a87d28cfc6cc7249f314dfa2ff3494fbe.svg",
+      "34a791042efe90f58897694a6eead2edd8ca57641bc93c452ff95fe6700bc51f.svg"
+    ],
+    "lines": [
+      "Write the position in binary",
+      "step from position",
+      "7→8",
+      "7 [1, 1, 1, 0, 0]",
+      "to",
+      "8 [0, 0, 0, 1, 0]",
+      "4",
+      "bits change, step length",
+      "√4 = 2",
+      "bit is 1",
+      "bit changes on this step",
+      "From 7 to 8, 4 bits change."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "sin_pairs",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "Coordinates read as pairs",
+      "0",
+      "1",
+      "sin",
+      "cos",
+      "pair 0",
+      "2",
+      "3",
+      "sin",
+      "cos",
+      "pair 1",
+      "4",
+      "5",
+      "sin",
+      "cos",
+      "pair 2",
+      "……",
+      "510",
+      "511",
+      "sin",
+      "cos",
+      "pair 255",
+      "512 coordinates, read as 256 pairs. Coordinate 2i holds the sine of pair i, and coordinate 2i + 1 holds its cosine."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "sin_circle",
+    "captured": true,
+    "graphics": [
+      "54c503f79ffcf7fce5d3f4e458e25309b5132aa7d7fe76328db9df72db6277a2.svg"
+    ],
+    "lines": [
+      "A pair as a point on a circle",
+      "A pair is a point on a circle, with its sine across and its cosine up. Angles 0 and π share a sine of 0. Only the cosine tells them apart."
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "pe_sin_dials",
+    "captured": true,
+    "graphics": [
+      "b3f8737a1b6705a214bfe51aab88e0376da6e739c48bf69d4f13758d41d97040.svg",
+      "b8c4210128078f02e8f044e7b4f209ff41acb13f64cf95d17284b9c6c8454fca.svg",
+      "faf1183d116acf1c5d84fb07bf3a6ebcc8fae55f8fb989fbef0fdcd36dfb7dcd.svg",
+      "e434e56b38b0e79046e49dfdd79be4e3c98f328e69aee4c847d7153ced0b903f.svg",
+      "77a46c6fe5f97754531b31ee3c2d1f721f9154bd5e4c71b2a597019606ae4464.svg",
+      "7e0dd7a6e26755041bb91ff0f974ea6637895f19a517a4a4515a15fa48a55a97.svg"
+    ],
+    "lines": [
+      "Every pair turns at its own speed",
+      "position p",
+      "1",
+      "offset k",
+      "none",
+      "1",
+      "2",
+      "5",
+      "pair 0",
+      "λ 6.28",
+      "pair 1",
+      "λ 6.51",
+      "pair 50",
+      "λ 37.97",
+      "pair 128",
+      "λ 628",
+      "pair 255",
+      "λ 60,611",
+      "position p",
+      "position p + k",
+      "Position 1."
+    ],
+    "controls": [
+      "none",
+      "1",
+      "2",
+      "5",
+      "play"
+    ]
+  },
+  {
+    "id": "pe_sin_heatmap",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "All 512 dimensions at once",
+      "position",
+      "1",
+      "0",
+      "128",
+      "256",
+      "384",
+      "511",
+      "0",
+      "50",
+      "100",
+      "150",
+      "199",
+      "position",
+      "1 [0.841, 0.540, 0.822, 0.570, …, 0.000, 1.000]",
+      "−1",
+      "+1"
+    ],
+    "controls": [
+      "play"
+    ]
+  },
+  {
+    "id": "sin_sum",
+    "captured": true,
+    "graphics": [],
+    "lines": [
+      "Token vectors plus position encodings",
+      "The",
+      "at 0",
+      "cat",
+      "at 1",
+      "sat",
+      "at 2",
+      "token vector",
+      "0.2",
+      "-0.5",
+      "0.8",
+      "…",
+      "0.1",
+      "0.4",
+      "-0.2",
+      "…",
+      "-0.3",
+      "0.2",
+      "0.9",
+      "…",
+      "+",
+      "+",
+      "+",
+      "position encoding",
+      "0",
+      "1",
+      "0",
+      "…",
+      "0.841",
+      "0.540",
+      "0.822",
+      "…",
+      "0.909",
+      "-0.416",
+      "0.936",
+      "…",
+      "=",
+      "=",
+      "=",
+      "input to block 1",
+      "0.2",
+      "0.5",
+      "0.8",
+      "…",
+      "0.941",
+      "0.940",
+      "0.622",
+      "…",
+      "0.609",
+      "-0.216",
+      "1.836",
+      "…",
+      "The",
+      "at 0",
+      "token vector",
+      "0.2",
+      "-0.5",
+      "0.8",
+      "…",
+      "+ position encoding"
+    ],
+    "controls": [
+      "play"
+    ]
+  }
+]

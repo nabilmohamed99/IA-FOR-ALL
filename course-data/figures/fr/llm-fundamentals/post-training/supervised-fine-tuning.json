@@ -1,0 +1,87 @@
+{
+  "sourceDigest": "ad1b34e68cc0796049d110d506d5709e242f8588a8445d3a421684a639b15397",
+  "figures": [
+    {
+      "id": "fig_instmask",
+      "captured": true,
+      "graphics": [
+        "6fbad3ec2f52173d268318a6bcedb3c1a2808e2d3f40d430461665602f73a693.svg"
+      ],
+      "lines": [
+        "POS",
+        "INPUT",
+        "Déplacement",
+        "ÉTIQUETTE CONSERVÉE",
+        "0",
+        "<bos>",
+        "-100",
+        "1",
+        "<user>",
+        "-100",
+        "2",
+        "2+2?",
+        "-100",
+        "3",
+        "<assistant>",
+        "-100",
+        "4",
+        "4",
+        "4",
+        "5",
+        "<end>",
+        "<end>",
+        "6",
+        "<pad>",
+        "-100",
+        "prompt, lu",
+        "réponse, score",
+        "étiquette ignorée",
+        "La réponse seule perte sur l'exemple de jouet de ce chapitre. L'invite entière reste dans l'entrée, mais seulement la réponse et le marqueur final portent des étiquettes, chacune prédit une position plus tôt."
+      ],
+      "controls": [],
+      "language": "fr"
+    },
+    {
+      "id": "fig_selfinstruct",
+      "captured": true,
+      "graphics": [
+        "a2a4fa22997efd6706515184866c0ff80c0abc5b35e034062ba3266129f61b72.svg"
+      ],
+      "lines": [
+        "Le pipeline d'auto-instruction",
+        "1 instruction",
+        "2 type de tâche",
+        "3 cas",
+        "4 filtrage",
+        "TÂCHES",
+        "175 tâches de semences + tâches acceptées",
+        "1 INSTRUCTION",
+        "Générer de nouvelles instructions",
+        "2 TYPE D'ATTENTION",
+        "Une tâche de classement ?",
+        "3 INSTANCES",
+        "Classement",
+        "étiquettes → entrées",
+        "autres tâches",
+        "entrées → sorties",
+        "4 FILTRER",
+        "Validité + contrôles de similitude",
+        "invalide ou similaire → jeter",
+        "accepté → piscine",
+        "1 / 4",
+        "L'auto-Instruction développe un pool de tâches à partir de 175 tâches de semences. Un modèle de langue écrit de nouvelles instructions et instances, en écrivant l'étiquette d'abord pour les tâches de classification.",
+        "Étape 1."
+      ],
+      "controls": [
+        "play",
+        "1 instruction",
+        "2 task type",
+        "3 instances",
+        "4 filtering",
+        "previous",
+        "next"
+      ],
+      "language": "fr"
+    }
+  ]
+}

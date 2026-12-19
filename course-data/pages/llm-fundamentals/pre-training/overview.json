@@ -1,0 +1,2503 @@
+{
+  "id": "llm-fundamentals/pre-training/overview",
+  "title": "Overview",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "In "
+        },
+        {
+          "text": "the previous chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/gpt-2-from-scratch",
+          "lessonId": "llm-fundamentals/architecture/gpt-2-from-scratch"
+        },
+        {
+          "text": ", we built a small language model and trained it to predict the next token. We prepared text, computed a loss, updated the parameters, and checked whether the model improved on held-out examples. That was already a small pre-training experiment."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what changes when we want to train a much more capable model?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The learning loop is still recognizable. But now we have to decide how large the model should be, which text it should learn from, how long to train it, and how to make the computation fit on the available hardware. Each choice affects the others. A larger model costs more per token, and a larger dataset is only useful if we have enough compute to learn from it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow the loop below and compare the scale of the two runs."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The training loop from our GPT-2 story run, next to the scale reported for Llama 3 405B.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The small-run numbers use our default GPU story experiment. The large-run figures come from the ",
+          "kind": "em"
+        },
+        {
+          "text": "Llama 3 report, Sections 3.3 and 3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pre-training builds a reusable starting point from data before we adapt the model for particular uses. For the decoder-only language models we focus on here, next-token prediction supplies the training signal directly from the text. The resulting "
+        },
+        {
+          "text": "base model",
+          "kind": "strong"
+        },
+        {
+          "text": " can acquire capabilities that transfer to many tasks, but predicting plausible continuations does not guarantee correct or helpful answers. We will return to that distinction when we reach "
+        },
+        {
+          "text": "post-training",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ". GPT-3 provides a concrete example of both transfer through prompting and its limitations. "
+        },
+        {
+          "text": "Brown et al., 2020, Sections 3 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "brief-history-of-pre-training",
+      "level": 1,
+      "title": "Brief history of pre-training"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pre-training did not begin with today's large language models. The useful thread through the examples below is what researchers learned to reuse, from word vectors to context-dependent representations and entire language models. Prompting then offered another way to use a trained model without updating its parameters for every task."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "What each step in this history reused, and how a task made use of it.",
+      "index": 1
+    },
+    {
+      "kind": "heading",
+      "id": "word-embeddings",
+      "level": 2,
+      "title": "Word Embeddings"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We already explored learned vectors in "
+        },
+        {
+          "text": "the embedding chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": ". An important earlier use of this idea was to learn word vectors from a large text corpus, then supply those vectors to a model trained for a task such as classification."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "word2vec",
+      "level": 3,
+      "title": "Word2Vec"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suppose we hide one word in a sentence and ask someone to guess it. “The man ___ his son.” Most people would land on something like “loves” pretty quickly, because the surrounding words already narrow things down a lot."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Word2Vec turned that guessing game into a way of learning word vectors. It came in two versions, and both learn from plain text alone, with no labels. "
+        },
+        {
+          "text": "Mikolov et al., 2013",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first is "
+        },
+        {
+          "text": "Continuous Bag-of-Words (CBOW)",
+          "kind": "strong"
+        },
+        {
+          "text": ". It averages the vectors of the neighboring words and uses the result to predict the word in the middle. Because of that averaging, the order of the neighbors does not matter, which is where the “bag of words” in the name comes from. "
+        },
+        {
+          "text": "Mikolov et al., 2013, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The second, "
+        },
+        {
+          "text": "skip-gram",
+          "kind": "strong"
+        },
+        {
+          "text": ", runs the same idea in the other direction. It starts from the middle word and tries to predict each of its neighbors, each as its own prediction. "
+        },
+        {
+          "text": "Mikolov et al., 2013, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the two tasks below to follow how CBOW combines its context, then how skip-gram predicts each neighbor separately."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "CBOW predicts the middle word from its neighbors. Skip-gram predicts each neighbor from the middle word.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So the guessing was never really the goal. What we keep afterwards are the vectors."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And getting good at these guesses tends to push words that appear in similar contexts toward similar vectors. The paper trained them on a Google News corpus of about 6 billion tokens and evaluated them on analogy questions. A well-known example from this line of work is that the vector for “King”, minus “Man”, plus “Woman”, lands closest to the vector for “Queen”. "
+        },
+        {
+          "text": "Mikolov et al., 2013, Sections 1, 4.1 and 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1301.3781"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Once trained, these vectors could be handed to other NLP models as inputs for downstream tasks. But there was a catch."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Each word still had exactly one stored vector. The input for “bank” was the same in “river bank” and in “bank account,” so the downstream model had to work out the intended meaning from the surrounding words."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "elmo",
+      "level": 2,
+      "title": "ELMo"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what if the vector for a word could depend on the sentence around it?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That is the idea behind ELMo, published in 2018. Instead of looking a word up in a fixed table, ELMo runs the whole sentence through a pretrained language model and reads each word's vector off the model's internal states. So “bank” in “river bank” and “bank” in “bank account” can come out as two different vectors. "
+        },
+        {
+          "text": "Peters et al., 2018, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow each occurrence of “bank” below and compare its stored vector with the one ELMo computes from its sentence. The vector values are illustrative."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A word vector table gives bank the same vector in both sentences. ELMo computes a different vector for each occurrence.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The language model behind it is bidirectional, but in a fairly specific sense. One recurrent network reads the sentence left to right and learns to predict the next word. A separate network reads it right to left and learns to predict the previous word. And each one only ever sees its own side. Their states for a word are joined only afterwards. "
+        },
+        {
+          "text": "Peters et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This model was pre-trained for 10 epochs on the 1B Word Benchmark, and it has two recurrent layers."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Interestingly, the paper found that those layers capture different things. The lower layer was more useful for syntax, such as part-of-speech tagging, while the upper layer was better at telling word senses apart. So instead of picking one layer, each downstream task learns its own weighted mix of all of them. "
+        },
+        {
+          "text": "Peters et al., 2018, Sections 3.2, 3.4 and 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But the task model itself was still built and trained separately. During supervised task training, ELMo's language-model weights were frozen, and its vectors were concatenated with the task model's inputs, and for some tasks with a later layer too. Most experiments first adapted the language model on domain text before freezing it. "
+        },
+        {
+          "text": "Peters et al., 2018, Sections 3.3, 3.4 and 5.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Adding these representations set a new state of the art on all six benchmarks in the paper, with relative error reductions of 6 to 20%. "
+        },
+        {
+          "text": "Peters et al., 2018, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1802.05365"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So more of the language model's learned computation was now being reused, not just a table of word vectors. But the network that actually solved the task still started from scratch."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ulmfit",
+      "level": 2,
+      "title": "ULMFiT"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Computer vision had already settled into a different habit. Image models were rarely trained from scratch. They usually started from a network pretrained on a large dataset such as ImageNet, and that whole network was then fine-tuned for the new task."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ULMFiT, also published in 2018, asked whether NLP could do the same with a language model. "
+        },
+        {
+          "text": "Howard and Ruder, 2018, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Instead of only borrowing its features, why not fine-tune the language model itself?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Its recipe for text classification has three stages. First, a language model is pre-trained on general text, in this case Wikitext-103 with 103 million words. Then it keeps training as a language model on the target task's own text, which adapts it to that domain. Only at the end is a classifier added on top and fine-tuned with labels. "
+        },
+        {
+          "text": "Howard and Ruder, 2018, Section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Follow the three stages below and compare which text the model uses, what it predicts, and when labels enter the process."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "ULMFiT's three stages. The same language model is carried through, and only the last stage uses labels.",
+      "index": 4
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The tricky part is that fine-tuning can easily wreck what the model already learned. Updating every layer aggressively on a small dataset tends to overwrite the general knowledge, a problem known as "
+        },
+        {
+          "text": "catastrophic forgetting",
+          "kind": "strong"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So ULMFiT fine-tunes carefully. Lower layers get smaller learning rates than upper ones, the learning rate rises briefly and then decays, and the classifier stage unfreezes the layers gradually, starting from the top. "
+        },
+        {
+          "text": "Howard and Ruder, 2018, Sections 3.2 and 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And it worked pretty well. ULMFiT cut the error by 18 to 24% on most of its six text classification datasets. On IMDb, using 100 labeled examples plus 50,000 unlabeled examples for language-model adaptation, it matched a model trained from scratch on 100 times as many labeled examples. "
+        },
+        {
+          "text": "Howard and Ruder, 2018, Sections 4 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1801.06146"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is a useful distinction to keep in mind. We can reuse learned representations as features, as ELMo did, or we can keep updating the pretrained model for a new use, as ULMFiT did."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Both are forms of transfer learning. And the second is the pattern the next models followed."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-2018-inflection",
+      "level": 2,
+      "title": "The 2018 Inflection"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Both ELMo and ULMFiT were built on recurrent networks. These read a sentence one step at a time, so the computation for the tenth word has to wait for the ninth."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And that makes it hard to parallelize training within a sequence, a problem that gets worse as sequences get longer. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Transformer, which we built in Foundations, removed that bottleneck. Its attention layers compute the permitted connections between positions in parallel, so all positions of a training sequence can be processed at once. "
+        },
+        {
+          "text": "Vaswani et al., 2017, Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So by 2018 the pieces were in place. There was an architecture that trained efficiently in parallel, and there was growing evidence that pre-training a language model and then fine-tuning it works."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT and BERT combined the two, but with different pre-training objectives."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gpt-1",
+      "level": 3,
+      "title": "GPT-1"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first was the original GPT, which we now call GPT-1. It took a decoder-only Transformer with 12 blocks and 768-dimensional vectors, and pre-trained it with plain next-token prediction."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This belongs to the same decoder-only Transformer family we developed in Foundations, and "
+        },
+        {
+          "text": "the Introduction's block diagram",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/introduction#the-transformer-architecture",
+          "lessonId": "llm-fundamentals/architecture/introduction"
+        },
+        {
+          "text": " shows that original GPT block. "
+        },
+        {
+          "text": "Radford et al., 2018, Sections 3.1 and 4.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Because of the causal mask, each prediction only sees the tokens before it. That does not make training slow, though. The model still computes the predictions for every position of a sequence in a single forward pass."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The choice of data mattered too. GPT-1 learned from BooksCorpus, over 7,000 unpublished books."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The authors picked it because it contains long stretches of continuous text, which lets the model learn to use context from far back in a passage. A dataset shuffled sentence by sentence would destroy exactly that structure. "
+        },
+        {
+          "text": "Radford et al., 2018, Section 4.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then came fine-tuning, and here GPT-1 tried to change the model as little as possible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Task inputs were reformatted as token sequences, with a few special tokens marking where each piece starts and ends. Multiple-choice tasks used one sequence per candidate, while similarity tasks processed both sentence orders. The only new weights were a linear layer on top and the embeddings for those special tokens. "
+        },
+        {
+          "text": "Radford et al., 2018, Sections 3.2 and 3.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Choose classification or entailment below, then follow the input through GPT to the predicted label."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Fine-tuning GPT-1. Each task becomes one token sequence, and a new linear layer reads the vector at the Extract token.",
+      "index": 5
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That was enough to set a new state of the art on 9 of the 12 datasets in the paper. And pre-training made a substantial difference. Without it, the average score across the paper's GLUE tasks dropped from 74.7 to 59.9. "
+        },
+        {
+          "text": "Radford et al., 2018, Sections 4 and 5",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There was also an early hint of something bigger."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The authors tried using the pretrained model on tasks without any fine-tuning, through simple heuristics. This performance improved steadily as pre-training went on. So their hypothesis was that a language model learns to perform many tasks just to get better at predicting text. "
+        },
+        {
+          "text": "Radford et al., 2018, Section 5",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "bert",
+      "level": 3,
+      "title": "BERT"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But GPT-1 could only ever look left. For generating text that is exactly what we want, since the future has not been written yet. For understanding a sentence, though, it throws useful information away. In “the bank of the river,” the words after “bank” are what tell us which meaning is intended."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "ELMo did look both ways, but only through two separate models that never saw each other's side."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So could one model use both sides in every layer?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The obvious attempt does not work. If every word can see the whole sentence, then the model can simply see the word it is supposed to predict, and the task becomes trivial. "
+        },
+        {
+          "text": "Devlin et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BERT's fix was to hide the answer. It picks 15% of the token positions as prediction targets and, in most of them, replaces the word with a special [MASK] token. The model then has to recover the original words using context from both sides. This is the "
+        },
+        {
+          "text": "masked language model",
+          "kind": "strong"
+        },
+        {
+          "text": " objective, and it lets BERT use a Transformer encoder with no causal mask at all. "
+        },
+        {
+          "text": "Devlin et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is a small wrinkle, though. [MASK] never appears when the model is later fine-tuned, so training only on it would create a mismatch. So of the chosen positions, 80% become [MASK], 10% become a random token and 10% keep the original word."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The original recipe also added "
+        },
+        {
+          "text": "next-sentence prediction",
+          "kind": "strong"
+        },
+        {
+          "text": ", where the model guesses whether two segments actually followed each other in the text. "
+        },
+        {
+          "text": "Devlin et al., 2018, Section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Step through the three models below and compare what the vector at "
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " can use."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "BERT combines left and right context within its layers. GPT uses causal context. ELMo combines outputs from separate forward and backward recurrent language models.",
+      "index": 6
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The GPT panel shows the representation at ",
+          "kind": "em"
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": ", which can use ",
+          "kind": "em"
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " itself and earlier tokens. Predicting ",
+          "kind": "em"
+        },
+        {
+          "text": "bank",
+          "kind": "code"
+        },
+        {
+          "text": " instead uses the preceding position.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "BERT was pre-trained on BooksCorpus and English Wikipedia, about 3.3 billion words in total, in two sizes with 110 million and 340 million parameters. After fine-tuning, it set new results on eleven tasks, including a GLUE score of 80.5, a 7.7 point absolute improvement. "
+        },
+        {
+          "text": "Devlin et al., 2018, Sections 3 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So GPT and BERT ended up on two different paths. GPT's left-to-right objective lets it generate text, while BERT's masked objective builds representations for understanding tasks like classification and question answering."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will compare exactly what each one sees and predicts in the next chapter."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "roberta",
+      "level": 3,
+      "title": "RoBERTa"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "After BERT, new models quickly started beating it. So a natural question was where those gains were coming from. Were they coming from the new ideas, or just from more and better training?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoBERTa, from 2019, went back and retrained BERT itself more carefully. Its conclusion was that BERT had been "
+        },
+        {
+          "text": "significantly undertrained",
+          "kind": "strong"
+        },
+        {
+          "text": ". With the same basic architecture and an improved training recipe, it matched or exceeded leading post-BERT results on the benchmarks evaluated in its 2019 study. "
+        },
+        {
+          "text": "Liu et al., 2019, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Most of the changes were to the recipe. RoBERTa trained on over 160GB of text instead of BERT's 16GB, used much larger batches of 8,000 sequences, and trained for longer. It also dropped next-sentence prediction, which matched or slightly improved results in its experiments. "
+        },
+        {
+          "text": "Liu et al., 2019, Sections 3.2, 4.2, 4.3 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And it changed how masks were drawn. BERT's data script had already stored 10 differently masked copies of each sequence, so over 40 epochs each pattern was seen 4 times. RoBERTa instead drew a new mask every time a sequence was fed to the model. "
+        },
+        {
+          "text": "Liu et al., 2019, Section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "BERT data preparation script",
+          "kind": "link",
+          "href": "https://github.com/google-research/bert/blob/master/create_pretraining_data.py"
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " The simplified example below follows one stored BERT copy across selected passes, alongside new RoBERTa masking patterns."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "A stored BERT masking pattern repeats across selected passes, alongside new RoBERTa masking patterns.",
+      "index": 7
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So this is the lesson worth keeping for the rest of this section. A comparison between two models can reflect differences in data and training just as much as differences in architecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Even the next-sentence result shows it. BERT's own ablation found that removing it hurt, and RoBERTa suggests that test may have removed only the loss while keeping BERT's paired input format. "
+        },
+        {
+          "text": "Liu et al., 2019, Section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1907.11692"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Devlin et al., 2018, Section 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1810.04805"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "xlnet",
+      "level": 3,
+      "title": "XLNet"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "XLNet, also from 2019, attacked BERT's objective from a different angle. It pointed to two weaknesses of masking."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The first is the [MASK] token itself, which appears in pre-training but never in fine-tuning. The second is subtler, because BERT predicts the masked words independently of each other. "
+        },
+        {
+          "text": "Yang et al., 2019, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The paper's own example makes this concrete. Take “New York is a city,” and suppose both “New” and “York” are masked. BERT predicts each one from “is a city” alone, so the prediction for “York” cannot use the fact that “York” becomes much more likely once “New” is there. "
+        },
+        {
+          "text": "Yang et al., 2019, Section 2.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "XLNet keeps predicting tokens one after another, but changes the order in which it does so. For each training sequence it samples a random "
+        },
+        {
+          "text": "factorization order",
+          "kind": "strong"
+        },
+        {
+          "text": ", and a token can use whichever tokens come before it in that order. This means a token can draw on words from either side of it in the sentence. "
+        },
+        {
+          "text": "Yang et al., 2019, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Switch between the three orders below and watch which words become available to “York”."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "The target token is predicted under different factorization orders, which change the context available to it without shuffling the sentence's original token positions.",
+      "index": 8
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The sentence itself is never shuffled, though. Each word keeps its original position, and only the prediction order changes. So with the order “is, a, city, New, York,” the model predicts “York” from “New” and the rest, which is exactly the dependency BERT misses. Under comparable settings, XLNet outperformed BERT on 20 tasks. "
+        },
+        {
+          "text": "Yang et al., 2019, Sections 2.2, 2.6 and 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1906.08237"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We do not need its full mechanism here. But XLNet shows how much the choice of prediction task had become a research question in its own right."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "t5",
+      "level": 2,
+      "title": "T5"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By late 2019 there were many competing objectives, architectures and datasets, and new methods were arriving faster than anyone could compare them. That made it pretty hard to tell which contributions actually mattered. "
+        },
+        {
+          "text": "Raffel et al., 2020, Section 1",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "T5 tried to sort this out with one large, systematic study. To compare everything on equal terms, it first put every task into the same shape. Translation, summarization and even classification became "
+        },
+        {
+          "text": "text-to-text",
+          "kind": "strong"
+        },
+        {
+          "text": " problems, with an input text and a target text. A short prefix such as “translate English to German” names the task. "
+        },
+        {
+          "text": "Raffel et al., 2020, Section 2.4",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The examples below show those task formats first. Underneath, step through the separate span-corruption objective."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Top, T5's downstream tasks as text inputs and text outputs. Bottom, its separate span-corruption pre-training objective.",
+      "index": 9
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The model is an encoder-decoder Transformer, pre-trained with "
+        },
+        {
+          "text": "span corruption",
+          "kind": "strong"
+        },
+        {
+          "text": ". About 15% of the tokens are dropped, each run of dropped tokens is replaced by a single sentinel token, and the decoder has to produce only the missing spans."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The text came from C4, a cleaned version of Common Crawl of about 750GB, and the largest model had 11 billion parameters. And the final released models also mixed supervised tasks into that pre-training. "
+        },
+        {
+          "text": "Raffel et al., 2020, Sections 2.2, 3.1.4 and 3.7",
+          "kind": "link",
+          "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So T5 separates two choices we will keep coming back to. A model has a particular architecture, and it is trained with a particular objective. “Predict text” does not uniquely specify either one."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gpt-2",
+      "level": 2,
+      "title": "GPT-2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meanwhile, GPT-2, released earlier in 2019, had gone the other way. It kept the decoder-only design and next-token prediction, and asked how far that could go with more data and a much larger model. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The data was a new web scrape called WebText. Rather than take everything, the authors kept pages linked from Reddit posts with at least 3 karma, as a rough signal that other users found them worthwhile. After deduplication and cleaning, that gave slightly over 8 million documents and 40GB of text. They also removed Wikipedia, since it is a common source for evaluation datasets. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The largest model had 1.5 billion parameters, over an order of magnitude more than GPT-1. And even that model still underfit WebText. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The interesting part was how it was evaluated. GPT-2 was not fine-tuned for these tasks at all. Instead, each task was written as text and the model simply continued it. For reading comprehension, the prompt held a passage, the conversation so far and a final “A:”. For summarization, it was an article followed by “TL;DR:”. "
+        },
+        {
+          "text": "Radford et al., 2019, Sections 3.5 and 3.6",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Play the two examples below to follow each prompt into an illustrative continuation."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Two GPT-2 task formats, with made-up text. The model continues the prompt, and no weights change.",
+      "index": 10
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The results were mixed, and that is part of what makes them interesting."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Without any task-specific training, GPT-2 set new results on 7 of the 8 language modeling datasets it was tested on. On reading comprehension it reached 55 F1, matching or beating 3 of 4 baseline systems that had trained on over 127,000 labeled examples. But its summaries were still rudimentary by the paper's metrics, and its English to French translation scored just 5 BLEU. "
+        },
+        {
+          "text": "Radford et al., 2019, Sections 3.1, 3.5, 3.7 and 6",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "This is the idea behind "
+        },
+        {
+          "text": "zero-shot evaluation",
+          "kind": "strong"
+        },
+        {
+          "text": ". The GPT-2 paper used the term for any task attempted without parameter updates, and some of its prompts, such as the translation ones, still held example pairs. GPT-3 later narrowed it to a prompt with no demonstrations at all."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Either way, a zero-shot prompt does not establish that related tasks or examples were absent from the pre-training corpus, and it does not guarantee a successful answer. It gives us another way to test what the trained model can already do. "
+        },
+        {
+          "text": "Radford et al., 2019, Section 3.7",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "gpt-3",
+      "level": 2,
+      "title": "GPT-3"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-3, in 2020, pushed the same idea much further. The largest model had 175 billion parameters, more than 100 times GPT-2, and every model in the family was trained on 300 billion tokens."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "It kept next-token prediction, but it also changed the data and some architectural details. So it was not a controlled experiment in which only the parameter count changed. "
+        },
+        {
+          "text": "Brown et al., 2020, Sections 2.1 and 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The data mixture is worth a closer look, because it previews a theme of this section. The sources were not sampled in proportion to their size. Sources the authors judged to be higher quality were sampled more often. So over those 300 billion tokens, some datasets were seen up to 3.4 times while others were seen less than once. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The paper also made prompting the main way of using the model, and it compared three settings. In zero-shot, the prompt only describes the task. In one-shot, it adds a single demonstration. In "
+        },
+        {
+          "text": "few-shot",
+          "kind": "strong"
+        },
+        {
+          "text": ", it adds as many as fit in the context, usually 10 to 100. Its translation example shows all three. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 2 and Figure 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Switch between the three settings below and compare what changes in the prompt."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Zero-shot, one-shot and few-shot prompts for the same translation task, from the GPT-3 paper. The model's weights do not change in any of them.",
+      "index": 11
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "During this kind of "
+        },
+        {
+          "text": "in-context learning",
+          "kind": "strong"
+        },
+        {
+          "text": ", the demonstrations change only the context used to predict the answer. They do not update the model's parameters. And larger models seemed to get more out of them, since the gap between zero-, one- and few-shot performance often grew with model size. "
+        },
+        {
+          "text": "Brown et al., 2020, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-3 showed useful performance on a wide range of tasks this way. But the paper was also clear about where it struggled, for example on the ANLI inference benchmark and on reading comprehension datasets such as RACE and QuAC. It also measured how much benchmark data had leaked into its training text, a problem we will meet again in evaluation. "
+        },
+        {
+          "text": "Brown et al., 2020, Sections 1, 4 and 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2005.14165"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "what-prompting-changed",
+      "level": 1,
+      "title": "What Prompting Changed"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The important shift was in how a pretrained model could be used. Alongside fine-tuning its parameters, we could describe a task or demonstrate it in the prompt and evaluate the continuation. Pre-training could support more than the exact format of its training objective."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But this did not make fine-tuning unnecessary or make language models reliable assistants. A plausible continuation can still be factually wrong, inconsistent, or unrelated to the user's intent. Research on instruction tuning later demonstrated that explicitly training for desired behavior could improve how models respond to users. "
+        },
+        {
+          "text": "Ouyang et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "For us, the useful question is how to make pre-training produce a better starting point. Increasing the model size is one option, but it competes for resources with training on more tokens. Data selection, optimization, and implementation also affect the result. The rest of this section examines those choices."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-modern-pre-training-recipe",
+      "level": 1,
+      "title": "The Modern Pre-training Recipe"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "There is no single recipe that every model follows. Each lab makes its own choices, and many of those choices are never published."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So we will focus on decoder-only text models and lean on the training reports that do describe their choices. The main one is the Llama 3 report, which covers the Llama 3.1 models and will also be our final case study. "
+        },
+        {
+          "text": "Llama Team, 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And Llama 3 is a useful example precisely because it is not exotic. Its authors deliberately chose a standard dense Transformer over a mixture-of-experts model, to keep training stable. Most of their gains, they report, came from better data and more scale rather than from a new architecture. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 1 and 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-standard-architecture",
+      "level": 2,
+      "title": "The Standard Architecture"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The block we built in Foundations is still the starting point. A model like Llama 3 stacks the same kind of block, with attention and a feed-forward network, a residual connection around each and normalization in front of each."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "What has changed is mostly the parts inside it. When the original LLaMA paper listed its differences from the original Transformer, there were three, and each one had been borrowed from an earlier model. "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Normalization moved in front of each sublayer and switched to RMSNorm. The feed-forward network switched to SwiGLU. And positions came from rotary embeddings, usually called RoPE. Let's take them one at a time."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "RoPE",
+          "kind": "strong"
+        },
+        {
+          "text": " was first mentioned in "
+        },
+        {
+          "text": "A Note on Modern LLMs",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding#a-note-on-modern-llms",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": ". Instead of adding a position vector to the input, it rotates each query and key vector inside attention by an angle that depends on the token's position. For fixed query and key content, the rotations make their dot product depend on the distance between the positions. Moving both positions equally leaves that dot product unchanged. A full model's content vectors can still change with the surrounding text. "
+        },
+        {
+          "text": "Su et al., 2021",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2104.09864"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "But RoPE does not by itself make a model work on texts longer than the ones it was trained on. The Position Interpolation paper found that pushing a RoPE model past its training length can produce catastrophically high attention scores. Squeezing the new positions back into the trained range turned out to be far more stable. With it, LLaMA models were extended to 32,768 tokens within 1,000 fine-tuning steps. "
+        },
+        {
+          "text": "Chen et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.15595"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 took a related route. It raised RoPE's base parameter to 500,000 to better support long contexts, and later extended its context from 8K to 128K tokens in a dedicated training stage. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 3.2 and 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We already met "
+        },
+        {
+          "text": "RMSNorm",
+          "kind": "strong"
+        },
+        {
+          "text": " in "
+        },
+        {
+          "text": "Layer Normalization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". It skips LayerNorm's mean subtraction, divides by the root mean square with a small stabilizer, and applies a learned scale. Its authors reported performance comparable to LayerNorm while cutting running time by 7 to 64% across their models. "
+        },
+        {
+          "text": "Zhang and Sennrich, 2019",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1910.07467"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SwiGLU",
+          "kind": "strong"
+        },
+        {
+          "text": " changes the feed-forward network, which "
+        },
+        {
+          "text": "Inside the Feed-Forward Network",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#inside-the-feed-forward-network",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": " touched on briefly. Instead of one widening matrix followed by an activation, it uses two in parallel. One of them passes through a Swish activation and acts as a gate on the other, and the two are multiplied element by element. "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That extra matrix adds parameters. In the original LLaMA recipe, the hidden width is reduced to two thirds of the usual four times the model width, before implementation-specific rounding, which keeps the total about the same. Shazeer found that gated variants like this improved quality in his experiments, though he openly offered no explanation for why they work. "
+        },
+        {
+          "text": "Shazeer, 2020",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2002.05202"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Touvron et al., 2023, Section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2302.13971"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 also uses grouped-query attention with 8 key-value heads, which we covered in "
+        },
+        {
+          "text": "the attention chapter",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#grouped-query-attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". It shrinks the key-value cache and speeds up generation. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "FlashAttention",
+          "kind": "strong"
+        },
+        {
+          "text": " is a different kind of change, because it does not alter what the model computes at all. Standard attention writes the full grid of scores to the GPU's large but slow main memory, then reads it back again. FlashAttention instead works through the computation in tiles that fit in the much faster on-chip memory. That cuts the memory traffic while still producing exact attention. In its paper, it gave a 15% end-to-end training speedup on BERT-large compared with the previous speed record. "
+        },
+        {
+          "text": "Dao et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2205.14135"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So none of these changes the basic job of a decoder-only model. They make it handle position more flexibly, train more stably and cheaply, and run faster."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Training Objectives and Architectural Details",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " goes through each one and the problem it addresses."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data",
+      "level": 2,
+      "title": "Data"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Our GPT-2 story run used 5,000 stories from a dataset someone else had already prepared. At a larger scale, preparing that collection becomes a large part of the work. Llama 3's pipeline gives a sense of what that involves. Starting from web pages, the team filtered out unsafe sites and pages with large amounts of personal information, and extracted clean text from the HTML."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Then it removed duplicates three times over, for repeated URLs, near-duplicate documents and repeated lines. After that came heuristic filters and trained classifiers that picked out higher-quality text. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The final mix was roughly 50% general knowledge, 25% math and reasoning, 17% code and 8% multilingual text. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So is web text just low-quality filler?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Not necessarily. The RefinedWeb study showed that web data alone, properly filtered and deduplicated, could train models that significantly outperformed models trained on The Pile, a curated mix of sources. And even after heavy filtering, it still extracted five trillion tokens from Common Crawl. "
+        },
+        {
+          "text": "Penedo et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2306.01116"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "That does not mean a curated source is never better, either. What matters is the filtering, and the conditions under which the result is evaluated. We also need to distinguish "
+        },
+        {
+          "text": "the size of the available corpus",
+          "kind": "strong"
+        },
+        {
+          "text": " from "
+        },
+        {
+          "text": "the number of tokens processed during training",
+          "kind": "strong"
+        },
+        {
+          "text": ". We already saw the gap in GPT-3's mixture, where some sources were read more than three times and others less than once."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "As a simpler illustration, a corpus of one billion tokens contributes two billion processed tokens if the model reads every token twice. Sampling a source more often raises its influence on the model, but it adds no new text to the collection."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And all of this has to happen without letting evaluation material leak into the training data. "
+        },
+        {
+          "text": "Training Data Engineering",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": " follows these decisions from raw text to training batches, including how to keep evaluation data separate."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-training-process",
+      "level": 2,
+      "title": "The Training Process"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The forward pass, loss, backward pass and parameter update are the same four steps we wrote in the GPT-2 chapter. What changes at scale is everything around them."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So what does training at scale actually look like?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 405B was trained on up to 16,384 H100 GPUs. A model that large does not fit on one GPU, so the work is split four ways, across the weight matrices, across groups of layers, across chunks of each sequence and across batches of data. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 3.3.1 and 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And at that scale, failures are routine. During one 54-day stretch of pre-training, the job was interrupted 466 times, 419 of them unexpectedly. About 78% of the unexpected ones were attributed to confirmed or suspected hardware issues, such as failing GPUs. Even so, the team kept the effective training time above 90%. So recovering quickly from failures is part of the recipe, not an afterthought. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The recipe also changes during a run, which is easy to miss if we picture pre-training as one long, unchanging loop. Llama 3 405B started with batches of 4M tokens made of 4,096-token sequences. It doubled both after 252M tokens, and doubled the batch again to 16M tokens after 2.87T tokens."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Its data mix shifted as well. Over the run, the team raised the share of non-English data, upsampled math, added more recent web data toward the end, and downsampled subsets later found to be lower quality. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "And the last stages had jobs of their own. The context was extended from 8K to 128K tokens in six steps, using about 800B tokens. Then, over the final 40M tokens, the learning rate was annealed to zero while the highest-quality sources were upsampled. "
+        },
+        {
+          "text": "Llama Team, 2024, Sections 3.4.2 and 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notice that none of this introduces a new objective. The model is still predicting the next token, and what changes is the data, the context length and the schedule. Curriculum learning, which orders data from easier to harder, is one way to plan such changes. But it is not a required stage in every recipe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will separate three questions as we go. "
+        },
+        {
+          "text": "Infrastructure",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " asks how to execute the run. "
+        },
+        {
+          "text": "Later training stages",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": " examine how to adapt the recipe. "
+        },
+        {
+          "text": "Evaluation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": " asks whether the resulting checkpoints are improving on the capabilities we care about."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-scaling-law",
+      "level": 2,
+      "title": "The Scaling Law"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Given a fixed training compute budget, how should we split it between model size and training data?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The two pull against each other, because both cost compute. A common estimate is that training takes about 6 floating-point operations per parameter for every token. So the total training compute is roughly"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "C \\approx 6ND"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "where "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " is the number of model parameters and "
+        },
+        {
+          "kind": "math",
+          "text": "D"
+        },
+        {
+          "text": " is the number of tokens processed during training. This is a rough estimate for dense models when the main parameter-matrix operations dominate. Attention at long sequence lengths and implementation choices can add substantial costs, so it is a planning approximation rather than a complete hardware budget. "
+        },
+        {
+          "text": "Kaplan et al., 2020, Section 2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 405B makes this concrete. Six times 405 billion parameters times 15.6 trillion tokens comes to about "
+        },
+        {
+          "kind": "math",
+          "text": "3.8 \\times 10^{25}"
+        },
+        {
+          "text": " operations, which matches the training budget its report gives. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So for that budget, a bigger model would have had to see fewer tokens, and a smaller one could have seen more. Every split along that line costs the same."
+        },
+        {
+          "text": "\n"
+        },
+        {
+          "text": " "
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "One compute budget split between model size and training tokens, with Chinchilla's rule of thumb, Llama 3 405B and GPT-3's ratio marked.",
+      "index": 12
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The GPT-3-ratio point is hypothetical: it applies GPT-3's tokens-per-parameter ratio to this larger compute budget. It is not the size or training run of GPT-3 itself. The Chinchilla-ratio point likewise applies the rule of thumb at this budget.",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "So where on that line should we be?",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Earlier work by Kaplan et al. suggested putting most of any extra compute into a bigger model, with the best model size growing roughly as compute to the power 0.73. "
+        },
+        {
+          "text": "Kaplan et al., 2020, Section 6.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2001.08361"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Chinchilla study reached a different answer. Its authors trained over 400 models and found that model size and training tokens should grow at about the same rate. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "To test this, they trained Chinchilla with 70B parameters on 1.4T tokens, using approximately the same compute budget as Gopher, a 280B-parameter model trained on 300B tokens. And Chinchilla, four times smaller, outperformed Gopher across a wide range of tasks. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Sections 1 and 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Its results are often summarized as roughly 20 training tokens per parameter, for example about 20 billion tokens for a 1-billion-parameter model. That is an empirical guide under particular conditions, not a requirement for every model. "
+        },
+        {
+          "text": "Hoffmann et al., 2022, Section 3.4 and Table 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.15556"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Llama 3 shows why. The team fitted its own scaling law on its own data, and for its budget that suggested about 402B parameters on 16.55T tokens. That is closer to 40 tokens per parameter than to 20. "
+        },
+        {
+          "text": "Llama Team, 2024, Section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The intended use matters too. A smaller model is cheaper to run every time someone uses it, so spending extra training compute on it can pay off if it will serve many requests."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The Llama team did exactly that, training its smaller models for much longer than compute-optimal. It reported that they perform better than compute-optimal models at the same inference budget. We will examine this in "
+        },
+        {
+          "text": "Scaling Laws and Optimization",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ", then return to the reported choices in "
+        },
+        {
+          "text": "the Llama case study",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/case-study-llama-3",
+          "lessonId": "llm-fundamentals/pre-training/case-study-llama-3"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Llama Team, 2024, Section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2407.21783"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "By the end of this section, you should be able to read a training recipe and explain how its objective, architecture, data, compute budget, systems, and evaluation fit together."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The result of that process is a base model. It may already respond usefully to some prompts, but making desired behavior more consistent is a further training problem."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "We will reach that problem in post-training. First, let's look at "
+        },
+        {
+          "text": "what the model is trained to predict and the architectural choices that support it",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "References"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Brown et al., Language Models are Few-Shot Learners",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2005.14165"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Mikolov et al., Efficient Estimation of Word Representations in Vector Space",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1301.3781"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Peters et al., Deep Contextualized Word Representations",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1802.05365"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Howard and Ruder, Universal Language Model Fine-tuning for Text Classification",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1801.06146"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Vaswani et al., Attention Is All You Need",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1706.03762"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Improving Language Understanding by Generative Pre-Training",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Devlin et al., BERT",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1810.04805"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Liu et al., RoBERTa",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1907.11692"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google Research, BERT data preparation script",
+                "kind": "link",
+                "href": "https://github.com/google-research/bert/blob/master/create_pretraining_data.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Yang et al., XLNet",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1906.08237"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Raffel et al., Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer",
+                "kind": "link",
+                "href": "https://jmlr.org/papers/volume21/20-074/20-074.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Language Models are Unsupervised Multitask Learners",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Training Language Models to Follow Instructions with Human Feedback",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Llama Team, The Llama 3 Herd of Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2407.21783"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Touvron et al., LLaMA: Open and Efficient Foundation Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2302.13971"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Su et al., RoFormer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2104.09864"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Chen et al., Extending Context Window of Large Language Models via Positional Interpolation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.15595"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Zhang and Sennrich, Root Mean Square Layer Normalization",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1910.07467"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shazeer, GLU Variants Improve Transformer",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2002.05202"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dao et al., FlashAttention",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2205.14135"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Penedo et al., The RefinedWeb Dataset for Falcon LLM",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2306.01116"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Kaplan et al., Scaling Laws for Neural Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2001.08361"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hoffmann et al., Training Compute-Optimal Large Language Models",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.15556"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "The following resources provide further explanations."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Jay Alammar, The Illustrated BERT, ELMo, and co.",
+                "kind": "link",
+                "href": "https://jalammar.github.io/illustrated-bert/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lilian Weng, Generalized Language Models",
+                "kind": "link",
+                "href": "https://lilianweng.github.io/posts/2019-01-31-lm/"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Sebastian Ruder, NLP's ImageNet Moment Has Arrived",
+                "kind": "link",
+                "href": "https://thegradient.pub/nlp-imagenet/"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ]
+}

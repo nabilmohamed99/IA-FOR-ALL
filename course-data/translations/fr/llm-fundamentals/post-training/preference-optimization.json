@@ -1,0 +1,2091 @@
+{
+  "id": "llm-fundamentals/post-training/preference-optimization",
+  "title": "Optimisation de la préférence",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ", nous avons utilisé des démonstrations pour montrer au modèle à quoi ressemble une réponse utile. Mais parfois nous pouvons identifier une meilleure réponse sans en écrire une nous-mêmes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Imaginez revenir à notre tâche de tri. Nous demandons les mots "
+        },
+        {
+          "text": "pear, apple, banana",
+          "kind": "code"
+        },
+        {
+          "text": " dans l'ordre alphabétique, sans explication. Une réponse retourne "
+        },
+        {
+          "text": "apple, banana, pear",
+          "kind": "code"
+        },
+        {
+          "text": ". Un autre donne la même commande dans un paragraphe expliquant comment l'ordre alphabétique fonctionne."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux contiennent la bonne commande. Mais seulement le premier suit le format demandé. Cette comparaison nous donne un signal d'entraînement différent d'une démonstration seule."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons utiliser cette comparaison dans "
+        },
+        {
+          "text": "optimisation des préférences",
+          "kind": "strong"
+        },
+        {
+          "text": ", qui tire des leçons de la rétroaction sur les réponses. Ici, nous commençons par des paires qui identifient la réponse qui est préférée pour une prompte. DPO transforme ces comparaisons en un objectif de formation. "
+        },
+        {
+          "text": "Rafailov et consorts, 2023, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela s'appuie sur les choix que nous avons déjà faits lors de la sélection des démonstrations. Les deux formes de rétroaction peuvent exprimer ce que nous considérons comme un comportement approprié. Donc aucune des étapes ne garantit un assistant fiable. "
+        },
+        {
+          "text": "Ouyang et al., 2022, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question est donc de savoir comment une comparaison devient une mise à jour utile, et ce que cette mise à jour peut réellement nous dire sur le modèle résultant."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "preference-data",
+      "level": 1,
+      "title": "Données de préférence"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour apprendre de la comparaison, nous devons d'abord garder ses parties réunies. Un exemple de préférence pair contient l'invite et les deux réponses. "
+        },
+        {
+          "text": "chosen",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "rejected",
+          "kind": "code"
+        },
+        {
+          "text": " identifier les alternatives préférées et les moins préférées dans le critère d'étiquetage. TRL soutient cette structure comme un ensemble de données de préférence. "
+        },
+        {
+          "text": "Face de hugging, formats et types de données",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Voici une ligne indicative en utilisant notre exemple de tri."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "{\n  \"prompt\": \"Sort these words alphabetically. Return only the sorted words. The words are pear, apple, banana.\",\n  \"chosen\": \"apple, banana, pear\",\n  \"rejected\": \"The alphabetical order is apple, banana, pear. I compared the first letters to put them in order.\"\n}",
+      "language": "json"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez pourquoi la deuxième réponse est marquée comme rejetée. Sa commande est correcte, mais elle ajoute une explication que l'utilisateur a explicitement exclue. Si l'invite a demandé une explication, nous devrions juger la paire à nouveau."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et une étiquette de préférence n'est pas un certificat d'exactitude. Les deux alternatives pourraient contenir des erreurs, ou les annotateurs pourraient être en désaccord. Les étiquettes d'InstructGPT reflétaient les jugements d'un groupe particulier. "
+        },
+        {
+          "text": "Ouyang et consorts, 2022, section 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela fait aussi partie de la source du jugement dans la formation. Qui, ou quoi, décide qu'une réponse répond mieux à la demande?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une option est "
+        },
+        {
+          "text": "annotation humaine",
+          "kind": "strong"
+        },
+        {
+          "text": ", où les gens comparent les réponses à une rubrique. InstructGPT collecté des classements humains pour former un modèle de récompense. La rubrique aide à définir le signal d'entraînement. "
+        },
+        {
+          "text": "Ouyang et consorts, 2022, section 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons également demander à un modèle de faire la comparaison. Cela nous donne "
+        },
+        {
+          "text": "Réactions d'IA",
+          "kind": "strong"
+        },
+        {
+          "text": ". L'IA constitutionnelle, par exemple, a utilisé des principes écrits pour guider les préférences d'inoffensivité générées par l'IA. Sa phase supervisée a également utilisé des modèles critiques et des révisions. "
+        },
+        {
+          "text": "Bai et al., 2022",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2212.08073"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une exigence nous pouvons vérifier explicitement, comme si une réponse satisfait une cible mathématique, nous pouvons utiliser "
+        },
+        {
+          "text": "retour d'information vérifiable",
+          "kind": "strong"
+        },
+        {
+          "text": ". Ici la forme de rétroaction peut changer aussi. Le contrôle peut fournir des récompenses pour l'apprentissage du renforcement sans première collecte des paires choisies et rejetées. Nous reviendrons sur cette distinction dans la section du BGP. "
+        },
+        {
+          "text": "Lambert et al., 2024, section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de choisir un optimisation, décidez de ce que doit satisfaire une bonne réponse. Dans notre exemple, cela inclut à la fois le tri correct et le respect du format demandé."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-modern-way-dpo",
+      "level": 1,
+      "title": "La voie moderne : DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec un ensemble de comparaisons en main, nous avons encore besoin d'un moyen de les transformer en mises à jour de modèles. Une approche forme un modèle de récompense, puis forme le modèle de langue pour obtenir des scores plus élevés. InstructGPT utilisé "
+        },
+        {
+          "text": "Optimisation de la politique proximale",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou PPO, un algorithme de renforcement-apprentissage, pour cette deuxième étape. "
+        },
+        {
+          "text": "divergence entre les éléments de fond et les éléments de passif",
+          "kind": "strong"
+        },
+        {
+          "text": " La pénalité, réduite à KL, a découragé les changements par rapport à la distribution de référence du TSD. "
+        },
+        {
+          "text": "Ouyang et al., 2022, section 3.5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous développons le modèle de récompense et la mécanique PPO dans le "
+        },
+        {
+          "text": "Chapitre RLHF",
+          "kind": "link",
+          "href": "/en/advanced/reinforcement-learning/rlhf",
+          "lessonId": "advanced/reinforcement-learning/rlhf"
+        },
+        {
+          "text": " avancé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour l'instant, remarquez l'étape intermédiaire. Les comparaisons forment d'abord un modèle de récompense, et ses scores guident ensuite le modèle de langue. Pouvons-nous apprendre directement des comparaisons à la place?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est la voie empruntée par "
+        },
+        {
+          "text": "Optimisation de la préférence directe",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou DPO. Il dérive d'une perte d'un objectif de récompense régulier KL et d'un modèle Bradley-Terry de jugements par paires. Il évite d'adapter un modèle de récompense distinct et de faire fonctionner PPO. "
+        },
+        {
+          "text": "Rafailov et consorts, 2023, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La marche en bas suit les deux routes à tour de rôle, PPO d'abord et puis DPO, quatre étapes chacune. Les boîtes jaunes sont des modèles en train d'être entraînés, et les boîtes bleues sont gelées."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "PPO et DPO en quatre étapes chacune. Sous PPO, un modèle de récompense est adapté aux paires de préférences puis gelé. Chaque tour, la politique génère une réponse, le modèle de récompense gelé et la note de référence, un modèle de valeur formé prédit les valeurs, et GAE les transforme en avantages qui mettent à jour la politique et le modèle de valeur. En vertu du DPO, la politique et un score de référence gelé stockaient les réponses choisies et rejetées, les deux ratios log donnent l'écart et le DPO ne met à jour que la politique.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Ouyang et al., 2022, section 3.5 et appendice C.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": " et ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Rafailov et consorts, 2023, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ", avec les rôles du modèle PPO comme dans ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Shao et al., 2024, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sous PPO, les paires de préférences sont utilisées une fois, pour s'adapter au modèle de récompense avant de renforcer l'apprentissage. Chaque tour génère de nouvelles réponses de la politique et les score avec ce modèle gelé de récompense. InstructGPT a également formé un modèle de valeur à côté de la politique, initialisée du modèle de récompense, pour aider à estimer les avantages. "
+        },
+        {
+          "text": "Ouyang et al., 2022, section 3.5 et appendice C.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En vertu du DPO, les mêmes paires vont directement dans la perte. La politique et un score de référence gelé les réponses choisies et rejetées stockées, et seule la politique est formée. Rien n'est généré pendant la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La différence est donc plus d'un modèle de moins. PPO continue d'apprendre des nouvelles réponses produites par la politique changeante, tandis que DPO apprend d'un ensemble de données fixes recueillies au préalable. Le document DPO décrit ceci comme supprimant la nécessité d'échantillonner du modèle linguistique pendant le perfectionnement. "
+        },
+        {
+          "text": "Rafailov et al., 2023, Résumé et Section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "how-dpo-works",
+      "level": 2,
+      "title": "Comment fonctionne le DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour suivre cette perte, revenons à notre paire de réponses. "
+        },
+        {
+          "kind": "math",
+          "text": "x"
+        },
+        {
+          "text": " soit la prompte, "
+        },
+        {
+          "kind": "math",
+          "text": "y_w"
+        },
+        {
+          "text": " la réponse choisie, et "
+        },
+        {
+          "kind": "math",
+          "text": "y_l"
+        },
+        {
+          "text": " la réponse rejetée. "
+        },
+        {
+          "text": "politique",
+          "kind": "strong"
+        },
+        {
+          "text": " est la répartition des probabilités par rapport aux réponses du modèle. "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi_\\theta"
+        },
+        {
+          "text": " avec une référence fixe "
+        },
+        {
+          "kind": "math",
+          "text": "\\pi_{\\mathrm{ref}}"
+        },
+        {
+          "text": ", généralement le point de contrôle SFT de départ. "
+        },
+        {
+          "text": "Rafailov et consorts, 2023, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La première étape consiste à noter les réponses fournies dans les deux politiques. Pour le DPO ordinaire, nous additionnons les probabilités de log des réponses, chacune étant conditionnée par les réponses rapides et précédentes. Cela nous donne une note pour l'ensemble de la réponse. L'invite fournit le contexte, mais ses jetons sont exclus de ce score de réponse. "
+        },
+        {
+          "text": "Face de hic, mise en œuvre DPOTrainer",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, nous comparons chaque réponse, la probabilité selon la politique de formation avec sa probabilité selon la référence. Nous soustrayez ensuite la réponse rejetée, le rapport logs de la réponse choisie, le rapport logs. Cela nous donne l'écart corrigé de la référence"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\Delta =\n\\log\\frac{\\pi_\\theta(y_w\\mid x)}{\\pi_{\\mathrm{ref}}(y_w\\mid x)}\n-\n\\log\\frac{\\pi_\\theta(y_l\\mid x)}{\\pi_{\\mathrm{ref}}(y_l\\mid x)}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant un écart pour la paire. DPO transforme en une perte en utilisant"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\mathcal{L}_{\\mathrm{pair}}=-\\log\\sigma(\\beta\\Delta),\n\\qquad \\sigma(z)=\\frac{1}{1+e^{-z}}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation permet de faire la moyenne de cette perte par rapport aux paires. Pour la rattacher à l'objectif de récompense, la récompense implicite est "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " fois le rapport entre la politique et la référence, jusqu'à une constante dépendante rapide qui annule dans la comparaison. "
+        },
+        {
+          "text": "Rafailov et consorts, 2023, Equitations 5 et 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons rendre ces comparaisons concrètes avec la paire de tri. Supposons qu'elle ait les probabilités de log naturel inventées après une mise à jour. Un rapport log est juste la probabilité log formé moins la probabilité log de référence, donc la dernière colonne montre le changement pour chaque réponse. Ce sont des chiffres d'enseignement, et non des mesures à partir d'un modèle formé."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Réponse"
+            }
+          ],
+          [
+            {
+              "text": "Probabilité du journal de référence"
+            }
+          ],
+          [
+            {
+              "text": "Probabilité de log"
+            }
+          ],
+          [
+            {
+              "text": "Changement par rapport à la référence"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Choisis, seulement les mots triés"
+            }
+          ],
+          [
+            {
+              "text": "-8"
+            }
+          ],
+          [
+            {
+              "text": "-9"
+            }
+          ],
+          [
+            {
+              "text": "-1"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Rejeté, avec explications supplémentaires"
+            }
+          ],
+          [
+            {
+              "text": "-9"
+            }
+          ],
+          [
+            {
+              "text": "-12"
+            }
+          ],
+          [
+            {
+              "text": "-3"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'écart est de "
+        },
+        {
+          "kind": "math",
+          "text": "\\Delta=(-1)-(-3)=2"
+        },
+        {
+          "text": ". Avec "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta=0.1"
+        },
+        {
+          "text": ", la probabilité de préférence modélisée est "
+        },
+        {
+          "kind": "math",
+          "text": "\\sigma(0.2)\\approx0.550"
+        },
+        {
+          "text": ", et la perte est environ "
+        },
+        {
+          "kind": "math",
+          "text": "0.598"
+        },
+        {
+          "text": ". Lorsque la politique formée est égale à la référence, l'écart est nul et la perte est "
+        },
+        {
+          "kind": "math",
+          "text": "-\\log(0.5)\\approx0.693"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant comparez la perte inférieure avec les deux lignes du tableau. "
+        },
+        {
+          "text": "Les deux probabilités de réponse ont diminué",
+          "kind": "strong"
+        },
+        {
+          "text": ", mais la réponse rejetée est tombée plus loin par rapport à son point de départ. Ainsi la perte de la paire s'est améliorée même si la réponse choisie est devenue aussi moins probable. C'est pourquoi nous ne devrions pas décrire DPO comme une garantie que chaque réponse choisie devient plus probable en termes absolus."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et "
+        },
+        {
+          "kind": "math",
+          "text": "0.550"
+        },
+        {
+          "text": " est la probabilité de préférence du modèle de comparaison. Ce n'est pas la probabilité que le modèle de langue génère notre réponse choisie. Le tableau et le calcul des pertes répondent à différentes questions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a une partie de plus du calcul à suivre. Le paramètre "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " provient du poids sous-jacent de KL et écaille l'écart de préférence. Ce n'est pas un taux d'apprentissage ou une garantie de préservation de la fluidité. "
+        },
+        {
+          "text": "Rafailov et consorts, 2023, sections 3 et 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.18290"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "implementing-dpo",
+      "level": 2,
+      "title": "Mise en œuvre du DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec le calcul par paires en place, nous pouvons passer à une course de formation en utilisant TRL "
+        },
+        {
+          "text": "DPOTrainer",
+          "kind": "code"
+        },
+        {
+          "text": ". Utilisez un nouveau temps d'exécution avec l'installation et les étapes d'accès de modèle de "
+        },
+        {
+          "text": "Aperçu général",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview#the-completion-trap",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": ". Cet exemple utilise les mêmes transformateurs 5.18.0 et TRL 1.14.1, avec un GPU CUDA qui prend en charge BF16 natif. Il met à jour tous les paramètres du modèle. Ce sont des choix pour une petite démonstration, pas une recette de formation en accord. "
+        },
+        {
+          "text": "Face de braquage, formateur DPO",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/trl/v1.14.1/dpo_trainer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "D'abord, nous avons besoin de la politique de départ. "
+        },
+        {
+          "text": "google/gemma-3-1b-it",
+          "kind": "code"
+        },
+        {
+          "text": ", un point de contrôle déjà enseigné. Ainsi, cela démontre un peu plus de préférence-formation, plutôt que de reproduire le pipeline original de Gemma post-formation. "
+        },
+        {
+          "text": "Google, carte modèle Gemma 3",
+          "kind": "link",
+          "href": "https://huggingface.co/google/gemma-3-1b-it"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, nous avons besoin des comparaisons. La version TRL de UltraFeedback stocke une conversation complète dans chaque "
+        },
+        {
+          "text": "chosen",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "rejected",
+          "kind": "code"
+        },
+        {
+          "text": " Le formateur extrait leur prompt commun."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant l'entraînement, nous jetons les liens de score et les branches identiques, puis ne conservons que des paires dont les deux branches complètes, formatées par chat, s'adaptent à 512 jetons. Cela maintient la comparaison intacte, donc nous ne coupons pas silencieusement la partie d'une réponse qui explique son étiquette. "
+        },
+        {
+          "text": "TRL, ensemble de données binaire UltraFeedback",
+          "kind": "link",
+          "href": "https://huggingface.co/datasets/trl-lib/ultrafeedback_binarized"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Face de hic, mise en œuvre DPOTrainer",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import torch\nfrom datasets import load_dataset\nfrom transformers import AutoModelForCausalLM, AutoTokenizer\nfrom trl import DPOConfig, DPOTrainer\n\nif not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(\n    including_emulation=False\n):\n    raise RuntimeError(\"This example requires a CUDA GPU with native BF16 support.\")\n\nmodel_name = \"google/gemma-3-1b-it\"\ntokenizer = AutoTokenizer.from_pretrained(model_name)\nmax_length = 512\ndataset = load_dataset(\"trl-lib/ultrafeedback_binarized\", split=\"train[:1000]\")\n\n\ndef keep_pair(example):\n    if example[\"score_chosen\"] <= example[\"score_rejected\"]:\n        return False\n    if example[\"chosen\"] == example[\"rejected\"]:\n        return False\n    return all(\n        len(tokenizer.apply_chat_template(\n            example[key], tokenize=True, add_generation_prompt=False\n        )) <= max_length\n        for key in (\"chosen\", \"rejected\")\n    )\n\n\ndataset = dataset.filter(keep_pair)\nif len(dataset) < 2:\n    raise ValueError(\"Too few preference pairs remain after filtering.\")\nsplits = dataset.train_test_split(test_size=0.1, seed=42)\n\nmodel = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.bfloat16)\nmodel.config.use_cache = False\n\nargs = DPOConfig(\n    output_dir=\"./dpo_output\",\n    loss_type=[\"sigmoid\"],\n    beta=0.1,\n    max_length=max_length,\n    precompute_ref_log_probs=True,\n    learning_rate=5e-7,\n    per_device_train_batch_size=1,\n    per_device_eval_batch_size=1,\n    gradient_accumulation_steps=4,\n    num_train_epochs=1,\n    bf16=True,\n    gradient_checkpointing=True,\n    eval_strategy=\"epoch\",\n    save_strategy=\"no\",\n    logging_steps=10,\n    report_to=\"none\",\n    seed=42,\n)\n\ntrainer = DPOTrainer(\n    model=model,\n    args=args,\n    train_dataset=splits[\"train\"],\n    eval_dataset=splits[\"test\"],\n    processing_class=tokenizer,\n)\ntrainer.train()\nmodel.config.use_cache = True\ntrainer.save_model(\"./dpo_output/final\")\ntokenizer.save_pretrained(\"./dpo_output/final\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez que le code réserve 10 pour cent des lignes filtrées pour l'évaluation. Cela nous donne une fraction pour cette petite démonstration. Pour une expérience réelle, nous vérifierions également que des duplicata ou des instructions connexes ne la traversent pas, après les vérifications de données dans "
+        },
+        {
+          "text": "Considérations relatives à la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#training-considerations",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": ". Le sous-ensemble filtré ici n'est qu'un moyen d'inspecter le flux de travail de la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Et la politique de référence de notre équation fait toujours partie de cette configuration. "
+        },
+        {
+          "text": "precompute_ref_log_probs=True",
+          "kind": "code"
+        },
+        {
+          "text": ", cette version TRL cache les scores de référence de la politique initiale pour les deux ensembles de données fournis avant de mettre à jour les poids. Elle peut alors s'entraîner sans conserver une autre copie du modèle. "
+        },
+        {
+          "text": "Face de hic, mise en œuvre DPOTrainer",
+          "kind": "link",
+          "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais cela ne supprime qu'une partie du coût de la mémoire. Poids entraînés, état d'optimisation, activations, longueur de séquence et implémentation sont toujours importants. Ainsi, nous ne pouvons pas déduire une VRAM fixe en économisant simplement en comptant les modèles. La panne de mémoire de l'aperçu s'applique toujours. "
+        },
+        {
+          "text": "Face de hugging, modèle d'anatomie mémoire",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/transformers/model_memory_anatomy"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le taux d'apprentissage et "
+        },
+        {
+          "kind": "math",
+          "text": "\\beta"
+        },
+        {
+          "text": " ci-dessus commencent à être évalués. Gardez le point de contrôle original pour comparaison et testez les réponses sur les demandes en attente avant de traiter une perte de préférence inférieure comme une amélioration."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "beyond-dpo",
+      "level": 1,
+      "title": "Au-delà du DPO"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant une configuration concrète pour comparer d'autres méthodes contre. DPO utilise un score de réponse particulier, jugements appariés, et une perte construite à partir de l'écart corrigé de référence. Les méthodes ci-dessous changent différentes parties de cette configuration, afin que nous puissions les suivre en demandant quels changements et ce qui reste le même."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le visuel ci-dessous présente cette configuration comme quatre parties, la rétroaction, la note de réponse, le modèle de référence et la perte. Choisissez une méthode pour voir quelles parties il change de DPO, et la forme de sa perte."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "DPO, SimPO, KTO, ORPO et IPO comparés par leur rétroaction, leur score de réponse, leur modèle de référence et leur perte, avec la forme de la perte de chaque méthode",
+      "index": 1
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque courbe est tracée en fonction de l'écart de cette méthode, donc nous pouvons comparer les formes mais pas les hauteurs."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Commencer par DPO. Sa perte continue de diminuer à mesure que l'écart augmente, de sorte qu'un écart plus grand est toujours récompensé un peu plus. IPO utilise le même écart mais une perte carrée, qui est plus faible à un écart cible et augmente encore au-delà. Avec "
+        },
+        {
+          "kind": "math",
+          "text": "\\tau=0.1"
+        },
+        {
+          "text": ", cet objectif est un écart de 5. "
+        },
+        {
+          "text": "Azar et al., 2023, section 5.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.12036"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "SimPO garde la forme logistique mais la déplace à droite par sa marge "
+        },
+        {
+          "kind": "math",
+          "text": "\\gamma"
+        },
+        {
+          "text": ", ici 1.0, l'une des valeurs de son papier utilisé. ORPO applique la même forme à un espace log-odds et ajoute une perte SFT que la courbe ne montre pas. "
+        },
+        {
+          "text": "Meng et al., 2024, section 2.3 et tableau 8",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Hong et al., 2024, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.07691"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "KTO est l'étrange, car chacun de ses exemples est une réponse unique. La perte d'une réponse souhaitable tombe alors que sa récompense s'élève au-dessus du point de référence, la perte d'une réponse indésirable augmente et les deux niveaux sont bas. "
+        },
+        {
+          "text": "Ethyarajh et al., 2024, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.01306"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les sections ci-dessous prennent ces changements un à la fois."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "simpo-dropping-the-reference-model",
+      "level": 2,
+      "title": "SimPO: Décrochage du modèle de référence"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Commencer par la politique de référence. "
+        },
+        {
+          "text": "SimPO",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou l'optimisation de préférence simple, le supprime. Sa note utilise la probabilité log moyenne par jeton de réponse, écalée par un coefficient. Cela diffère du rapport log-probabilité résumée de DPO par rapport à une référence. "
+        },
+        {
+          "text": "Meng et al., 2024, section 2.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois ces scores obtenus, SimPO soustrait une marge cible du score choisi-moins-rejeté avant d'appliquer sa perte logistique. La marge encourage une séparation plus grande. Mais elle déplace une perte lisse plutôt que de créer un seuil après lequel l'entraînement s'arrête. Le DPO ordinaire continue également de récompenser un écart plus grand. "
+        },
+        {
+          "text": "Meng et al., 2024, sections 2.2 et 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour tester ces choix, le document compare SimPO avec DPO dans quatre réglages Mistral et Llama 3. Dans chacun d'eux, le taux de victoire d'AlpacaEval 2 contrôlé par SimPO était de 3,8 à 6,4 points de pourcentage supérieur à celui de DPO, et son taux de victoire d'Arena-Hard était de 1,2 à 7,5 points supérieur. Pour le modèle Llama 3 8B, par exemple, le taux de gain contrôlé par la longueur est passé de 40,3% avec DPO à 44,7%. Ces chiffres décrivent ces expériences, et non un classement universel des méthodes. "
+        },
+        {
+          "text": "Meng et al., 2024, Tableau 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2405.14734"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc, supprimer une référence est un choix de conception, tout en décidant si elle améliore notre modèle nécessite encore une expérience sur nos tâches."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "kto-learning-from-thumbs-up-down",
+      "level": 2,
+      "title": "KTO: Apprendre des thumbs en haut/en bas"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons également changer la forme de la rétroaction. DPO nécessite des paires de préférences, mais parfois nous n'avons qu'un jugement positif ou négatif sur une réponse unique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "KTO",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou Kahneman-Tversky Optimisation, fonctionne avec ce genre de rétroaction. Il accepte une prompte, une réponse, et une étiquette désirable ou indésirable. Son objectif s'appuie sur la théorie de la perspective et permet une pondération différente des deux types d'étiquette. La formulation originale utilise toujours une politique de référence. "
+        },
+        {
+          "text": "Ethyarajh et al., 2024, section 4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.01306"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "KTO nous donne donc une option lorsque notre rétroaction concerne des réponses individuelles. Nous devons encore comprendre ce que signifie chaque étiquette. Un pouce-up non qualifié ou pouce-bas n'est pas automatiquement un label de formation fiable."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "orpo-combining-sft-and-preference-in-one-stage",
+      "level": 2,
+      "title": "ORPO: en une seule étape, en imitant le TPS et la préférence"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un autre choix concerne la façon dont nous combinons démonstrations et comparaisons. SFT suivi par DPO sépare démonstration apprentissage de préférence apprentissage. "
+        },
+        {
+          "text": "Optimisation du rapport de préférence",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou ORPO, combine une perte supervisée sur la réponse choisie avec un terme de préférence dans la même étape de formation. Il n'exige pas de modèle de référence. "
+        },
+        {
+          "text": "Hong et consorts, 2024, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.07691"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour voir ce que fait le terme de préférence ajouté, regardez à nouveau les deux réponses. Il compare les cotes calculées à partir des probabilités de réponse normalisées par la longueur. Il favorise la réponse choisie par rapport à la réponse rejetée, plutôt que de mesurer si le texte nouvellement généré est sémantiquement similaire à un exemple rejeté. "
+        },
+        {
+          "text": "Hong et al., 2024, Equitations 3 à 7",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.07691"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La réponse choisie joue donc deux rôles dans cet objectif : elle fournit la cible de démonstration-apprentissage et un côté de la comparaison des préférences."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ipo-addressing-overfitting",
+      "level": 2,
+      "title": "IPO: traiter les problèmes de suradéquation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a aussi la question de savoir comment séparer fortement les deux réponses. Un ensemble de données de préférence peut rendre les jugements plus certains que les préférences sous-jacentes sont réellement. "
+        },
+        {
+          "text": "Optimisation de la préférence d'identité",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou IPO, étudie ce problème sur-ajustement et dérive un objectif différent. Sa perte pratique au carré cible un écart fini entre les probabilités de référence corrigées des réponses choisies et rejetées. "
+        },
+        {
+          "text": "Azar et al., 2023, sections 4 et 5",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2310.12036"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc IPO change ce que l'écart de perte demande. C'est une raison pour l'étudier, pas une garantie qu'il traitera chaque ensemble de données bruyants mieux que DPO."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "grpo-and-the-rise-of-verifiable-rewards",
+      "level": 2,
+      "title": "GRPO et l'augmentation des récompenses vérifiables"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à présent, nous avons pu travailler à partir d'un ensemble de données de rétroaction fixes. Nous pouvons également modifier cette partie de la configuration. En renforçant l'apprentissage, nous pouvons générer des réponses pendant la formation et les marquer avant de mettre à jour la politique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans les configurations de PPO et de GRPO, nous allons comparer, ces scores contribuent à une estimation d'avantage pour la mise à jour de la politique. "
+        },
+        {
+          "text": "Optimisation de la politique relative du groupe",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou GRPO, a été introduit dans DeepSeekMath. Il estime un avantage en comparant les récompenses au sein d'un groupe de réponses à la même prompte, au lieu d'apprendre un modèle de valeur distinct, ou critique. La méthode originale utilise toujours un modèle de récompense appris et une politique de référence. "
+        },
+        {
+          "text": "Shao et al., 2024, section 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La figure rend ce remplacement visible en comparant GRPO avec PPO. Dans le panneau supérieur, "
+        },
+        {
+          "text": "Avantage généralisé",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou GAE, utilise le modèle de valeur apprise. Dans le panneau inférieur, la comparaison de groupe remplace ce modèle de valeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais remarquez que le modèle de récompense est toujours là. C'est un modèle distinct du critique que remplace GRPO. Les panneaux diffèrent également dans l'endroit où le terme KL entre. PPO le replie dans la récompense par jeton, tandis que GRPO l'ajoute directement à la perte. "
+        },
+        {
+          "text": "Shao et al., 2024, figure 4 et section 4.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les modèles de valeur formés sont remplacés par un calcul de groupe sur les récompenses de plusieurs sorties échantillonnées, et ajoute le terme KL à la perte. Les boîtes jaunes sont des modèles formés et les boîtes bleues sont des modèles gelés. Les deux panneaux montrent un modèle de récompense.",
+      "index": 2
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Retiré de ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Shao et al., 2024, Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Laissez-le "
+        },
+        {
+          "kind": "math",
+          "text": "r_i"
+        },
+        {
+          "text": " être une réponse "
+        },
+        {
+          "kind": "math",
+          "text": "i"
+        },
+        {
+          "text": "de la récompense et "
+        },
+        {
+          "kind": "math",
+          "text": "G"
+        },
+        {
+          "text": " Nous comparons chaque récompense avec la moyenne du groupe et évaluons la différence par l'écart type du groupe. Pour les récompenses de résultat, la normalisation du groupe original est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "A_i = \\frac{r_i-\\operatorname{mean}(r_1,\\ldots,r_G)}\n{\\operatorname{std}(r_1,\\ldots,r_G)}."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque le groupe, les récompenses diffèrent, une réponse au-dessus de la moyenne reçoit un avantage positif, tandis qu'une réponse au-dessous de la moyenne reçoit un avantage négatif."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons regarder les deux bases au travail sur une seule question. L'animation ci-dessous joue à travers PPO et puis GRPO, une étape à la fois. Cliquez n'importe où sur elle arrête le flux, et de là les boutons se déplacent entre les étapes et les deux méthodes."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Une question, 17 × 24, sous PPO et sous GRPO. Sous PPO, la politique écrit une réponse, un modèle de récompense gelé la note 0,90, et un critique formé prédit une valeur à chaque jeton, donc l'avantage de chacun est 0,90 moins cette prédiction. Huit réponses sont notées et comparées à leur moyenne de 0,50 et écart type de 0,20, et chaque jeton de la première réponse reçoit un avantage de +2,0.",
+      "index": 3
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sous PPO, la base de référence vient du critique, qui prédit le score final avant chaque jeton. Ainsi chaque jeton obtient son propre avantage, de +0,35 au premier jeton jusqu'à +0,20 au dernier. Ces valeurs supposent le cas simple, avec γ et λ dans GAE tous deux fixés à 1 et la pénalité KL laissés en dehors, donc chaque avantage est juste la récompense finale moins la prédiction du critique. "
+        },
+        {
+          "text": "Schulman et al., 2015",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1506.02438"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sous GRPO, la base de référence provient des autres réponses à la même question. La première réponse est récompensée par 0,90, deux écarts-types au-dessus de la moyenne du groupe, et chacun de ses jetons reçoit le même avantage de +2.0. Et le critique, que DeepSeekMath décrit comme étant généralement comparable en taille à la politique, n'a plus besoin d'être formé. "
+        },
+        {
+          "text": "Shao et al., 2024, sections 4.1.1 et 4.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les récompenses, les prédictions du critique et le groupe des huit sont des exemples. DeepSeekMath a échantillonné 64 sorties pour chaque question. "
+        },
+        {
+          "text": "Shao et al., 2024, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous devons garder deux comparaisons distinctes. Le rapport de probabilité compare la politique mise à jour avec la politique qui a généré le groupe, tandis que le terme KL distinct se compare à la politique de référence. Ces deux politiques de comparaison ont des rôles différents. "
+        },
+        {
+          "text": "Shao et al., 2024, sections 4.1.1 et 4.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2402.03300"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons voir comment cette comparaison de groupe fonctionne en isolant la notation et la normalisation, sans charger un modèle de langue. Dans cette tâche de jouet, l'instruction est de ne retourner que la réponse de l'Identaire à "
+        },
+        {
+          "text": "2 + 2",
+          "kind": "code"
+        },
+        {
+          "text": ". Notre vérificateur délibérément strict accepte "
+        },
+        {
+          "text": "4",
+          "kind": "code"
+        },
+        {
+          "text": " avec espace blanc entourant optionnel. Nous utilisons l'écart-type de population et nous gérons explicitement un groupe sans variation de récompense."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from statistics import mean, pstdev\n\n\ndef integer_reward(completion, expected):\n    return float(completion.strip() == str(expected))\n\n\ndef group_advantages(rewards):\n    center = mean(rewards)\n    spread = pstdev(rewards)\n    if spread == 0:\n        return [0.0 for _ in rewards]\n    return [(reward - center) / spread for reward in rewards]\n\n\ncompletions = [\"5\", \"4\", \" 4 \", \"The answer is 4.\"]\nrewards = [integer_reward(text, expected=4) for text in completions]\nprint(rewards)\nprint(group_advantages(rewards))\nprint(group_advantages([1.0, 1.0, 1.0, 1.0]))",
+      "language": "python"
+    },
+    {
+      "kind": "code",
+      "value": "[0.0, 1.0, 1.0, 0.0]\n[-1.0, 1.0, 1.0, -1.0]\n[0.0, 0.0, 0.0, 0.0]",
+      "language": "text"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant comparez les récompenses avec les avantages. Les deux réponses acceptées reçoivent des avantages positifs, tandis que les deux autres reçoivent des avantages négatifs. Mais quand chaque réponse reçoit la même récompense, comme dans la ligne finale, ce calcul ne fournit aucun signal de récompense relative."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est la partie du processus qui consiste à déterminer les isolats d'extraits de code et à les normaliser, sans mettre en oeuvre l'échantillonnage, le prélèvement de coupures, le terme KL ou une mise à jour de la politique."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'exemple du jouet a également changé d'où viennent les scores. Nous avons utilisé un contrôle explicite à la place du modèle de récompense appris montré dans la figure. "
+        },
+        {
+          "text": "Renforcement de l'apprentissage avec des récompenses vérifiables",
+          "kind": "strong"
+        },
+        {
+          "text": ", ou RLVR, utilise des contrôles de résultat explicites. Donc GRPO décrit l'algorithme d'optimisation, tandis que RLVR décrit la source de récompense. Tulu 3, par exemple, a utilisé des récompenses vérifiables avec PPO. "
+        },
+        {
+          "text": "Lambert et al., 2024, section 6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "On peut voir ces choix combinés dans DeepSeek "
+        },
+        {
+          "text": "R1-Zéro",
+          "kind": "strong"
+        },
+        {
+          "text": " Il a appliqué GRPO directement sur un modèle de base pré-entraînement sans SFT préliminaire, en utilisant la précision et les récompenses de format. "
+        },
+        {
+          "text": "R1",
+          "kind": "strong"
+        },
+        {
+          "text": " Les études de cas ont été effectuées en collaboration avec des chercheurs et des chercheurs de l'industrie. "
+        },
+        {
+          "text": "DeepSeek-AI, 2025, sections 2.2 et 2.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2501.12948v1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais choisir un contrôle explicite nous laisse avec la question de ce qu'il vérifie réellement. Retour à notre fonction de jouet. Il récompense le integer demandé et format, mais ne établit rien sur la façon dont la réponse a été obtenue. Tulu 3 rapporte également une suroptimisation des récompenses vérifiables, donc remplacer un juge savant n'élimine pas le piratage de récompense. "
+        },
+        {
+          "text": "Lambert et al., 2024, Section 6.2.1 et Annexe B.4",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la mécanique de mise à jour politique complète, continuer à "
+        },
+        {
+          "text": "Optimisation de la politique relative du groupe",
+          "kind": "link",
+          "href": "/en/advanced/reinforcement-learning/rlhf#group-relative-policy-optimization-grpo",
+          "lessonId": "advanced/reinforcement-learning/rlhf"
+        },
+        {
+          "text": " dans le chapitre avancé. Ici, la distinction à retenir est entre l'optimiseur, la source de récompense, et ce que la récompense vérifie réellement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "outcome-vs-process-rewards",
+      "level": 1,
+      "title": "Récompenses sur les résultats et les processus"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette limite de contrôle des résultats est un autre choix. Nous pouvons donner des commentaires sur une solution complète ou fournir des commentaires sur ses étapes intermédiaires."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Surveillance des résultats",
+          "kind": "strong"
+        },
+        {
+          "text": " indique le résultat complet. Un modèle de récompense peut lire la solution dans son ensemble tout en apprenant de cette étiquette unique, de sorte qu'il ne se limite pas à regarder le jeton de réponse finale."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec "
+        },
+        {
+          "text": "supervision des processus",
+          "kind": "strong"
+        },
+        {
+          "text": ", la rétroaction elle-même est fournie sur les étapes intermédiaires. Nous pouvons utiliser ces étiquettes pour former un modèle de récompense de processus pour marquer les étapes. "
+        },
+        {
+          "text": "Lightman et al., 2023, sections 2.5 et 2.6",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.20050"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre pourquoi ce placement est important, imaginez une solution avec dix étapes et un résultat incorrect. Une étiquette de défaillance unique n'identifie pas la première mauvaise étape. Les étiquettes de niveau pas-à-pas peuvent localiser cette erreur, rendant les retours plus spécifiques. Mais ces étiquettes et le modèle formé à partir d'eux peuvent encore être erronés. "
+        },
+        {
+          "text": "Lightman et coll., 2023, sections 2.4 et 6.1",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.20050"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les expériences "
+        },
+        {
+          "text": "Vérifions étape par étape",
+          "kind": "em"
+        },
+        {
+          "text": " Les modèles de récompense supervisés par processus ont sélectionné des solutions mathématiques correctes plus fiables que les données de référence supervisées par les résultats dans les expériences rapportées. L'étude a évalué la sélection parmi les solutions générées, et non les mises à jour d'apprentissage-renforcement du générateur. Ses résultats ne doivent pas être interprétés comme une garantie que la supervision du processus produit toujours un raisonnement correct. "
+        },
+        {
+          "text": "Lightman et al., 2023, sections 2.1 et 3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.20050"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc le placement de rétroaction et la fiabilité de la rétroaction sont des questions distinctes. La rétroaction plus détaillée n'est utile que si elle aide à distinguer le comportement que nous voulons réellement."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-alignment-tax",
+      "level": 1,
+      "title": "La taxe d'alignement"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jusqu'à ce point, nous nous sommes concentrés sur le comportement que nous recevions, mais il faut aussi vérifier un changement d'entraînement en fonction des capacités que nous n'étions pas directement gratifiantes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les "
+        },
+        {
+          "text": "taxe d'alignement",
+          "kind": "strong"
+        },
+        {
+          "text": " Les résultats de l'étude montrent que les résultats des études de cas sont plus élevés que ceux des études de cas. "
+        },
+        {
+          "text": "Ouyang et al., 2022, section 4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2203.02155"
+        },
+        {
+          "text": "\n Et certains changements nécessitent un contrôle plus spécifique qu'un score de capacité agrégée. Le comportement de refus est un exemple. Un modèle peut rejeter les demandes inoffensives ainsi que les demandes nocives. "
+        },
+        {
+          "text": "Outils et Tutoriel de sécurité",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Röttger et al., 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2308.01263"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour comprendre ce que recouvre la rétroaction de formation, nous devons également savoir quel modèle a produit les réponses dans l'ensemble de données. "
+        },
+        {
+          "text": "Dépassement des politiques",
+          "kind": "strong"
+        },
+        {
+          "text": " Les réponses proviennent d'une politique différente. "
+        },
+        {
+          "text": "Politique",
+          "kind": "strong"
+        },
+        {
+          "text": " Tulu 3 utilise ce dernier terme pour les réponses du point de contrôle SFT sur le point de subir une préférence, même si sa formation DPO utilise alors un ensemble de données fixes. "
+        },
+        {
+          "text": "Lambert et al., 2024, sections 5.2 et 5.3",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2411.15124"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ainsi, un ensemble de données fixe peut inclure des réponses échantillonnées à partir du modèle de départ. Cela nous indique d'où viennent les exemples, mais ne signifie pas que nous générons continuellement de nouvelles réponses au fur et à mesure que la politique change."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela nous ramène à la portée d'une étiquette de préférence. Les étiquettes existantes ne deviennent pas fausses simplement parce que le modèle change, mais une comparaison qui couvre une paire ne dit rien directement sur une nouvelle paire que le modèle pourrait générer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est pourquoi nous devons comparer les points de contrôle sur des appels d'évaluation distincts, en inspectant les améliorations et les régressions. Les commentaires utilisés pendant la formation ne peuvent pas nous dire en soi comment le modèle se comportera sur de nouvelles demandes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evaluation",
+      "level": 1,
+      "title": "Évaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour faire cette comparaison, retournez à notre calcul DPO. La perte par paire est tombée même si la réponse choisie est devenue moins probable. Ainsi, la courbe de perte seule ne peut pas répondre si le modèle donne maintenant de meilleures réponses aux nouvelles demandes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons vérifier cela en maintenant le point de contrôle de départ et un ensemble fixe d'invites de retenue. Générer des réponses des modèles de départ et de formation dans les mêmes conditions, puis les comparer à la rubrique prévue. Dans notre tâche de tri, cela signifie vérifier séparément l'ordre et la contrainte de sortie. Le "
+        },
+        {
+          "text": "Section de l'évaluation du TSD",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/supervised-fine-tuning#evaluation",
+          "lessonId": "llm-fundamentals/post-training/supervised-fine-tuning"
+        },
+        {
+          "text": " couvre déjà les tests de suivi des instructions, les comparaisons humaines et les limites des juges modèles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Outre ces contrôles de génération, nous pouvons tester dans quelle mesure un rang de signal de récompense fournit des alternatives. "
+        },
+        {
+          "text": "Prime à la prime",
+          "kind": "strong"
+        },
+        {
+          "text": " évalue si les modèles de récompense fournissent correctement les réponses choisies et rejetées parmi les catégories, y compris le chat, le raisonnement et la sécurité. L'étude initiale évalue également les récompenses implicites des OPC, ce qui mesure la discrimination entre les solutions de rechange fournies et non la qualité des réponses qu'une politique génère. "
+        },
+        {
+          "text": "Lambert et coll., 2024, PrimeBench",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2403.13787"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si un point de repère utilise un juge modèle, indiquez quel juge, quelles réponses de référence et quel protocole de notation ont produit le résultat. AlpacaEval, contrôlé par la longueur, s'adapte pour un biais de la longueur de réponse observé. Il n'élimine pas tous les biais possibles ou transforme un taux de gain en une mesure universelle d'utilité. "
+        },
+        {
+          "text": "Dubois et al., 2024",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2404.04475"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc pour la petite DPO courir ci-dessus, ces mesures nous laissent avec trois questions à garder séparées."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Le modèle correspond-il mieux aux comparaisons des préférences retenues?"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Les réponses nouvellement générées sont-elles meilleures sur les demandes ciblées?"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Les performances ont-elles régressé sur les tâches et les décisions de refus que nous voulions préserver?"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le premier nous parle de comparaisons de préférences appropriées. Les deux suivants nous disent si ce changement a aidé l'utilisation prévue tout en préservant le comportement dont nous avons encore besoin."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "putting-it-together",
+      "level": 1,
+      "title": "Je vais le mettre ensemble"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons commencé par la tâche de tri et une démonstration d'une réponse souhaitable. Ajouter une alternative, exprimons pourquoi nous préférons une réponse, et DPO nous a donné une perte qui tire les leçons de cette comparaison."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois ce calcul clair, nous pourrions nous demander ce qui se passe lorsque nous changeons le score, le format de rétroaction ou la procédure d'optimisation. Les méthodes ultérieures nous ont donné différentes réponses à ces questions. Dans chaque cas, nous devons encore comprendre ce que nos étiquettes ou récompenses mesurent et vérifier le comportement produit après la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons porter cette distinction entre les signaux d'entraînement et le comportement résultant dans "
+        },
+        {
+          "text": "Outils et Tutoriel de sécurité",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/tools-and-safety-tuning",
+          "lessonId": "llm-fundamentals/post-training/tools-and-safety-tuning"
+        },
+        {
+          "text": ", où nous regardons l'utilisation des outils et le comportement de sécurité. Après cela, "
+        },
+        {
+          "text": "l'étude de cas Tulu 3",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/case-study-on-tulu-3",
+          "lessonId": "llm-fundamentals/post-training/case-study-on-tulu-3"
+        },
+        {
+          "text": " apporte la curation des données, SFT, l'entraînement de préférence, et les récompenses vérifiables ensemble dans un pipeline documenté."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Rafailov et al., Optimisation de la préférence directe : votre modèle de langue est secrètement un modèle de récompense",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.18290"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ouyang et al., Formation de modèles linguistiques à suivre des instructions avec rétroaction humaine",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2203.02155"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de braquage, TRL 1.14.1 Formats et types des ensembles de données",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/dataset_formats"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Bai et al., Constitutional AI: Malédiction de la rétroaction d'IA",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2212.08073"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et al., Tülu 3: Pousser les frontières dans le modèle de langue ouverte après la formation",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2411.15124"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de braquage, LRT 1.14.1 Mise en œuvre du DBOTrainer",
+                "kind": "link",
+                "href": "https://github.com/huggingface/trl/blob/v1.14.1/trl/trainer/dpo_trainer.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Face de braquage, LRT 1.14.1 formateur DPO",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/trl/v1.14.1/dpo_trainer"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Google, carte modèle Gemma 3",
+                "kind": "link",
+                "href": "https://huggingface.co/google/gemma-3-1b-it"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "TRL, Ensemble de données binaires ultra-feedback",
+                "kind": "link",
+                "href": "https://huggingface.co/datasets/trl-lib/ultrafeedback_binarized"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Visage de la hic, utilisation de mémoire GPU",
+                "kind": "link",
+                "href": "https://huggingface.co/docs/transformers/model_memory_anatomy"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Meng et al., SimPO: Optimisation de la préférence simple avec une récompense libre de référence",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2405.14734"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ethyarajh et al., KTO: Alignement du modèle comme optimisation théorique de la perspective",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2402.01306"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hong et al., ORPO: Optimisation de la préférence monolithique sans modèle de référence",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.07691"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Azar et coll., Un paradigme théorique général pour comprendre l'apprentissage à partir des préférences humaines",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2310.12036"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Shao et al., DeepSeekMath: Pousser les limites de la raison mathématique dans les modèles en langage ouvert",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2402.03300"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "DeepSeek-AI, DeepSeek-R1 : Inciter la capacité de raisonner dans les GLM par l'apprentissage du renforcement",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2501.12948v1"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lightman et al., vérifions pas à pas",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.20050"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Röttger et al., XSTest: Une suite d'essais pour identifier les comportements de sécurité exagérés dans les modèles de grande langue",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2308.01263"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Lambert et coll., Bench de récompense : évaluer les modèles de récompense pour la modélisation linguistique",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2403.13787"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Dubois et al., AlpacaEval, une solution simple pour évaluer automatiquement les débias",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2404.04475"
+              }
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "sourceDigest": "5837b1292679abbddc11f5622fcbed3a7613af7d11466461f6d2bfbe7d384168",
+  "translation": "machine"
+}

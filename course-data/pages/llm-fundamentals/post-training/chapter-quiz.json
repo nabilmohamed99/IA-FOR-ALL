@@ -1,0 +1,18 @@
+{
+  "id": "llm-fundamentals/post-training/chapter-quiz",
+  "title": "Chapter quiz",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Why can a base pre-trained language model continue a question instead of answering it?",
+      "choices": [
+        "Its next-token objective teaches text continuation, not an inherent assistant role",
+        "Pre-training removes the model's output-layer weights",
+        "Every base model is programmed to return the same response",
+        "It has not learned the language used in the prompt"
+      ],
+      "expected": 6
+    }
+  ]
+}

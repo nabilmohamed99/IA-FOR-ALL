@@ -1,0 +1,20 @@
+{
+  "id": "advanced/distillation/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Quelles informations les cibles d'enseignants souples peuvent-elles fournir qu'une étiquette dure à un chaud ne peut pas?",
+      "choices": [
+        "Des étiquettes de sol-truth supplémentaires créées par l'optimiseur",
+        "Une copie complète des poids appriss de l'étudiant",
+        "Une garantie que l'élève a la capacité de l'enseignant",
+        "Probabilités relatives de l'enseignant pour des solutions de rechange plausibles"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "4c45b2b38615c45c33671b0eb36ab44fd5c52ace57f9733eec35c27fe109b04f",
+  "translation": "machine"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "llm-fundamentals/architecture/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Pourquoi un LLM tokenize texte avant de le traiter?",
+      "choices": [
+        "Appliquer un ensemble de règles de grammaire fixes avant la formation",
+        "Pour chiffrer le texte de formation avant qu'il n'atteigne le modèle",
+        "Pour convertir le texte en unités numériques réutilisables, le modèle peut traiter",
+        "Pour supprimer le contexte afin que chaque mot puisse être traité indépendamment"
+      ],
+      "expected": 7
+    }
+  ],
+  "sourceDigest": "1c198c58eb40c8c461fafd3cf17144f42c7d26893ffcfcb08c74983142779576",
+  "translation": "machine"
+}

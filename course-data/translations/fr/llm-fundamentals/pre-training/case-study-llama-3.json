@@ -1,0 +1,1904 @@
+{
+  "id": "llm-fundamentals/pre-training/case-study-llama-3",
+  "title": "Étude de cas - LLaMA 3",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons examiné séparément les lois de mise à niveau, les pipelines de données, le parallélisme et l'évaluation. Voyons maintenant comment ces décisions s'intègrent dans une course impliquant plus de 15 billions de jetons d'entraînement et jusqu'à 16 384 GPU."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Rapport technique de Meta Lama 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3"
+        },
+        {
+          "text": " nous donne un compte rendu détaillé de ce processus. Le journal appelle son Juillet 2024 "
+        },
+        {
+          "text": "Lama 3.1",
+          "kind": "strong"
+        },
+        {
+          "text": " Nous suivrons cette terminologie, en nous concentrant sur la course de préformation 405B."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Libération"
+            }
+          ],
+          [
+            {
+              "text": "Tailles des modèles"
+            }
+          ],
+          [
+            {
+              "text": "Versions"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Lama 3, avril 2024"
+            }
+          ],
+          [
+            {
+              "text": "8B et 70B"
+            }
+          ],
+          [
+            {
+              "text": "Base et instruction"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Lama 3.1, juillet 2024"
+            }
+          ],
+          [
+            {
+              "text": "8B, 70B et 405B"
+            }
+          ],
+          [
+            {
+              "text": "Base et instruction"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Champ de sortie ",
+              "kind": "em"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "Grattafiori et al., 2024, tableau 1",
+              "kind": "link",
+              "href": "https://arxiv.org/html/2407.21783v3#S1"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": ". Les résultats du rapport concernent la famille de juillet. Les modèles d'instruction reçoivent une formation post-formation supplémentaire, de sorte que leurs capacités devraient être distinguées des modèles de base étudiés ici.",
+              "kind": "em"
+            }
+          ],
+          [],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La question est la suivante : la taille du modèle détermine ce qui doit être en mémoire. La longueur du contexte change la disposition parallèle. Et les données ou les changements de calendrier nécessitent des évaluations qui nous indiquent si elles ont aidé."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-design-philosophy",
+      "level": 1,
+      "title": "La philosophie du design"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta a organisé le travail autour des données, de l'échelle et de la gestion de la complexité. L'équipe a amélioré la qualité et la diversité des données tout en augmentant le budget de formation. "
+        },
+        {
+          "text": "Grattafiori et al., section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'ampleur de cet engagement était considérable. "
+        },
+        {
+          "kind": "math",
+          "text": "3.8 \\times 10^{25}"
+        },
+        {
+          "text": " FLOP pour la préformation, presque "
+        },
+        {
+          "kind": "math",
+          "text": "50\\times"
+        },
+        {
+          "text": " avant de dépenser ce budget, l'équipe a utilisé des expériences plus petites pour aider à choisir la taille du modèle. "
+        },
+        {
+          "text": "Grattafiori et al., section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-conservative-architecture-decision",
+      "level": 2,
+      "title": "La décision sur l'architecture conservatrice"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lama 3 utilise un transformateur de décodeur dense, donc chaque jeton passe par les mêmes couches d'attention et de flux. Meta a choisi cette architecture en partie pour la stabilité de l'entraînement. Un design qui fonctionne dans une petite expérience doit encore s'entraîner de manière fiable sur des milliers de dispositifs, et l'équipe a traité cette contrainte comme faisant partie de la sélection du modèle. "
+        },
+        {
+          "text": "Grattafiori et al., section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "La structure de Lama 3. Les embarquations de jetons passent par des couches répétées d'auto-attention et un réseau de flux, et la génération alimente chaque jeton de sortie comme entrée.",
+      "index": 0
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La boucle en bas montre une génération autorégressive. Pendant la préformation, les scores du modèle ont observé des cibles à jeun sous un masque causal, comme nous l'avons vu dans ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Chapitre 1",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-objectives-and-architectural-details",
+          "lessonId": "llm-fundamentals/pre-training/training-objectives-and-architectural-details"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ". Ce croquis omet les opérations détaillées à l'intérieur de chaque bloc. ",
+          "kind": "em"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": "Grattafiori et al., Figure 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S2"
+        },
+        {
+          "text": " "
+        },
+        {
+          "text": ".",
+          "kind": "em"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois tailles utilisent une attention groupée avec huit têtes de touche/valeur, un vocabulaire multilingue plus grand et une base de RoPE plus grande. Un masque d'attention bloque également l'attention sur les documents emballés dans la même séquence. Les auteurs ont trouvé ce masque particulièrement utile pendant la continuation de long-contexte. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Réglage"
+            }
+          ],
+          [
+            {
+              "text": "8B"
+            }
+          ],
+          [
+            {
+              "text": "70B"
+            }
+          ],
+          [
+            {
+              "text": "405B"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Calque"
+            }
+          ],
+          [
+            {
+              "text": "32"
+            }
+          ],
+          [
+            {
+              "text": "80"
+            }
+          ],
+          [
+            {
+              "text": "126"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Dimension du modèle"
+            }
+          ],
+          [
+            {
+              "text": "4,096"
+            }
+          ],
+          [
+            {
+              "text": "8,192"
+            }
+          ],
+          [
+            {
+              "text": "16,384"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Dimension FNF"
+            }
+          ],
+          [
+            {
+              "text": "14,336"
+            }
+          ],
+          [
+            {
+              "text": "28,672"
+            }
+          ],
+          [
+            {
+              "text": "53,248"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Têtes d'attention"
+            }
+          ],
+          [
+            {
+              "text": "32"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Têtes de clés/valeurs"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Taux d'apprentissage maximal"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "3\\times10^{-4}"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "1.5\\times10^{-4}"
+            }
+          ],
+          [
+            {
+              "kind": "math",
+              "text": "8\\times10^{-5}"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Fonction d'activation"
+            }
+          ],
+          [
+            {
+              "text": "SwiGLU"
+            }
+          ],
+          [
+            {
+              "text": "SwiGLU"
+            }
+          ],
+          [
+            {
+              "text": "SwiGLU"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Taille du vocabulaire"
+            }
+          ],
+          [
+            {
+              "text": "128,000"
+            }
+          ],
+          [
+            {
+              "text": "128,000"
+            }
+          ],
+          [
+            {
+              "text": "128,000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Embases positionnelles"
+            }
+          ],
+          [
+            {
+              "text": "RoPE, base 500 000"
+            }
+          ],
+          [
+            {
+              "text": "RoPE, base 500 000"
+            }
+          ],
+          [
+            {
+              "text": "RoPE, base 500 000"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Dans la colonne 405B, 128 têtes de requête partagent huit têtes de clé/valeur. La taille du vocabulaire est affichée à la précision arrondie du rapport, et 500 000 est le paramètre de base de RoPE. ",
+              "kind": "em"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "Grattafiori et al., tableau 3",
+              "kind": "link",
+              "href": "https://arxiv.org/html/2407.21783v3#S3.SS2"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": ".",
+              "kind": "em"
+            }
+          ],
+          [],
+          [],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "heading",
+      "id": "the-scaling-laws-decision",
+      "level": 2,
+      "title": "La décision d'étendre les lois"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme nous l'avons vu dans "
+        },
+        {
+          "text": "Chapitre 2",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": " , un budget de formation fixe crée un compromis entre la taille du modèle et les jetons de formation. Meta a utilisé des expériences pour demander quelle allocation devrait minimiser la perte de validation, puis a fait une prévision distincte de performance de référence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les expériences d'allocation ont utilisé des modèles de paramètres de 40M à 16B et des budgets de calcul à partir de "
+        },
+        {
+          "kind": "math",
+          "text": "6\\times10^{18}"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "10^{22}"
+        },
+        {
+          "text": " FLOP. À chaque budget fixe, l'équipe a varié la taille du modèle et les jetons de formation, puis a installé une courbe IsoFLOP pour maintenir la perte de validation. "
+        },
+        {
+          "text": "La loi de mise à l'échelle du chapitre 2 s'adapte",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/scaling-laws-and-optimization#the-three-fitting-approaches",
+          "lessonId": "llm-fundamentals/pre-training/scaling-laws-and-optimization"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Grattafiori et al., section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ils ont ensuite installé une loi de puissance entre le calcul et les comptes de jetons à ces minima. Extrapoler au budget phare suggéré "
+        },
+        {
+          "text": "Paramètres 402B et jetons 16.55T",
+          "kind": "strong"
+        },
+        {
+          "text": ". La course rapportée utilisée "
+        },
+        {
+          "text": "Paramètres 405B",
+          "kind": "strong"
+        },
+        {
+          "text": ", avec "
+        },
+        {
+          "text": "15,6 T jetons",
+          "kind": "strong"
+        },
+        {
+          "text": " Les résultats prévus et les résultats déclarés sont présentés dans l'introduction. "
+        },
+        {
+          "text": "Grattafiori et al., sections 1 et 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi choisir une taille proche au lieu de exactement 402B ? Les courbes ajustées sont devenues plus plates près de leurs minima à des budgets plus grands. Dans ces expériences, de petits changements d'allocation près de l'optimum ont eu moins d'effet sur la perte, laissant place à une configuration pratique. "
+        },
+        {
+          "text": "Grattafiori et al., figures 2 et 3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les prévisions de référence ont utilisé une mesure différente, la probabilité de réponses correctes aux tâches. Nous y reviendrons dans la section de l'évaluation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Surformation par conception",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les modèles plus petits ont servi un objectif différent. Meta les a délibérément formés au-delà de son estimation de l'allocation optimale de formation-calcul pour améliorer la qualité à une taille de service fixe. La carte modèle familiale rapporte plus de 15T jetons de préformation, y compris pour 8B. "
+        },
+        {
+          "text": "Grattafiori et al., section 1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S1"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Carte modèle Meta, Llama 3.1",
+          "kind": "link",
+          "href": "https://huggingface.co/meta-llama/Llama-3.1-8B"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ainsi, la formation supplémentaire a acheté un modèle plus capable de petite taille tout en maintenant son nombre de paramètres déployés fixes."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "data-engineering-at-scale",
+      "level": 1,
+      "title": "Ingénierie des données à l'échelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La lama 3 combine l'extraction, le filtrage, la dédoublement et les expériences de mélange discutées dans "
+        },
+        {
+          "text": "Chapitre 3",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-data-engineering",
+          "lessonId": "llm-fundamentals/pre-training/training-data-engineering"
+        },
+        {
+          "text": ". Un détail utile est comment un modèle antérieur a aidé à préparer les données pour son successeur. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'approche du bootstrap",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'équipe a donné des critères de qualité de Llama 2 Chat et lui a demandé d'étiqueter les documents Web nettoyés. Ces étiquettes ont formé un classificateur DistilRoBERTa plus petit, qui pourrait marquer les documents plus efficacement. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le rapport décrit également un filtre fastText séparé pour le texte référencé par Wikipedia. Le filtrage multilingue combiné heuristique spécifique à la langue avec un classificateur de qualité multilingue basé sur 2 Llama. Ainsi différents filtres ont fourni différents signaux sur quels documents à conserver. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gestion spécifique au domaine",
+          "kind": "strong"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces différences s'étendaient à l'extraction. Les pipelines de code comprenaient des pages qui mélangeaient le code avec le langage naturel, comme les tutoriels et la documentation. L'analyseur HTML conservait également le texte alternatif d'image contenant des équations. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois les documents traités, l'équipe devait encore choisir la fréquence à laquelle elle devait échantillonner chaque source. Elle a testé les mélanges de candidats sur de petits modèles et vérifié les choix prometteurs à une plus grande échelle. Le mélange final a été déclaré comme étant environ 50 % de connaissances générales, 25 % de mathématiques et de raisonnement, 17 % de codes et 8 % de jetons multilingues. Ce sont les catégories des auteurs et les proportions approximatives d'échantillonnage. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta a augmenté les données non anglaises et mathématiques, ajouté du matériel web plus récent et réduit l'échantillonnage à partir de sous-ensembles jugés plus tard de qualité inférieure. La sélection des données a continué à faire partie du processus de formation après que le corpus initial était prêt. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "training-infrastructure-and-parallelism",
+      "level": 1,
+      "title": "Infrastructures de formation et parallélisme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle et les données choisis doivent encore s'intégrer dans un système de travail. Meta formé sur jusqu'à 16 384 GPU H100, changeant la disposition parallèle au fur et à mesure que le contexte s'est développé. Cela nous donne une application concrète de la mémoire et des compromis de communication de "
+        },
+        {
+          "text": "Chapitre 4",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " . "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-4d-parallelism-strategy",
+      "level": 2,
+      "title": "La stratégie 4D du parallélisme"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les quatre dimensions sont tenseur, contexte, pipeline et parallélisme de données. "
+        },
+        {
+          "text": "Diagramme 16-GPU du chapitre 4",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/training-infrastructure-and-systems#combining-parallelism-strategies",
+          "lessonId": "llm-fundamentals/pre-training/training-infrastructure-and-systems"
+        },
+        {
+          "text": " a montré comment leurs groupes s'ajustent ensemble. Maintenant, nous pouvons remplacer les paramètres de production de "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.2 et tableau 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les configurations 405B utilisent "
+        },
+        {
+          "text": "parallélisme tenseur (TP) de 8",
+          "kind": "strong"
+        },
+        {
+          "text": " . Les tenseurs de poids et les calculs de couches sont divisés sur huit appareils au sein d'un serveur, où des connexions locales rapides supportent la communication fréquente."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Alors "
+        },
+        {
+          "text": "parallélisme de pipeline (PP) de 16",
+          "kind": "strong"
+        },
+        {
+          "text": " Meta a utilisé un calendrier intercalé, avec plusieurs morceaux assignés à chaque rang. Il a également ajusté le placement de la couche pour équilibrer le travail d'intégration, de sortie et de couche Transformer. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec "
+        },
+        {
+          "text": "parallélisme des données (DP)",
+          "kind": "strong"
+        },
+        {
+          "text": ", répliques traitent différents exemples. Des travailleurs correspondants à travers les répliques forment des groupes FSDP qui shard paramètres, gradients, et l'état d'optimisation. Un poids de collecte reconstitue la partie nécessaire à ce stade de pipeline et le rang tensor-parallèle. Meta a conservé ces poids rassemblés après le passage avant pour éviter de les rassembler à nouveau pour le calcul en arrière. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "De longues séquences ajouter "
+        },
+        {
+          "text": "parallélisme contextuel (CP)",
+          "kind": "strong"
+        },
+        {
+          "text": ". À 128K, chacun des 16 travailleurs gère 8 192 positions de requête, disposées en deux morceaux de 4 096 jetons pour équilibrer le travail d'attention causale. Ces requêtes ont encore besoin de clés et de valeurs d'autres parties de la séquence. Meta les rassemble dans le groupe contextuel parallèle, en utilisant les tenseurs de clé/valeurs plus petites fournies par GQA. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Longueur des séquences"
+            }
+          ],
+          [
+            {
+              "text": "TB"
+            }
+          ],
+          [
+            {
+              "text": "CE"
+            }
+          ],
+          [
+            {
+              "text": "PV"
+            }
+          ],
+          [
+            {
+              "text": "PDD"
+            }
+          ],
+          [
+            {
+              "text": "GPU"
+            }
+          ],
+          [
+            {
+              "text": "Séquences par données-réplique parallèle par étape"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "8 192 jetons"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ],
+          [
+            {
+              "text": "8,192"
+            }
+          ],
+          [
+            {
+              "text": "32"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "8 192 jetons"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "1"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ],
+          [
+            {
+              "text": "16,384"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "131,072 jetons"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ],
+          [
+            {
+              "text": "8"
+            }
+          ],
+          [
+            {
+              "text": "16,384"
+            }
+          ],
+          [
+            {
+              "text": "16"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans chaque ligne, multiplier TP, CP, PP et DP donne le nombre de GPU. CP = 1 signifie qu'il n'y a pas de division de contexte."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sur le cluster 16 384 GPU, les processus de mise en page 8K "
+        },
+        {
+          "kind": "math",
+          "text": "128\\times16=2,048"
+        },
+        {
+          "text": " séquences par étape. A 128K, il traite "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times16=128"
+        },
+        {
+          "text": " séquence. Multiplier par les longueurs de séquence respectives donne "
+        },
+        {
+          "text": "16 777 216 jetons par étape dans les deux cas",
+          "kind": "strong"
+        },
+        {
+          "text": ", rapportée comme 16M dans le tableau 4. Les appareils collaborant sur une séquence tous travaillent sur les mêmes jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais un lot de jetons fixe ne signifie pas un débit fixe. Sur 8 192 GPU, le rapport donne 430 TFLOP/s par GPU et 43% BF16 modèle utilisation FLOPs (MFU). Doublant à 16 384 GPU réduit ces derniers à 400 TFLOP/s et 41%. Les auteurs attribuent la chute à un plus petit lot par réplique de données-parallèle nécessaire pour maintenir le lot de jetons global fixe. La configuration 128K indique 380 TFLOP/s et 38 % de MFU. "
+        },
+        {
+          "text": "Grattafiori et al., tableau 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque boîte représente une réplique de données parallèles, avec TP × CP × PP GPUs collaborant sur sa part du lot. Changez entre les mises en page pour voir comment la taille de la réplique et le nombre de séquences changent pendant que le lot de jetons reste fixe. Le FSDP écrase les poids de ces répliques."
+        }
+      ]
+    },
+    {
+      "kind": "embed",
+      "title": "Les trois mises en page parallèles de Lama 3 du tableau 4.",
+      "index": 1
+    },
+    {
+      "kind": "heading",
+      "id": "reliability-at-scale",
+      "level": 2,
+      "title": "Fiabilité à l'échelle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le maintien de ce système a été un autre défi. Au cours d'une fenêtre d'observation de 54 jours, Meta a enregistré 466 interruptions de travail, dont 47 étaient prévues et 419 étaient inattendues. "
+        },
+        {
+          "text": "7.8 interruptions imprévues par jour",
+          "kind": "strong"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les auteurs ont attribué environ 78 % des interruptions imprévues à des problèmes matériels confirmés ou soupçonnés. "
+        },
+        {
+          "text": "un temps de formation efficace",
+          "kind": "strong"
+        },
+        {
+          "text": ", défini comme le temps de formation utile divisé par le temps écoulé. Cela nous indique combien de temps la course a passé à faire un travail utile. MFU nous dit combien efficacement il a utilisé calcul pendant le fonctionnement. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour limiter le temps perdu, l'équipe a réduit les retards de démarrage et de contrôle, amélioré le diagnostic et automatisé le travail de récupération. Seulement trois incidents dans cette fenêtre ont nécessité une intervention manuelle importante. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.3.4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS3.SSS4"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le rapport énumère également la corruption silencieuse des données parmi les incidents. Ainsi, vérifier que le travail est toujours en cours n'est qu'une partie de la surveillance."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-training-recipe",
+      "level": 1,
+      "title": "La recette de la formation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec le système en place, la recette de formation a changé en trois étapes. Chaque prévision de la prochaine marque a été conservée tout en modifiant le calendrier, le contexte ou les données, comme il est expliqué dans "
+        },
+        {
+          "text": "Chapitre 5",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". Les paramètres ci-dessous sont pour 405B."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-1-main-pretraining",
+      "level": 2,
+      "title": "Phase 1. Préformation principale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La plupart des formations ont été utilisées par AdamW, avec un taux d'apprentissage maximal de "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times10^{-5}"
+        },
+        {
+          "text": " et un réchauffement linéaire de 8 000 étapes. "
+        },
+        {
+          "kind": "math",
+          "text": "8\\times10^{-7}"
+        },
+        {
+          "text": " Plus de 1,2 million de pas. Une étape de recuit plus tard ferait passer le taux d'apprentissage à zéro. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La course a commencé avec des séquences de 4 096 jetons et un lot global d'environ 4M. Il a ensuite déplacé à 8 192 jetons et environ 8M jetons par lot, suivi d'une augmentation ultérieure à environ 16M jetons par lot. Les auteurs ont utilisé le plus petit premier lot pour la stabilité et l'ont augmenté plus tard pour l'efficacité. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pourquoi passer la majeure partie de cette étape dans des contextes plus courts lorsque le modèle final supporte 128K? Des séquences plus longues augmentent le travail d'attention même dans un lot de jetons fixes, comme nous l'avons vu dans "
+        },
+        {
+          "text": "Chapitre 5",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/advanced-pretraining-objectives#long-context-extension",
+          "lessonId": "llm-fundamentals/pre-training/advanced-pretraining-objectives"
+        },
+        {
+          "text": ". "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Meta rapporte peu de pics de perte et aucune intervention nécessaire pour corriger la divergence de formation avec cette recette. Cela décrit la stabilité d'optimisation. Les interruptions opérationnelles discutées ci-dessus se sont encore produites, et des évaluations des tâches étaient toujours nécessaires pour juger des gains de capacité. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-2-long-context-extension",
+      "level": 2,
+      "title": "Phase 2. Extension du contexte"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après l'étape principale, Meta a étendu le contexte de 8K à 128K en six étapes, en utilisant environ 800B jetons de préformation de long-contexte. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La progression dépendait de deux vérifications. La performance d'évaluation en court-contexte devait se rétablir, et le modèle devait résoudre ses tests d'aiguille dans un haystack parfaitement jusqu'à la nouvelle longueur. Cela a donné à l'équipe un moyen de vérifier la capacité ajoutée tout en vérifiant ce qui aurait pu se régénérer."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Un "
+        },
+        {
+          "text": "test d'aiguille dans un haystack",
+          "kind": "strong"
+        },
+        {
+          "text": " place l'information dans un contexte plus long et demande au modèle de la récupérer. Tests de réussite à la recherche des positions et longueurs choisies."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La base de 500 000 roPE faisait déjà partie de l'architecture. L'atteinte de 128K impliquait donc la formation et les essais dans des contextes plus longs, au-delà du choix de ce réglage positionnel. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "phase-3-annealing",
+      "level": 2,
+      "title": "Phase 3. Annelage"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour la phase finale, le rapport donne "
+        },
+        {
+          "text": "40 millions de jetons",
+          "kind": "strong"
+        },
+        {
+          "text": " , un contexte de 128 K et une désintégration linéaire du taux d'apprentissage à zéro. Meta a augmenté le poids d'échantillonnage de certaines sources de haute qualité dans le mélange, puis les points de contrôle moyens sauvés pendant le recuit pour produire le modèle final pré-entraînement. Le rapport n'isole pas la contribution de la moyenne du mélange et des changements apportés au calendrier. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.4.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS4.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette phase finale devrait être distinguée d'une expérience distincte qui a ajouté GSM8K et MATH "
+        },
+        {
+          "text": "ensembles de formation",
+          "kind": "strong"
+        },
+        {
+          "text": " pendant le recuit. Cette expérience a amélioré les résultats mathématiques 8B beaucoup plus que les résultats 405B, et Meta a exclu ces ensembles de formation de référence de la recette publiée. Ses gains ne peuvent donc pas être attribués à la phase finale de 40 M-ticken. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Phase"
+            }
+          ],
+          [
+            {
+              "text": "Portée signalée"
+            }
+          ],
+          [
+            {
+              "text": "Contexte"
+            }
+          ],
+          [
+            {
+              "text": "Traitement à taux d'apprentissage"
+            }
+          ],
+          [
+            {
+              "text": "Stratégie en matière de données"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Préformation principale"
+            }
+          ],
+          [
+            {
+              "text": "En vrac de la course d'entraînement"
+            }
+          ],
+          [
+            {
+              "text": "Au début, 4K, puis 8K"
+            }
+          ],
+          [
+            {
+              "text": "Désintégration des chaleurs et des cosines"
+            }
+          ],
+          [
+            {
+              "text": "Mélange ajusté pendant la formation"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Extension longue durée"
+            }
+          ],
+          [
+            {
+              "text": "Environ 800 B jetons"
+            }
+          ],
+          [
+            {
+              "text": "Six étapes de 8K à 128K"
+            }
+          ],
+          [
+            {
+              "text": "Formation continue"
+            }
+          ],
+          [
+            {
+              "text": "Formation dans des contextes progressivement plus longs"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Relèvement final"
+            }
+          ],
+          [
+            {
+              "text": "Jetons de 40M déclarés"
+            }
+          ],
+          [
+            {
+              "text": "128K"
+            }
+          ],
+          [
+            {
+              "text": "Décroissance linéaire à zéro"
+            }
+          ],
+          [
+            {
+              "text": "Upsample sélection de sources de haute qualité"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La comptabilité des jetons présente une ambiguïté. L'introduction donne 15,6T comme chiffre de formation du phare, tandis que la section 2 l'associe à une formation de 8K suivie d'une extension du contexte. Ces états ne permettent pas d'établir un total exact entre les phases, de sorte que le tableau maintient les budgets de phase déclarés séparément. "
+        },
+        {
+          "text": "Grattafiori et al., sections 1 et 2",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S2"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "evaluation-strategy",
+      "level": 1,
+      "title": "Stratégie d'évaluation"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces étapes de formation nécessitent des mesures qui révèlent ce qui a changé. "
+        },
+        {
+          "text": "Chapitre 6",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/pre-training/evaluation-during-pretraining",
+          "lessonId": "llm-fundamentals/pre-training/evaluation-during-pretraining"
+        },
+        {
+          "text": ", la suite de modèle de base du rapport couvre plusieurs capacités. "
+        },
+        {
+          "text": "Grattafiori et al., rubrique 5.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S5.SS1"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Catégorie"
+            }
+          ],
+          [
+            {
+              "text": "Points de référence"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Compréhension de la lecture"
+            }
+          ],
+          [
+            {
+              "text": "SquAD V2, QuAC, RACE"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Code"
+            }
+          ],
+          [
+            {
+              "text": "HumanEval, MBPP"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Raisonnement et compréhension communs"
+            }
+          ],
+          [
+            {
+              "text": "CommonSenseQA, PiQA, SiQA, OpenBookQA, WinoGrande"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Mathématiques, raisonnement et résolution de problèmes"
+            }
+          ],
+          [
+            {
+              "text": "GSM8K, MATH, ARC Challenge, DROP, WorldSense"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Adversaires"
+            }
+          ],
+          [
+            {
+              "text": "Conseiller SQuAD, Dynabench SQuAD, GSM-Plus, PAWS"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Contexte long"
+            }
+          ],
+          [
+            {
+              "text": "Qualité, GSM8K de nombreuses images"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "Total"
+            }
+          ],
+          [
+            {
+              "text": "MMLU, MMLU-Pro, AGIEval, BIG-Bench Hard"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "La suite d'évaluation de modèle de base, groupée comme suit: ",
+              "kind": "em"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": "Grattafiori et al., tableau 8",
+              "kind": "link",
+              "href": "https://arxiv.org/html/2407.21783v3#S5.SS1"
+            },
+            {
+              "text": " "
+            },
+            {
+              "text": ". Le rapport évalue séparément les modèles adaptés aux instructions.",
+              "kind": "em"
+            }
+          ],
+          []
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation a également permis de prévoir les performances avant la course phare. "
+        },
+        {
+          "text": "Normalisation de la probabilité de log négatif de la réponse correcte",
+          "kind": "strong"
+        },
+        {
+          "text": ". Ceci mesure la probabilité que le modèle attribue aux réponses correctes de la tâche, plutôt que sa perte moyenne sur le texte de validation générale. L'ajustement utilisé les modèles calcul-optimal des expériences de mise à l'échelle, formés avec jusqu'à "
+        },
+        {
+          "kind": "math",
+          "text": "10^{22}"
+        },
+        {
+          "text": " Des flops. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ensuite, l'équipe a établi une relation sigmoïde entre cette mesure et la précision des tâches. Ici, elle a ajouté des modèles Llama 2 pour fournir des preuves de parcours à calcul plus élevé. La figure 4 montre les prévisions ARC-Challenge résultantes, avec perte de réponse normalisée par caractère et calculée tracée sur un axe logarithmique. "
+        },
+        {
+          "text": "Grattafiori et al., Figure 4",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La prévision a légèrement sous-estimé la performance mesurée du phare. "
+        },
+        {
+          "kind": "math",
+          "text": "10^{22}"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "3.8\\times10^{25}"
+        },
+        {
+          "text": " Les FLOPs sont un facteur de 3 800, décrit dans le rapport comme étant d'environ quatre ordres de grandeur. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.2.1",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS2.SSS1"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "using-annealing-for-data-evaluation",
+      "level": 2,
+      "title": "Utilisation d'Annealing pour l'évaluation des données"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une expérience de poursuite plus petite a aidé à évaluer les ensembles de données des candidats. À partir d'un point de contrôle de 8B semi-entrainé, Meta a abaissé linéairement le taux d'apprentissage à zéro sur "
+        },
+        {
+          "text": "Jetons 40B",
+          "kind": "strong"
+        },
+        {
+          "text": " , en utilisant 30 % de données des candidats et 70 % de données par défaut. "
+        },
+        {
+          "text": "Grattafiori et al., section 3.1.3",
+          "kind": "link",
+          "href": "https://arxiv.org/html/2407.21783v3#S3.SS1.SSS3"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce pilote de 40 B-ticken est séparé de la phase finale de 40 M-ticken et de l'expérience de formation de référence. Le rapport ne précise pas que ce dernier utilise le même protocole de 40 B-ticken. Chaque expérience répond à une autre question, de sorte que son résultat appartient à sa propre configuration."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "small-models-first",
+      "level": 2,
+      "title": "Les petits modèles d'abord"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces expériences plus petites ont permis à l'équipe de comparer les solutions de rechange avant d'engager le budget phare. Mais les différentes réponses 8B et 405B au recuit de formation-ensemble de référence montrent pourquoi le transfert doit encore être vérifié."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "lessons-and-takeaways",
+      "level": 1,
+      "title": "Enseignements et leçons à retenir"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La leçon principale est la façon dont les décisions dépendent les unes des autres. Des expériences de mise à niveau ont aidé à choisir une taille de modèle, qui a façonné les exigences de mémoire et de parallélisme. L'évaluation a ensuite vérifié si la formation supplémentaire avait produit la capacité prévue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les objectifs diffèrent également selon les tailles des modèles. Le phare a été choisi près de l'optimum estimé pour son budget de formation, tandis que les modèles plus petits ont reçu une formation supplémentaire pour améliorer la qualité à leur taille de service."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une architecture familière exigeait encore un système de formation soigneusement conçu. L'utilisation a déterminé comment le travail utile a fonctionné efficacement, tandis que le diagnostic et la récupération ont déterminé combien de temps le système pouvait passer à le faire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat est un modèle de base. Transformer en assistant ajoute des données, des objectifs et des évaluations, et peut améliorer les capacités ainsi que le comportement. La section suivante, "
+        },
+        {
+          "text": "Après la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": " , suit cette transition."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Grattafiori et al., Le troupeau de modèles de Lama 3",
+                "kind": "link",
+                "href": "https://arxiv.org/html/2407.21783v3"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Carte modèle Meta, Llama 3.1",
+                "kind": "link",
+                "href": "https://huggingface.co/meta-llama/Llama-3.1-8B"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Quiz facultatif"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Prêt à vérifier votre compréhension ?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Faites un petit quiz de chapitre et examinez tous les concepts qui nécessitent un autre regard.6 questions . 3 min7 sections sont encore en cours de lecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez un quiz chapitre ",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/pre-training",
+          "lessonId": "llm-fundamentals/pre-training/chapter-quiz"
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "1cf2ff92efaaf57f35a32350b537e8c0001cdd2b9707d924fee510d8c7b3d7b7",
+  "translation": "machine"
+}

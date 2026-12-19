@@ -1,0 +1,20 @@
+{
+  "id": "advanced/mixture-of-experts/chapter-quiz",
+  "title": "Chapitre",
+  "kind": "quiz",
+  "blocks": [
+    {
+      "kind": "quiz",
+      "prompt": "Comment une couche de Mixture-of-Experts peu développée augmente-t-elle la capacité du modèle sans activer toute cette capacité pour chaque jeton?",
+      "choices": [
+        "Un routeur sélectionne seulement un petit sous-ensemble de réseaux de flux experts par jeton",
+        "Le modèle supprime entièrement les couches d'attention",
+        "Chaque jeton passe par chaque expert et les produits moyens",
+        "Le tokenizer truncate chaque entrée vers un jeton"
+      ],
+      "expected": 6
+    }
+  ],
+  "sourceDigest": "5afd418fa8951b1efcf510cfc793cc75cbc7f559387c82526fc3ca3b3bef5d6f",
+  "translation": "machine"
+}

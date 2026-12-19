@@ -1,0 +1,3341 @@
+{
+  "id": "llm-fundamentals/architecture/gpt-2-from-scratch",
+  "title": "GPT-2 de Scratch",
+  "kind": "lesson",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons que nous donnions à un modèle les mots « Le chat s'est assis » et lui demandons de continuer. Nous avons déjà étudié les opérations derrière cette prédiction. Mais jusqu'à présent, nous les avons surtout regardés un à la fois."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, nous devons les faire travailler ensemble. "
+        },
+        {
+          "text": "Tokenisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": " nous donne une séquence d'identifications, et la "
+        },
+        {
+          "text": "calque d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": " transforme ces ID en vecteurs. "
+        },
+        {
+          "text": "informations sur la position",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": " le réseau peut ainsi distinguer où chaque jeton apparaît. "
+        },
+        {
+          "text": "attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " permet à chaque position de combiner les informations du contexte qu'elle est autorisée à voir."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul de l'attention se trouve à l'intérieur du "
+        },
+        {
+          "text": "Blocs de convertisseurs",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", ainsi que la normalisation, les connexions résiduelles et le réseau de flux. Après le dernier bloc, le vecteur final produit des scores pour le prochain jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La formation relie l'autre côté de ce processus. Nous comparons ces scores avec le jeton qui suit, calculons une perte et mettons à jour les paramètres, comme nous l'avons vu dans "
+        },
+        {
+          "text": "Entraînement de la pile",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Cela nous donne un modèle de base à suivre. "
+        },
+        {
+          "text": "Après la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": " vient plus tard, quand nous voulons façonner la façon dont ce modèle répond aux instructions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons construire ce réseau et sa boucle d'entraînement nous-mêmes en PyTorch, tout en utilisant les opérations de tenseur de PyTorch, les couches, la différenciation automatique et l'optimiseur. Nous réutiliserons également le tokenizer GPT-2. C'est ce que signifie ici \"de zéro\"."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a un problème pratique, cependant. Si nous commençons par la formation sur les histoires et la sortie semble fausse, nous ne saurions pas si le modèle a besoin plus de formation ou notre code a un bug."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons donc d'abord lui donner une tâche dont la réponse est déjà connue, en continuant une séquence répétée de quatre symboles. Une fois que cela fonctionne, nous utiliserons la même implémentation pour former un modèle de langue petit sur des histoires. Enfin, nous chargerons les poids GPT-2 libérés dans une configuration de taille complète et comparerons ses prédictions avec une implémentation de référence."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Vous devriez être à l'aise avec les variables, les fonctions, les boucles et les classes Python. Nous expliquerons les opérations de tenseur que nous utilisons."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "running-the-chapter-in-google-colab",
+      "level": 1,
+      "title": "Exécuter le chapitre dans Google Colab"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Utiliser la "
+        },
+        {
+          "text": "carnet de notes dans Google Colab",
+          "kind": "link",
+          "href": "https://colab.research.google.com/drive/1rdxr9k5Kg-Zqudg1qYtR7l1HzAqu6aIF?usp=sharing"
+        },
+        {
+          "text": ", ou créer un nouveau cahier à "
+        },
+        {
+          "text": "Google Colab",
+          "kind": "link",
+          "href": "https://colab.research.google.com/"
+        },
+        {
+          "text": " et copiez chaque bloc Python dans une cellule de code séparée. Si vous utilisez le carnet de compagnes, choisissez "
+        },
+        {
+          "text": "Fichier → Enregistrer une copie dans Drive",
+          "kind": "strong"
+        },
+        {
+          "text": " d'abord, afin que vos modifications soient conservées dans votre propre copie. Exécutez les cellules dans l'ordre. Chaque classe ci-dessous est complète, de sorte que vous n'avez pas besoin d'insérer des méthodes dans les cellules précédentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour l'expérience de l'histoire, choisissez "
+        },
+        {
+          "text": "Durée → Changer le type d'exécution",
+          "kind": "strong"
+        },
+        {
+          "text": " et sélectionnez un GPU si on est disponible. Le test de petite exactitude fonctionne également sur un CPU. Les limites du matériel et de la session disponibles de Colab varient, de sorte que le portable détecte son appareil au lieu d'assumer un GPU particulier. "
+        },
+        {
+          "text": "FAQ de Colab",
+          "kind": "link",
+          "href": "https://research.google.com/colaboratory/faq.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant d'écrire le modèle, nous avons besoin des bibliothèques qui le supportent. Colab fournit déjà PyTorch, donc nous conservons cette installation et nous épinglons les paquets supplémentaires utilisés ici. Exécutez cette cellule avant de les importer. Si Colab vous demande de redémarrer la session après l'installation, redémarrez et continuez à partir de la cellule d'importation."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "# Colab already has PyTorch, so we add only these\n%pip install -q tiktoken==0.12.0 datasets==5.0.1 transformers==5.17.0 safetensors==0.8.0 huggingface-hub==1.33.0 fsspec==2025.12.0",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec les bibliothèques installées, nous pouvons les importer et vérifier où nos calculs vont tourner. PyTorch stocke nos nombres dans des dizainesors, qui sont des tableaux multidimensionnels. Le "
+        },
+        {
+          "text": "device",
+          "kind": "code"
+        },
+        {
+          "text": " détermine si ces tableaux sont stockés et traités sur le processeur ou le processeur, donc nous le choisissons une fois et le réutilisaient dans tout le bloc-notes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous définissons également une graine aléatoire avant de créer des poids. Cela nous donne un point de départ répétable dans un environnement donné, ce qui aide à comparer les résultats. Il ne garantit pas des résultats identiques sur les appareils ou les versions de bibliothèque. "
+        },
+        {
+          "text": "Notes de reproductibilité PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/notes/randomness.html"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "import math\nimport time\nimport json\nimport platform\nfrom dataclasses import dataclass, asdict\nfrom pathlib import Path\nfrom importlib.metadata import version\n\nimport torch\nimport torch.nn as nn                  # layers such as Linear, Embedding and LayerNorm\nimport torch.nn.functional as F        # functions such as softmax and cross_entropy\nfrom torch.utils.data import Dataset, DataLoader\nimport tiktoken                        # GPT-2's tokenizer\nimport matplotlib.pyplot as plt\n\ntorch.manual_seed(42)                  # the same random numbers on every run\n# use the GPU when Colab gives us one\ndevice = torch.device(\"cuda\" if torch.cuda.is_available() else \"cpu\")\nprint(\"Python\", platform.python_version())\nprint(\"PyTorch\", torch.__version__)\nfor package in [\"tiktoken\", \"datasets\", \"transformers\", \"safetensors\"]:\n    print(package, version(package))\nprint(\"Device\", device)\nif device.type == \"cuda\":\n    print(torch.cuda.get_device_name(0))",
+      "language": "python"
+    },
+    {
+      "kind": "heading",
+      "id": "turning-text-into-training-examples",
+      "level": 1,
+      "title": "Transformer le texte en exemples de formation"
+    },
+    {
+      "kind": "heading",
+      "id": "token-ids",
+      "level": 2,
+      "title": "Identifications symboliques"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle va éventuellement prédire les scores pour les entrées de vocabulaire, mais notre point de départ est encore le texte ordinaire. Donc la première étape est la même que celle que nous avons explorée dans "
+        },
+        {
+          "text": "le chapitre de tokenisation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/tokenization",
+          "lessonId": "llm-fundamentals/architecture/tokenization"
+        },
+        {
+          "text": ", en convertissant ce texte en identifiants de jeton."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous réutiliserons le vocabulaire BPE de niveau octet de GPT-2 à travers "
+        },
+        {
+          "text": "tiktoken",
+          "kind": "code"
+        },
+        {
+          "text": ". Il a 50,257 jetons ID, y compris le jeton en fin de texte avec ID 50,256. Parce qu'un jeton n'a pas besoin d'être un mot entier, nous allons inspecter les identifiants réels et les pièces décodées pour notre phrase. "
+        },
+        {
+          "text": "Configuration du tokeniseur officiel",
+          "kind": "link",
+          "href": "https://github.com/openai/tiktoken/blob/0.12.0/tiktoken_ext/openai_public.py"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "encoder = tiktoken.get_encoding(\"gpt2\")                  # GPT-2's byte-level BPE\ntext = \"The cat sat on the mat.\"\nids = encoder.encode_ordinary(text)                      # text to token IDs\nprint(ids)\nprint([encoder.decode([token_id]) for token_id in ids])  # each ID back to its text\nassert encoder.decode(ids) == text                       # decoding restores the text\nassert encoder.n_vocab == 50257\nassert encoder.eot_token == 50256                        # the end-of-text token",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notez les espaces principaux dans certains des morceaux décodés. Ils font partie de ces jetons, donc décoder la séquence complète remet le texte original en ordre."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous utilisons "
+        },
+        {
+          "text": "encode_ordinary",
+          "kind": "code"
+        },
+        {
+          "text": " parce que nous voulons que le texte fourni soit traité comme du texte ordinaire, même si certains caractères épelent un marqueur spécial. Plus tard, lorsque nous joignons des histoires, nous ajouterons nous-mêmes l'identifiant de fin de texte."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "inputs-and-shifted-targets",
+      "level": 2,
+      "title": "Entrées et objectifs décalés"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant nous avons une séquence d'ID. Mais une entrée seule ne dit pas au modèle ce qu'il devrait apprendre à prédire. Nous avons aussi besoin du jeton qui suit chaque position."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Supposons qu'un morceau contienne les identifiants illustratifs "
+        },
+        {
+          "text": "[10, 20, 30, 40]",
+          "kind": "code"
+        },
+        {
+          "text": ". Nous pouvons utiliser "
+        },
+        {
+          "text": "[10, 20, 30]",
+          "kind": "code"
+        },
+        {
+          "text": " comme l'entrée et "
+        },
+        {
+          "text": "[20, 30, 40]",
+          "kind": "code"
+        },
+        {
+          "text": " à la position d'entrée 0, le modèle prédit 20. À la position 1, il prévoit 30 en utilisant le contexte "
+        },
+        {
+          "text": "[10, 20]",
+          "kind": "code"
+        },
+        {
+          "text": ". Donc chaque cible est simplement le jeton suivant dans le même morceau."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela signifie que "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " les positions d'entrée nécessitent "
+        },
+        {
+          "kind": "math",
+          "text": "T+1"
+        },
+        {
+          "text": " Les premiers jetons. "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " devenir l'entrée, et la dernière "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " devenir les cibles. "
+        },
+        {
+          "text": "l'installation de forçage des enseignants",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#teacher-forcing",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": " Les entrées proviennent du texte, même lorsque les prédictions du modèle sont erronées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre classe de données répétera cette opération le long d'un flux d'IDs, nous donnant une paire de cibles d'entrée pour chaque fenêtre complète."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "class TokenWindows(Dataset):\n    def __init__(self, tokens, context_length):\n        if context_length < 1 or len(tokens) < context_length + 1:\n            raise ValueError(\"We need at least context_length + 1 tokens.\")\n        self.tokens = torch.as_tensor(tokens, dtype=torch.long)   # one long stream of IDs\n        self.context_length = context_length                      # T\n\n    def __len__(self):\n        # complete windows, keeping one token back for the last target\n        return (len(self.tokens) - 1) // self.context_length\n\n    def __getitem__(self, index):\n        if not 0 <= index < len(self):\n            raise IndexError(index)            # tells a for loop where to stop\n        start = index * self.context_length\n        chunk = self.tokens[start:start + self.context_length + 1]   # T + 1 tokens\n        return chunk[:-1], chunk[1:]           # input is the first T, target the last T",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La classe garde le flux de jeton en un seul endroit et extrait une fenêtre lorsque PyTorch demande un exemple. "
+        },
+        {
+          "text": "__getitem__",
+          "kind": "code"
+        },
+        {
+          "text": " fait cette extraction, tandis que "
+        },
+        {
+          "text": "__len__",
+          "kind": "code"
+        },
+        {
+          "text": " indique à PyTorch combien d'exemples complets sont disponibles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le compte a besoin de soins. "
+        },
+        {
+          "kind": "math",
+          "text": "N"
+        },
+        {
+          "text": " les jetons et "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " position d'entrée par exemple, nous devons réserver un jeton pour la cible finale."
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\left\\lfloor\\frac{N-1}{T}\\right\\rfloor."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Sans le moins un, un ruisseau dont la longueur est divisible par "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " comprendrait une dernière fenêtre avec seulement "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " Jetons. S'il glisse cette fenêtre laisserait à la fois son entrée et sa cible un jeton court. Nous omettons donc toute fenêtre de fuite incomplète."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque nouvelle entrée commence "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " jetons après la précédente. Cela fait que les morceaux adjacents partagent une ligne de jeton, qui est la dernière cible d'une partie et la première entrée de la suivante. Vérifions les tranches et leurs longueurs sur une courte séquence avant d'utiliser la classe avec du texte réel."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "example = TokenWindows([10, 20, 30, 40, 50, 60, 70, 80], context_length=3)\nx, y = example[0]\nprint(\"Input\", x.tolist())\nprint(\"Target\", y.tolist())\nassert len(example) == 2                           # (8 - 1) // 3\nassert len(TokenWindows(list(range(6)), context_length=3)) == 1\nassert torch.equal(x[1:], y[:-1])                  # the target is the input shifted by one\nassert all(a.shape == b.shape == (3,) for a, b in example)",
+      "language": "python"
+    },
+    {
+      "kind": "heading",
+      "id": "building-the-gpt-2-network",
+      "level": 1,
+      "title": "Construction du réseau GPT-2"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant des entrées et les réponses que nous voulons que le modèle prévienne. Ce qui manque est le réseau qui les relie."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les calculs resteront les mêmes dans nos trois expériences, mais leurs tailles changeront. La tâche à quatre symboles ne nécessite qu'un modèle minuscule, l'expérience de l'histoire utilise un modèle plus grand, et les poids GPT-2 libérés nécessitent leurs dimensions originales."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les valeurs par défaut ci-dessous décrivent notre expérience de petite histoire. La dernière colonne montre la plus petite configuration de GPT-2 publiée pour comparaison. Nos valeurs plus petites sont des choix pour cette leçon, pas un modèle de GPT-2 publié. "
+        },
+        {
+          "text": "Configuration GPT-2",
+          "kind": "link",
+          "href": "https://huggingface.co/openai-community/gpt2/blob/607a30d783dfa663caf39e06633721c8d4cfcd7e/config.json"
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "rows": [
+        [
+          [
+            {
+              "text": "Réglage"
+            }
+          ],
+          [
+            {
+              "text": "Signification"
+            }
+          ],
+          [
+            {
+              "text": "Expérience d'histoire"
+            }
+          ],
+          [
+            {
+              "text": "Libérés GPT-2 petit"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "vocab_size",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "Nombre d'identifications de jeton"
+            }
+          ],
+          [
+            {
+              "text": "50,257"
+            }
+          ],
+          [
+            {
+              "text": "50,257"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "block_size",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "Longueur maximale d'entrée"
+            }
+          ],
+          [
+            {
+              "text": "64"
+            }
+          ],
+          [
+            {
+              "text": "1,024"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "n_layer",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "Nombre de blocs de convertisseurs"
+            }
+          ],
+          [
+            {
+              "text": "4"
+            }
+          ],
+          [
+            {
+              "text": "12"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "n_head",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "Têtes d'attention par bloc"
+            }
+          ],
+          [
+            {
+              "text": "4"
+            }
+          ],
+          [
+            {
+              "text": "12"
+            }
+          ]
+        ],
+        [
+          [
+            {
+              "text": "n_embd",
+              "kind": "code"
+            }
+          ],
+          [
+            {
+              "text": "Largeur de chaque représentation de jeton"
+            }
+          ],
+          [
+            {
+              "text": "128"
+            }
+          ],
+          [
+            {
+              "text": "768"
+            }
+          ]
+        ]
+      ],
+      "header": true
+    },
+    {
+      "kind": "code",
+      "value": "@dataclass\nclass GPTConfig:\n    vocab_size: int = 50257   # number of token IDs\n    block_size: int = 64      # longest input, in tokens\n    n_layer: int = 4          # number of Transformer blocks\n    n_head: int = 4           # attention heads per block\n    n_embd: int = 128         # width of each token's vector, C\n    dropout: float = 0.0      # switched off for now",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "@dataclass",
+          "kind": "code"
+        },
+        {
+          "text": " recueille ces paramètres dans un objet que nous pouvons passer à chaque composant. Cela maintient les dimensions cohérentes lorsque nous changeons la taille du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour suivre les tenseurs à travers le code, nous utiliserons "
+        },
+        {
+          "kind": "math",
+          "text": "B"
+        },
+        {
+          "text": " pour le nombre de séquences dans un lot, "
+        },
+        {
+          "kind": "math",
+          "text": "T"
+        },
+        {
+          "text": " pour le nombre de jetons d'entrée, et "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": " pour "
+        },
+        {
+          "text": "n_embd",
+          "kind": "code"
+        },
+        {
+          "text": ". Les identifiants de jeton ont donc la forme "
+        },
+        {
+          "text": "(B, T)",
+          "kind": "code"
+        },
+        {
+          "text": ". Une fois que chaque ID sélectionne un vecteur de largeur "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": ", la forme devient "
+        },
+        {
+          "text": "(B, T, C)",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La configuration comprend également "
+        },
+        {
+          "text": "dropout",
+          "kind": "code"
+        },
+        {
+          "text": ", une opération optionnelle qui zéro et redimensionne au hasard les activations pendant l'entraînement. Nous l'avons mis à zéro pour ces expériences initiales. La configuration de Hugging Face GPT-2 utilise 0,1, la vitesse GPT-1 rapportée pour son résiduel, l'intégration et l'abandon de l'attention. Le mode évaluation le désactive. "
+        },
+        {
+          "text": "PyTorch Décrochage",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.Dropout.html"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Configuration GPT-2",
+          "kind": "link",
+          "href": "https://huggingface.co/openai-community/gpt2/blob/607a30d783dfa663caf39e06633721c8d4cfcd7e/config.json"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Radford et al., 2018, section 4.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "causal-self-attention",
+      "level": 2,
+      "title": "L'attention de soi causale"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que nous avons un vecteur à chaque position, nous avons besoin d'un moyen pour lui d'utiliser le contexte environnant. C'est le travail de l'attention. Nous allons construire ce composant d'abord, puis le connecter aux couches d'intégration lorsque nous assemblons le modèle complet."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul est celui de "
+        },
+        {
+          "text": "chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". Pour une tête, il est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "\\operatorname{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d_k}}+M\\right)V."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ici, "
+        },
+        {
+          "kind": "math",
+          "text": "Q"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "kind": "math",
+          "text": "K"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " maintenez les requêtes, les clés et les valeurs. La largeur de la tête est "
+        },
+        {
+          "kind": "math",
+          "text": "d_k=C/H"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "H"
+        },
+        {
+          "text": " est le nombre de têtes. Chaque requête est comparée aux clés, mais les positions futures ne doivent pas contribuer à son résultat. "
+        },
+        {
+          "kind": "math",
+          "text": "M"
+        },
+        {
+          "text": " est zéro aux positions autorisées et négatif à la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de référence. "
+        },
+        {
+          "text": "Vaswani et al., section 3.2",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1706.03762"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "En code, on peut calculer les trois projections avec une seule couche linéaire et ensuite diviser sa sortie. C'est l'emballage que "
+        },
+        {
+          "text": "chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#the-scale-of-multi-head-attention",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " mentionne. Chaque tête reçoit encore des projections apprises du vecteur d'entrée complet. Nous avons divisé les coordonnées projetées en têtes seulement après cette transformation, après "
+        },
+        {
+          "text": "Implémentation GPT-2 d'OpenAI",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "class CausalSelfAttention(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        assert config.n_embd % config.n_head == 0\n        self.n_head = config.n_head\n        self.n_embd = config.n_embd\n        # W_q, W_k and W_v for every head, packed into one layer, C to 3C\n        self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)\n        # W_O, which mixes the concatenated head outputs, C to C\n        self.c_proj = nn.Linear(config.n_embd, config.n_embd)\n        self.attn_dropout = nn.Dropout(config.dropout)\n        self.resid_dropout = nn.Dropout(config.dropout)\n        # True on and below the diagonal, so position i sees positions 0 to i\n        mask = torch.tril(torch.ones(config.block_size, config.block_size, dtype=torch.bool))\n        self.register_buffer(\"mask\", mask.view(1, 1, config.block_size, config.block_size), persistent=False)\n\n    def forward(self, x):\n        B, T, C = x.shape                  # batch, tokens, features\n        H = self.n_head\n        d_k = C // H                       # width of one head\n        q, k, v = self.c_attn(x).split(C, dim=-1)       # each (B, T, C)\n        # give each head its own d_k coordinates, (B, T, C) to (B, H, T, d_k)\n        q = q.reshape(B, T, H, d_k).transpose(1, 2)\n        k = k.reshape(B, T, H, d_k).transpose(1, 2)\n        v = v.reshape(B, T, H, d_k).transpose(1, 2)\n        # QK^T / sqrt(d_k), one score per query and key, (B, H, T, T)\n        scores = (q @ k.transpose(-2, -1)) / math.sqrt(d_k)\n        # future positions get -inf, which is the mask M\n        scores = scores.masked_fill(~self.mask[:, :, :T, :T], float(\"-inf\"))\n        weights = F.softmax(scores, dim=-1)          # A, each row sums to 1\n        y = self.attn_dropout(weights) @ v           # Z = AV, (B, H, T, d_k)\n        # concatenate the heads side by side again, (B, H, T, d_k) to (B, T, C)\n        y = y.transpose(1, 2).contiguous().view(B, T, C)\n        return self.resid_dropout(self.c_proj(y))    # multiply by W_O",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Suivons le calcul dans le même ordre que l'équation. "
+        },
+        {
+          "text": "c_attn",
+          "kind": "code"
+        },
+        {
+          "text": " tourne chaque jeton "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": " caractéristiques dans "
+        },
+        {
+          "kind": "math",
+          "text": "3C"
+        },
+        {
+          "text": " La division de cette sortie nous donne les requêtes, les clés et les valeurs. "
+        },
+        {
+          "text": "(B, T, C)",
+          "kind": "code"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "text": "(B, H, T, C/H)",
+          "kind": "code"
+        },
+        {
+          "text": " le prochain calcul peut traiter chaque tête séparément."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque requête a besoin d'un score pour chaque position clé. "
+        },
+        {
+          "text": "@",
+          "kind": "code"
+        },
+        {
+          "text": " l'opérateur effectue le matrice multi, pendant que "
+        },
+        {
+          "text": "transpose(-2, -1)",
+          "kind": "code"
+        },
+        {
+          "text": " met les touches dans l'orientation qu'il exige. Le résultat a la forme "
+        },
+        {
+          "text": "(B, H, T, T)",
+          "kind": "code"
+        },
+        {
+          "text": ". Ces deux dernières dimensions sont le même réseau de requêtes par clés que nous avons utilisé dans le chapitre attention."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Mais certaines entrées dans cette grille se réfèrent à des jetons futurs. Le masque booléen marque les positions que nous permettons, donc "
+        },
+        {
+          "text": "~",
+          "kind": "code"
+        },
+        {
+          "text": " sélectionne celles que nous devons remplacer par des jetons négatifs de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la valeur de la"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La même règle de visibilité s'applique à chaque séquence et tête, donc le masque commence par des dimensions "
+        },
+        {
+          "text": "(1, 1)",
+          "kind": "code"
+        },
+        {
+          "text": ". PyTorch le réutilise à travers les deux. Nous voulons aussi que le masque se déplace avec le modèle, sans devenir un paramètre que l'entraînement peut changer. C'est pourquoi nous l'enregistrons comme tampon. Nous utilisons "
+        },
+        {
+          "text": "persistent=False",
+          "kind": "code"
+        },
+        {
+          "text": " parce que le constructeur peut le recréer lors du chargement d'un point de contrôle. "
+        },
+        {
+          "text": "tampons PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module.register_buffer"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Enfin, chaque tête utilise ses poids pour combiner les valeurs. Nous mettons les sorties de tête à côté de l'autre et appliquons "
+        },
+        {
+          "text": "c_proj",
+          "kind": "code"
+        },
+        {
+          "text": ", retour d'une tenseur de forme "
+        },
+        {
+          "text": "(B, T, C)",
+          "kind": "code"
+        },
+        {
+          "text": ". L'appel à "
+        },
+        {
+          "text": "contiguous()",
+          "kind": "code"
+        },
+        {
+          "text": " arrange le tenseur transposé en mémoire ainsi "
+        },
+        {
+          "text": "view",
+          "kind": "code"
+        },
+        {
+          "text": " peut combiner ses dernières dimensions."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons vérifier ces opérations en fonction de l'exemple travaillé en "
+        },
+        {
+          "text": "chapitre d'attention",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#how-attention-actually-works",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": ". Cet exemple donnait à chacun des jetons quatre coordonnées d'entrée et des têtes de largeur 2 utilisées "
+        },
+        {
+          "text": "sa dernière section",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#tracing-through-the-complete-flow",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": " - On l'a étendu à deux têtes. "
+        },
+        {
+          "text": "n_embd=4",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "n_head=2",
+          "kind": "code"
+        },
+        {
+          "text": " Ici aussi."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous répétons d'abord le calcul avec des tenseurs simples, une ligne par équation. Ensuite nous copieons les mêmes matrices dans la première tête de notre classe et laissons la deuxième tête à zéro, donc cela n'ajoute rien. Si les deux routes sont d'accord, nous avons connecté les équations précédentes aux opérations dans notre classe."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "# The worked example from the attention chapter, inputs for The, cat and sat\nX = torch.tensor([[0.5, 0.1, 0.2, 0.2],\n                  [0.4, 0.3, 0.1, 0.2],\n                  [0.3, -0.3, 0.7, 0.15]])\nW_q = torch.tensor([[0.7, 0.3], [0.1, 0.9], [-0.2, 0.4], [0.5, 0.2]])\nW_k = torch.tensor([[0.4, 0.6], [0.8, 0.2], [0.3, 0.5], [0.1, 0.7]])\nW_v = torch.tensor([[0.3, 0.1], [0.6, 0.4], [0.2, 0.7], [0.5, 0.3]])\nW_o = torch.tensor([[0.2, 0.1, 0.0, -0.1], [0.1, 0.3, 0.2, 0.0]])\n\n# One line per equation in that chapter\nQ, K, V = X @ W_q, X @ W_k, X @ W_v\nM = torch.triu(torch.full((3, 3), float(\"-inf\")), diagonal=1)   # -inf above the diagonal\nA = torch.softmax(Q @ K.T / math.sqrt(2) + M, dim=-1)\nprint(A)\nprint(\"x' for sat, by hand  \", X[2] + (A @ V)[2] @ W_o)\n\n# The same weights inside our class, with 4 features and 2 heads of width 2\nattn = CausalSelfAttention(GPTConfig(n_embd=4, n_head=2, block_size=3))\nwith torch.no_grad():\n    for p in attn.parameters():\n        p.zero_()                          # head 2 stays at zero and adds nothing\n    # nn.Linear stores its weight as (outputs, inputs), so each matrix goes in transposed\n    attn.c_attn.weight[0:2] = W_q.T        # outputs 0 and 1 are head 1's query\n    attn.c_attn.weight[4:6] = W_k.T        # outputs 4 and 5 are head 1's key\n    attn.c_attn.weight[8:10] = W_v.T       # outputs 8 and 9 are head 1's value\n    attn.c_proj.weight[:, 0:2] = W_o.T     # head 1's output uses the first two rows of W_O\n    update = attn(X.unsqueeze(0))[0]       # add a batch axis, then take it off\nprint(\"x' for sat, our class\", X[2] + update[2])   # the residual addition",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux routes impriment le même vecteur mis à jour pour "
+        },
+        {
+          "text": "assis",
+          "kind": "em"
+        },
+        {
+          "text": ", sur "
+        },
+        {
+          "kind": "math",
+          "text": "[0.394,-0.168,0.768,0.120]"
+        },
+        {
+          "text": ", qui est le résultat du chapitre d'attention. L'itinéraire par-main imprime également les poids d'attention "
+        },
+        {
+          "kind": "math",
+          "text": "A"
+        },
+        {
+          "text": ", avec des zéros au-dessus de la diagonale où le masque bloque les positions futures."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela montre également où se sont déroulés les années précédentes. "
+        },
+        {
+          "text": "c_attn",
+          "kind": "code"
+        },
+        {
+          "text": " Les requêtes de Head 1 occupent les sorties 0 et 1, tandis que sa clé commence après toutes les sorties de la requête. Et parce que "
+        },
+        {
+          "text": "nn.Linear",
+          "kind": "code"
+        },
+        {
+          "text": " stocke sa matrice de poids comme "
+        },
+        {
+          "text": "(outputs, inputs)",
+          "kind": "code"
+        },
+        {
+          "text": ", chaque matrice est transposée par rapport aux équations de vecteur de ligne que nous avons écrites."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "the-mlp-and-residual-paths",
+      "level": 2,
+      "title": "Le MLP et les chemins résiduels"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'attention a maintenant combiné les informations des positions visibles en un vecteur à chaque position. La prochaine étape est de transformer ces informations combinées. Le réseau de flux-avant applique la même transformation apprise séparément à chaque position, de sorte qu'il peut changer les fonctionnalités sans mélanger les positions à nouveau. Le code de GPT-2 appelle ce composant le MLP, court pour le perceptron multicouche, et nous utiliserons aussi ce nom pour notre classe."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme dans "
+        },
+        {
+          "text": "la section «Feed-forward»",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-feed-forward-network",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", il élargit la largeur de "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "kind": "math",
+          "text": "4C"
+        },
+        {
+          "text": ", applique GELU, puis retourne à "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": ". Cette projection finale rétablit la largeur nécessaire pour l'addition résiduelle. Nous utilisons l'approximation de la température de GELU utilisée par GPT-2. "
+        },
+        {
+          "text": "Mise en œuvre de l'initiative OpenAI, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "gelu",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " et ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "mlp",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "class MLP(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.c_fc = nn.Linear(config.n_embd, 4 * config.n_embd)     # W_1 and b_1, C to 4C\n        self.gelu = nn.GELU(approximate=\"tanh\")                     # the activation\n        self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd)   # W_2 and b_2, 4C to C\n        self.dropout = nn.Dropout(config.dropout)\n\n    def forward(self, x):\n        # GELU(x W_1 + b_1) W_2 + b_2, for every position at once\n        return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de monter le bloc, vérifions deux de ses pièces contre "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". PyTorch's "
+        },
+        {
+          "text": "LayerNorm",
+          "kind": "code"
+        },
+        {
+          "text": " doit se reproduire "
+        },
+        {
+          "text": "son exemple de travail",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#layer-normalization",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "text": "GÉLÉRATION",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#inside-the-feed-forward-network",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": " devrait tomber légèrement en dessous de zéro pour les entrées négatives."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "# The LayerNorm example from the previous chapter, without the learned scale and shift\nln = nn.LayerNorm(4, elementwise_affine=False)\nprint(ln(torch.tensor([2.0, 0.5, -1.0, 1.5])))\n\n# GELU at a few inputs, exactly and with GPT-2's approximation\nx = torch.tensor([-3.0, -0.75, 0.0, 0.75, 3.0])\nprint(nn.GELU()(x))                      # the exact x times Phi(x)\nprint(nn.GELU(approximate=\"tanh\")(x))    # the tanh approximation",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La sortie LayerNorm est celle du chapitre "
+        },
+        {
+          "kind": "math",
+          "text": "[1.09,-0.22,-1.53,0.65]"
+        },
+        {
+          "text": ". Les deux lignes GELU diffèrent par less que 0,0005, et les deux donnent "
+        },
+        {
+          "kind": "math",
+          "text": "-0.17"
+        },
+        {
+          "text": " au "
+        },
+        {
+          "kind": "math",
+          "text": "-0.75"
+        },
+        {
+          "text": ", proche de la valeur la plus basse que la fonction atteint."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "GPT-2 applique LayerNorm avant chaque transformation, tandis que le chemin résiduel porte l'entrée autour de la normalisation et de la transformation. Le second ajout résiduel utilise le résultat du premier."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Donc un bloc calcule"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "u=x+\\operatorname{Attention}(\\operatorname{LN}_1(x)),"
+    },
+    {
+      "kind": "math",
+      "value": "y=u+\\operatorname{MLP}(\\operatorname{LN}_2(u))."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est le pré-Norm qui commande depuis "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-complete-transformer-block",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ". Chaque LayerNorm fonctionne sur un jeton "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": " caractéristiques. Il ne mélange pas différentes positions de séquence. "
+        },
+        {
+          "text": "Radford et al., 2019, section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Mise en œuvre de l'initiative OpenAI, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "norm",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": " et ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "block",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "class Block(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.ln_1 = nn.LayerNorm(config.n_embd, eps=1e-5)\n        self.attn = CausalSelfAttention(config)\n        self.ln_2 = nn.LayerNorm(config.n_embd, eps=1e-5)   # its own scale and shift\n        self.mlp = MLP(config)\n\n    def forward(self, x):\n        x = x + self.attn(self.ln_1(x))   # u = x + Attention(LN_1(x))\n        x = x + self.mlp(self.ln_2(x))    # y = u + MLP(LN_2(u))\n        return x                          # the same shape as the input, (B, T, C)",
+      "language": "python"
+    },
+    {
+      "kind": "heading",
+      "id": "embeddings-blocks-and-predictions",
+      "level": 2,
+      "title": "Embedages, blocs et prévisions"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant un bloc qui accepte les vecteurs jetons et retourne les vecteurs mis à jour de la même forme. Mais nos entrées sont toujours des IDs de saisie, et les réponses que nous voulons sont des entrées de vocabulaire. Nous avons besoin d'un calque d'intégration avant les blocs et d'une couche de prédiction après eux pour connecter ces deux extrémités."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La table de marquage, "
+        },
+        {
+          "text": "wte",
+          "kind": "code"
+        },
+        {
+          "text": ", donne à chaque entrée son vecteur. Une table séparée, "
+        },
+        {
+          "text": "wpe",
+          "kind": "code"
+        },
+        {
+          "text": ", fournit des vecteurs de position apprise. Position 0 sélectionne sa première ligne, position 1 sélectionne sa deuxième ligne, et ainsi de suite. Nous ajoutons les deux vecteurs à chaque position avant de les passer à travers les blocs. C'est l'approche de la position apprise de "
+        },
+        {
+          "text": "le chapitre relatif au codage positionnel;",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/positional-encoding#a-note-on-modern-llms",
+          "lessonId": "llm-fundamentals/architecture/positional-encoding"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après le dernier bloc, GPT-2 applique un LayerNorm final et produit ensuite un logit par entrée de vocabulaire. Il partage la matrice de poids de la tête de prédiction avec "
+        },
+        {
+          "text": "wte",
+          "kind": "code"
+        },
+        {
+          "text": ", qui est appelé "
+        },
+        {
+          "text": "poids en rapport",
+          "kind": "strong"
+        },
+        {
+          "text": ". Donc la table qui a fourni les vecteurs d'entrée fournit aussi les vecteurs utilisés pour marquer les jetons possibles. "
+        },
+        {
+          "text": "la prévision finale",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#the-final-prediction",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", chaque logit est un produit à point entre le vecteur final et l'intégration d'un jeton. "
+        },
+        {
+          "text": "Radford et al., 2019, section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Mise en œuvre de l'initiative OpenAI, ",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": "model",
+          "kind": "code",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "Presse et Wolf, 2017",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/1608.05859"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec ces deux extrémités en place, nous pouvons mettre tout le chemin dans une classe "
+        },
+        {
+          "text": "GPT",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "class GPT(nn.Module):\n    def __init__(self, config):\n        super().__init__()\n        self.config = config\n        # these names match Hugging Face's GPT-2, so we can copy its weights later\n        self.transformer = nn.ModuleDict(dict(\n            wte=nn.Embedding(config.vocab_size, config.n_embd),   # one row per token ID\n            wpe=nn.Embedding(config.block_size, config.n_embd),   # one row per position\n            drop=nn.Dropout(config.dropout),\n            h=nn.ModuleList([Block(config) for _ in range(config.n_layer)]),\n            ln_f=nn.LayerNorm(config.n_embd, eps=1e-5),           # the final LayerNorm\n        ))\n        # one score per vocabulary entry, C to vocab_size\n        self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)\n        self.apply(self._init_weights)\n        self.lm_head.weight = self.transformer.wte.weight   # weight tying, one shared matrix\n        # smaller starting weights for the two layers that feed each residual addition\n        for name, parameter in self.named_parameters():\n            if name.endswith(\"c_proj.weight\"):\n                nn.init.normal_(parameter, mean=0.0, std=0.02 / math.sqrt(2 * config.n_layer))\n\n    def _init_weights(self, module):\n        # every Linear and Embedding weight starts from N(0, 0.02), every bias at zero\n        if isinstance(module, (nn.Linear, nn.Embedding)):\n            nn.init.normal_(module.weight, mean=0.0, std=0.02)\n            if isinstance(module, nn.Linear) and module.bias is not None:\n                nn.init.zeros_(module.bias)\n\n    def forward(self, idx, targets=None):\n        B, T = idx.shape                                  # token IDs, (B, T)\n        # wpe has no row for a position past block_size - 1\n        if not 1 <= T <= self.config.block_size:\n            raise ValueError(\"The input must contain between 1 and block_size tokens.\")\n        positions = torch.arange(T, device=idx.device)    # 0, 1, ..., T - 1\n        # token vector plus position vector, (B, T, C)\n        x = self.transformer.wte(idx) + self.transformer.wpe(positions)\n        x = self.transformer.drop(x)\n        for block in self.transformer.h:\n            x = block(x)                                  # each block keeps (B, T, C)\n        logits = self.lm_head(self.transformer.ln_f(x))   # (B, T, vocab_size)\n        loss = None\n        if targets is not None:\n            # line up each of the B * T predictions with its target\n            loss = F.cross_entropy(logits.reshape(B * T, -1), targets.reshape(B * T))\n        return logits, loss",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La méthode "
+        },
+        {
+          "text": "forward",
+          "kind": "code"
+        },
+        {
+          "text": " suit maintenant le chemin que nous venons de décrire. Les ID de position ont la forme "
+        },
+        {
+          "text": "(T,)",
+          "kind": "code"
+        },
+        {
+          "text": ", donc les regarder vers le haut produit "
+        },
+        {
+          "text": "(T, C)",
+          "kind": "code"
+        },
+        {
+          "text": " les vecteurs de position. Les ID de jeton ont la forme "
+        },
+        {
+          "text": "(B, T)",
+          "kind": "code"
+        },
+        {
+          "text": ", et leur recherche produit "
+        },
+        {
+          "text": "(B, T, C)",
+          "kind": "code"
+        },
+        {
+          "text": " les vecteurs. La radiodiffusion nous permet d'ajouter les mêmes vecteurs de position à chaque séquence dans le lot. Les blocs gardent cette forme, et la tête change la dernière dimension de "
+        },
+        {
+          "kind": "math",
+          "text": "C"
+        },
+        {
+          "text": " à la taille du vocabulaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour que la formation mette à jour ce chemin, PyTorch doit savoir quelles couches appartiennent au modèle. "
+        },
+        {
+          "text": "nn.Module",
+          "kind": "code"
+        },
+        {
+          "text": " enregistre leurs paramètres, "
+        },
+        {
+          "text": "ModuleList",
+          "kind": "code"
+        },
+        {
+          "text": " enregistre la séquence des blocs, et "
+        },
+        {
+          "text": "ModuleDict",
+          "kind": "code"
+        },
+        {
+          "text": " Ces noms nous aideront aussi à faire correspondre nos tenseurs avec les poids de référence plus tard."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le poids de l'objet nécessite un détail supplémentaire. La ligne "
+        },
+        {
+          "text": "self.lm_head.weight = self.transformer.wte.weight",
+          "kind": "code"
+        },
+        {
+          "text": " partage l'objet du paramètre lui-même. Si nous avons copié ses valeurs dans une deuxième matrice, les deux copies pourraient changer indépendamment pendant la formation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant ces mises à jour, nous avons besoin de valeurs de départ. Nous initialisons les poids linéaires et les poids d'intégration avec l'écart type 0,02, la valeur GPT-1 rapportée, et nous fixons les biais linéaires à zéro. Les deux projections de sortie résiduelle dans chaque bloc utilisent un écart type plus petit, "
+        },
+        {
+          "kind": "math",
+          "text": "0.02/\\sqrt{2L}"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "L"
+        },
+        {
+          "text": " est le nombre de blocs. Les couches résiduelles de papier de GPT-2 sont réparties par "
+        },
+        {
+          "kind": "math",
+          "text": "1/\\sqrt{N}"
+        },
+        {
+          "text": ", et chaque bloc en a deux, donc "
+        },
+        {
+          "kind": "math",
+          "text": "N=2L"
+        },
+        {
+          "text": ". Nous suivons la version Hugging Face de ce schéma. C'est un choix d'initialisation pour notre expérience, pas une reproduction de la course d'entraînement GPT-2 originale. "
+        },
+        {
+          "text": "Radford et al., 2018, section 4.1",
+          "kind": "link",
+          "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Radford et al., 2019, section 2.3",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Initialisation du visage de la hic GPT-2",
+          "kind": "link",
+          "href": "https://github.com/huggingface/transformers/blob/v5.17.0/src/transformers/models/gpt2/modeling_gpt2.py"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant, nous pouvons connecter les prévisions aux cibles. "
+        },
+        {
+          "text": "forward",
+          "kind": "code"
+        },
+        {
+          "text": " moyenne de l'entropie croisée du jeton suivant sur le lot et les positions. "
+        },
+        {
+          "kind": "math",
+          "text": "z_{b,t,v}"
+        },
+        {
+          "text": " pour un logit et "
+        },
+        {
+          "kind": "math",
+          "text": "y_{b,t}"
+        },
+        {
+          "text": " pour la cible décalée, la perte est"
+        }
+      ]
+    },
+    {
+      "kind": "math",
+      "value": "L=-\\frac{1}{BT}\\sum_{b=1}^{B}\\sum_{t=1}^{T}\\log\\left(\\operatorname{softmax}(z_{b,t,:})_{y_{b,t}}\\right)."
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chacun des "
+        },
+        {
+          "kind": "math",
+          "text": "BT"
+        },
+        {
+          "text": " Les positions contribuent à la log-probabilité négative de son jeton cible. "
+        },
+        {
+          "text": "reshape",
+          "kind": "code"
+        },
+        {
+          "text": " couple chaque prédiction de taille de vocabulaire avec une cible, et "
+        },
+        {
+          "text": "cross_entropy",
+          "kind": "code"
+        },
+        {
+          "text": " Weposs rough logits parce que la fonction gère le calcul log-softmax en interne. Nous laissons aussi les cibles telles qu'elles sont, parce que notre ensemble de données les a déjà déplacées. "
+        },
+        {
+          "text": "Entropie croisée de PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.functional.cross_entropy.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons vérifier ceci par rapport à l'exemple du coucher du soleil de "
+        },
+        {
+          "text": "chapitre précédent",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#measuring-a-prediction",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", où le modèle a donné la probabilité de jeton observée 0.08. Nous formons un petit vocabulaire autour. Log-probabilités fonctionnent comme logits ici parce que softmax les transforme en les mêmes probabilités, nous permettant de comparer "
+        },
+        {
+          "text": "cross_entropy",
+          "kind": "code"
+        },
+        {
+          "text": " avec le calcul antérieur directement."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "# The sunset example, in a made-up four-token vocabulary\nprobs = torch.tensor([[0.60, 0.25, 0.08, 0.07]])\ntarget = torch.tensor([2])                       # \"sunset\" is entry 2\nprint(-math.log(0.08))                           # the formula, -ln p\nprint(F.cross_entropy(probs.log(), target))      # PyTorch, starting from logits",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les deux lignes donnent environ 2.53, la perte de ce chapitre. Ainsi, la fonction que nous utiliserons pour l'entraînement reproduit le calcul que nous avons fait à la main."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "following-one-prompt-through-the-network",
+      "level": 2,
+      "title": "Après une seule invitation à travers le réseau"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de changer de poids, suivons \"Le chat s'est assis sur\" à travers le réseau complet. Nous appellerons les propres couches du modèle une à la fois, puis comparez le résultat avec sa méthode "
+        },
+        {
+          "text": "forward",
+          "kind": "code"
+        },
+        {
+          "text": ". Cela nous permet de voir comment les identifiants de jeton deviennent des vecteurs, comment les blocs les mettent à jour, et comment les vecteurs finaux deviennent des scores de vocabulaire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les poids sont nouvellement initialisés, donc nous vérifions le calcul ici, avant de demander au modèle d'apprendre du texte."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "torch.manual_seed(42)\ntrace_model = GPT(GPTConfig()).eval()     # untrained, story-sized\nids = torch.tensor([encoder.encode_ordinary(\"The cat sat on\")])\nprint(\"token IDs\", ids.tolist(), tuple(ids.shape))            # (B, T)\n\nwith torch.no_grad():\n    wte, wpe = trace_model.transformer.wte, trace_model.transformer.wpe\n    tok = wte(ids)                                            # one table row per token\n    one_hot = F.one_hot(ids, num_classes=trace_model.config.vocab_size).float()\n    print(\"lookup equals one-hot times table:\", torch.allclose(tok, one_hot @ wte.weight))\n    x = tok + wpe(torch.arange(ids.shape[1]))                 # add the position vectors\n    print(\"into the blocks\", tuple(x.shape))                  # (B, T, C)\n\n    block = trace_model.transformer.h[0]\n    h = block.ln_1(x)                                         # normalize each token's vector\n    mean = h.mean(dim=-1)[0].tolist()\n    std = h.std(dim=-1, unbiased=False)[0].tolist()\n    print(\"mean per token\", [abs(round(m, 3)) for m in mean])\n    print(\"std per token\", [round(s, 3) for s in std])\n    x = x + block.attn(h)                                     # first residual update\n    hidden = block.mlp.c_fc(block.ln_2(x))\n    print(\"FFN hidden layer\", tuple(hidden.shape))            # 4C wide\n    x = x + block.mlp(block.ln_2(x))                          # second residual update\n    for block in trace_model.transformer.h[1:]:               # the remaining blocks\n        x = block(x)\n\n    final = trace_model.transformer.ln_f(x)                   # the final LayerNorm\n    logits = trace_model.lm_head(final)                       # (B, T, vocab_size)\n    print(\"logits\", tuple(logits.shape))\n    tied = final @ wte.weight.T                               # a dot product with every embedding\n    print(\"logits are dot products with embeddings:\", torch.allclose(logits, tied, atol=1e-6))\n    print(\"same as calling the model:\", torch.allclose(logits, trace_model(ids)[0], atol=1e-6))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les ID ont la forme "
+        },
+        {
+          "text": "(1, 4)",
+          "kind": "code"
+        },
+        {
+          "text": ", une séquence de quatre jetons. Leur recherche donne les mêmes vecteurs que de multiplier des lignes à un chaud par la table, tout comme dans "
+        },
+        {
+          "text": "le chapitre d'intégration",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/the-embedding-layer#the-embedding-matrix",
+          "lessonId": "llm-fundamentals/architecture/the-embedding-layer"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Après le premier LayerNorm, le vecteur de chaque jeton a un écart-type et zéro. Il n'en est pas exactement un parce que les embarquations fraîchement initialisées sont petites, donc "
+        },
+        {
+          "kind": "math",
+          "text": "\\epsilon"
+        },
+        {
+          "text": " n'est plus négligeable à côté de leur variance."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La FFN élargit ensuite chaque vecteur de 128 à 512 fonctionnalités avant de le ramener. À l'autre extrémité du réseau, les deux dernières vérifications confirment le poids et le chemin complet. Chaque logit est le produit point du vecteur final avec une ligne de "
+        },
+        {
+          "text": "wte",
+          "kind": "code"
+        },
+        {
+          "text": ", et notre calcul étape par étape correspond à un appel normal au modèle."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "first-check-with-a-four-symbol-task",
+      "level": 1,
+      "title": "Premier contrôle avec une tâche de quatre-symboles"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La trace montre comment les pièces se connectent, mais nous n'avons pas encore vérifié si les erreurs de prédiction peuvent mettre ces pièces à jour d'une manière qui améliore la prochaine prédiction. C'est la raison pour la petite tâche que nous avons prévue au début."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous utiliserons des IDs temporaires 0, 1, 2 et 3 pour "
+        },
+        {
+          "text": "red",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "green",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "blue",
+          "kind": "code"
+        },
+        {
+          "text": "et "
+        },
+        {
+          "text": "<end>",
+          "kind": "code"
+        },
+        {
+          "text": ". Ces ID appartiennent seulement à ce test. Ils ne sont pas les ID de GPT-2 pour les mêmes mots."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La séquence se répète dans cet ordre, donc chaque symbole a exactement un successeur attendu. Cela rend une prédiction facile à vérifier. Nous incluons également les quatre offsets de départ afin que chaque symbole puisse apparaître au début du contexte."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "torch.manual_seed(42)\ntoy_words = [\"red\", \"green\", \"blue\", \"<end>\"]                  # IDs 0 to 3, in this test only\ntoy_config = GPTConfig(vocab_size=4, block_size=16, n_layer=2, n_head=2, n_embd=32)\ntoy_model = GPT(toy_config).to(device)\n# four copies of the repeating cycle, each starting at a different symbol\nsequences = torch.stack([(torch.arange(17) + offset) % 4 for offset in range(4)])\nx_toy = sequences[:, :-1].to(device)                           # inputs, (4, 16)\ny_toy = sequences[:, 1:].to(device)                            # targets, shifted by one\n\ntoy_model.eval()\nwith torch.no_grad():\n    logits, initial_loss = toy_model(x_toy, y_toy)\n    # change every token from position 8 onward\n    altered = x_toy.clone()\n    altered[:, 8:] = (altered[:, 8:] + 1) % 4\n    altered_logits, _ = toy_model(altered)\n    # the loss by hand, the negative log-probability of each target, averaged\n    manual_loss = -F.log_softmax(logits, dim=-1).gather(-1, y_toy.unsqueeze(-1)).mean()\n\nassert logits.shape == (4, 16, 4)                              # (B, T, vocab_size)\nassert torch.isfinite(initial_loss)\nassert toy_model.lm_head.weight is toy_model.transformer.wte.weight   # one shared matrix\ntorch.testing.assert_close(initial_loss, manual_loss)\n# positions 0 to 7 cannot see the change, so their predictions must not move\ntorch.testing.assert_close(logits[:, :8], altered_logits[:, :8], atol=1e-6, rtol=1e-5)\nprint(\"Shape, loss, weight tying, and causal-mask checks passed.\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le calcul manuel des pertes vérifie que notre signal d'entraînement signifie ce que nous attendons. "
+        },
+        {
+          "text": "gather",
+          "kind": "code"
+        },
+        {
+          "text": " sélectionne la probabilité de log de chaque token cible à partir de la dimension vocabulaire. Negatif et moyen de ces valeurs devrait reproduire la perte retournée par le modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La vérification causale pose une autre question. Si nous changeons la seconde moitié d'une entrée, les prévisions de la première moitié doivent rester inchangées, car ces positions ne peuvent pas voir les jetons modifiés."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ces contrôles concernent le calcul avant. Nous devons encore vérifier l'autre moitié de la formation, si une erreur de prédiction peut conduire à des mises à jour de paramètres qui améliorent les prévisions."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "toy_optimizer = torch.optim.AdamW(toy_model.parameters(), lr=0.01, weight_decay=0.0)\nbefore = toy_model.transformer.wte.weight.detach().clone()   # a copy to compare with later\ntoy_model.train()\n\nfor step in range(150):\n    toy_optimizer.zero_grad(set_to_none=True)   # 1. clear the previous gradients\n    _, loss = toy_model(x_toy, y_toy)           # 2. predict and measure the loss\n    loss.backward()                             # 3. backpropagation computes new gradients\n    toy_optimizer.step()                        # 4. update the parameters\n\ntoy_model.eval()\nwith torch.no_grad():\n    learned_logits, final_loss = toy_model(x_toy, y_toy)\n\nassert not torch.equal(before, toy_model.transformer.wte.weight)   # the embeddings changed\nassert final_loss.item() < 0.1\nassert torch.equal(learned_logits.argmax(dim=-1), y_toy)          # every prediction is right\nprint(f\"Toy loss {initial_loss.item():.6f} -> {final_loss.item():.6f}\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est le cycle d'apprentissage de "
+        },
+        {
+          "text": "Entraînement de la pile",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/layers-of-understanding#training-the-stack",
+          "lessonId": "llm-fundamentals/architecture/layers-of-understanding"
+        },
+        {
+          "text": ", maintenant appliqué à notre propre modèle. Nous effaçons les gradients précédents, calculons la perte, utilisons "
+        },
+        {
+          "text": "backward()",
+          "kind": "code"
+        },
+        {
+          "text": " pour calculer de nouveaux gradients, et demandons à l'optimiseur de mettre à jour les paramètres. AdamW maintient des statistiques en cours d'exécution pour les mettre à l'échelle. Nous avons fixé la désintégration du poids à zéro pour ce test de mémorisation délibéré. "
+        },
+        {
+          "text": "PyTorch AdamW",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.optim.AdamW.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les appels à "
+        },
+        {
+          "text": "train()",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "eval()",
+          "kind": "code"
+        },
+        {
+          "text": " sélectionnez comment les modules comme l'abandon se comportent. Ils ne activent pas ou ne désactivent pas le suivi du gradient, c'est pourquoi nous utilisons également "
+        },
+        {
+          "text": "torch.no_grad()",
+          "kind": "code"
+        },
+        {
+          "text": " lors de la vérification du résultat après l'entraînement. "
+        },
+        {
+          "text": "Modes de module PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module.eval"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les affirmations finales exigent à la fois une faible perte et des prévisions correctes sur cette tâche minuscule. S'ils ne sont pas, notre modèle peut s'adapter à ces exemples. Cela nous donne un contrôle utile de la machine d'apprentissage, bien qu'il ne nous parle pas encore de prédire des histoires invisibles."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "generating-one-token-at-a-time",
+      "level": 1,
+      "title": "Générer un jeton à la fois"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pendant la formation, nous avons fourni toute la séquence d'entrée et demandé au modèle de prédire ses cibles décalées. La génération commence par less information. Nous avons une prompte, mais les jetons qui le suivent n'ont pas encore été écrits."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous utilisons donc la prédiction à la dernière position de l'invite pour choisir un jeton. Nous ajoutons ce jeton à l'entrée, exécutez le modèle à nouveau et répétez. Chaque choix devient une partie du contexte utilisé pour faire le prochain choix."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La règle de sélection simple est de prendre le jeton le plus élevé à chaque fois. Notre fonction le fait lorsque "
+        },
+        {
+          "text": "temperature=0",
+          "kind": "code"
+        },
+        {
+          "text": ". Pour échantillonner plutôt, il divise les logits par une température positive avant de les transformer en probabilités. Une température positive inférieure rend cette distribution plus nette."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons également limiter l'échantillonnage au plus haut niveau de référence. "
+        },
+        {
+          "text": "top_k",
+          "kind": "code"
+        },
+        {
+          "text": " Softmax normalise ensuite les scores dans cet ensemble plus petit, et nous échantillonnons l'un d'eux. "
+        },
+        {
+          "text": "mise en œuvre de l'échantillonnage",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2/blob/master/src/sample.py"
+        },
+        {
+          "text": " utilise cette approche de la température et du k supérieur."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "@torch.no_grad()\ndef generate(model, idx, max_new_tokens, temperature=1.0, top_k=50, eos_id=None):\n    model.eval()                                       # switch off dropout\n    for _ in range(max_new_tokens):\n        context = idx[:, -model.config.block_size:]    # at most block_size recent tokens\n        logits, _ = model(context)\n        logits = logits[:, -1, :]                      # only the last position predicts next\n        if temperature == 0:\n            next_id = logits.argmax(dim=-1, keepdim=True)   # greedy, the highest score\n        else:\n            logits = logits / temperature\n            if top_k is not None:\n                # keep the k highest scores, then sample among them\n                values, indices = torch.topk(logits, min(top_k, logits.size(-1)))\n                choice = torch.multinomial(F.softmax(values, dim=-1), 1)\n                next_id = indices.gather(-1, choice)   # back to a vocabulary ID\n            else:\n                next_id = torch.multinomial(F.softmax(logits, dim=-1), 1)\n        idx = torch.cat((idx, next_id), dim=1)         # the new token joins the context\n        if eos_id is not None and next_id.item() == eos_id:\n            break\n    return idx",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque pas dans la boucle ajoute un jeton, jusqu'à "
+        },
+        {
+          "text": "max_new_tokens",
+          "kind": "code"
+        },
+        {
+          "text": ". La fonction accepte une invite à la fois, et si nous fournissons un ID de fin de texte, il peut s'arrêter plus tôt lorsque cet ID est sélectionné."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour le prélèvement, "
+        },
+        {
+          "text": "multinomial",
+          "kind": "code"
+        },
+        {
+          "text": " choisit une entrée dans la distribution de probabilités. "
+        },
+        {
+          "text": "top_k",
+          "kind": "code"
+        },
+        {
+          "text": ", cette entrée est un poste dans la liste des candidats plus petits, donc "
+        },
+        {
+          "text": "gather",
+          "kind": "code"
+        },
+        {
+          "text": " maps it back to the original woccabulary ID before we append it."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Comme nous générons plutôt que de mettre à jour les paramètres, "
+        },
+        {
+          "text": "@torch.no_grad()",
+          "kind": "code"
+        },
+        {
+          "text": " désactive le suivi des gradients tout au long de la fonction. La fonction laisse également le modèle en mode évaluation. Notre boucle de formation le replace en mode formation avant de faire des mises à jour."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "À mesure que la suite augmente, nous devons gérer une limite sur la quantité de celle que le modèle peut lire à la fois. Le modèle accepte au plus "
+        },
+        {
+          "text": "block_size",
+          "kind": "code"
+        },
+        {
+          "text": " jetons d'entrée, donc une fois que la séquence grandit au-delà de cela, nous gardons seulement ses derniers jetons et numéroter leurs positions de zéro à nouveau. C'est un simple choix de fenêtre coulissante, pas une fenêtre de contexte plus grande. Nous recalculons également ce contexte sur chaque étape au lieu de stocker un "
+        },
+        {
+          "text": "cache de valeur de clé",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/architecture/attention#sharing-keys-and-values",
+          "lessonId": "llm-fundamentals/architecture/attention"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant d'essayer un texte ouvert, utilisons une génération gourmande sur le cycle dont nous savons déjà la suite."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "toy_prompt = torch.tensor([[0]], device=device)                 # start from \"red\"\ntoy_result = generate(toy_model, toy_prompt, max_new_tokens=11, temperature=0)\nexpected = (torch.arange(12, device=device) % 4).unsqueeze(0)   # 0 1 2 3 0 1 2 3 0 1 2 3\nassert torch.equal(toy_result, expected)\nprint(\" \".join(toy_words[i] for i in toy_result[0].tolist()))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le résultat complet doit être répété "
+        },
+        {
+          "text": "red green blue <end>",
+          "kind": "code"
+        },
+        {
+          "text": " Nous partons délibérément trois fois. "
+        },
+        {
+          "text": "eos_id",
+          "kind": "code"
+        },
+        {
+          "text": " non réglé parce que "
+        },
+        {
+          "text": "<end>",
+          "kind": "code"
+        },
+        {
+          "text": " L'arrêt de la répétition nous empêcherait de vérifier la prochaine répétition."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "moving-from-the-test-to-stories",
+      "level": 1,
+      "title": "Passer du test aux histoires"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le cycle nous donne un contrôle clair parce que sa continuation est fixée à l'avance. Mais les histoires sont moins prévisibles. Plusieurs continuations peuvent avoir un sens après un mot, et les mots qui les entourent aident à déterminer ceux qui sont probables."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous allons maintenant utiliser la même classe de modèle pour cette tâche de moins contrôlée. Nos données proviennent de "
+        },
+        {
+          "text": "Les minuscules",
+          "kind": "strong"
+        },
+        {
+          "text": ", une collection de nouvelles synthèses générées avec GPT-3.5 et GPT-4. Ses auteurs ont étudié des modèles de langue formés sur ce type restreint de texte. Notre brève expérience utilise un petit sous-ensemble, donc leurs résultats publiés ne sont pas une promesse sur la sortie que nous allons obtenir ici. "
+        },
+        {
+          "text": "Eldan et Li, 2023",
+          "kind": "link",
+          "href": "https://arxiv.org/abs/2305.07759"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour garder l'expérience gérable, nous lirons 5 000 histoires de formation et 100 histoires de validation. Streaming permet de demander ces exemples sans télécharger la collection complète, bien que le service puisse les transférer dans des morceaux plus grands. La révision de l'ensemble de données identifie l'instantané utilisé par ce carnet. "
+        },
+        {
+          "text": "Documentation de streaming de Hugging Face",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/datasets/stream"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les données et les poids de référence sont publics, donc nous ne pouvons pas "
+        },
+        {
+          "text": "token=False",
+          "kind": "code"
+        },
+        {
+          "text": " lors du téléchargement. Pas de jeton d'accès Hugging Face est nécessaire. Si Colab demande l'accès à un sauvegarde "
+        },
+        {
+          "text": "HF_TOKEN",
+          "kind": "code"
+        },
+        {
+          "text": " secret, choisissez "
+        },
+        {
+          "text": "Annuler",
+          "kind": "strong"
+        },
+        {
+          "text": " pour continuer avec le téléchargement public."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from datasets import load_dataset\n\nDATASET_REVISION = \"f54c09fd23315a6f9c86f9dc80f725de7d8f9c64\"\n\ndef read_stories(split, count):\n    stream = load_dataset(\n        \"roneneldan/TinyStories\",\n        revision=DATASET_REVISION,     # a fixed snapshot of the dataset\n        split=split,\n        streaming=True,                # read stories as we go, no full download\n        token=False,                   # public data, no Hugging Face login\n    )\n    return [row[\"text\"] for row in stream.take(count)]\n\ntrain_stories = read_stories(\"train\", 5000)\nvalidation_stories = read_stories(\"validation\", 100)\n# drop any validation story that also appears in our training stories\ntrain_texts = set(train_stories)\nvalidation_stories = [text for text in validation_stories if text not in train_texts]\nassert validation_stories, \"No validation stories remain after exact-duplicate removal.\"\nprint(\"Stories\", len(train_stories), \"train;\", len(validation_stories), \"validation\")\nprint(train_stories[0][:200])\n\ndef tokenize_stories(stories):\n    # one long stream of IDs, with end-of-text after every story\n    tokens = []\n    for story in stories:\n        tokens.extend(encoder.encode_ordinary(story))\n        tokens.append(encoder.eot_token)\n    return torch.tensor(tokens, dtype=torch.long)\n\ntrain_tokens = tokenize_stories(train_stories)\nvalidation_tokens = tokenize_stories(validation_stories)\nprint(\"Tokens\", len(train_tokens), \"train;\", len(validation_tokens), \"validation\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous séparons la formation et la validation avant de créer des fenêtres parce que nous voulons mesurer les progrès sur les histoires qui ne sont pas utilisées pour les mises à jour des paramètres. Nous supprimons également les duplications exactes entre ces sous-ensembles."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque histoire se termine par un jeton en fin de texte. Cela donne au modèle un marqueur de limite, mais il ne change pas les positions que le masque causal permet. Si une fenêtre franchit une limite d'histoire, ses jetons plus tard peuvent encore s'occuper de l'histoire précédente. Le masque limite les positions futures, et non les frontières de document."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre modèle de test n'avait que quatre entrées de vocabulaire, donc nous ne pouvons pas y ajouter les IDs de texte de GPT-2. Nous allons créer un nouveau modèle avec le vocabulaire complet de GPT-2, puis construire les chargeuses qui fournissent ses lots de formation et d'évaluation. Aucun des poids appris dans le test de quatre-symboles sont réutilisés."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "torch.manual_seed(42)\nstory_config = GPTConfig(vocab_size=encoder.n_vocab)       # the defaults, with GPT-2's vocabulary\nstory_model = GPT(story_config).to(device)\ntrain_dataset = TokenWindows(train_tokens, story_config.block_size)\nvalidation_dataset = TokenWindows(validation_tokens, story_config.block_size)\n\nbatch_size = 16                                             # windows per update\n# shuffled for training, fixed order for measuring\ntrain_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=0)\ntrain_eval_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=False, num_workers=0)\nvalidation_loader = DataLoader(validation_dataset, batch_size=batch_size, shuffle=False, num_workers=0)\n\nx_batch, y_batch = next(iter(train_loader))\nassert x_batch.shape == y_batch.shape                       # (batch_size, block_size)\nassert torch.equal(x_batch[:, 1:], y_batch[:, :-1])         # still shifted by one\nprint(\"Batch shape\", tuple(x_batch.shape))\nprint(\"Unique parameters\", f\"{sum(p.numel() for p in story_model.parameters()):,}\")\nprint(\"Training windows\", len(train_dataset))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "DataLoader",
+          "kind": "code"
+        },
+        {
+          "text": " groupe les fenêtres en lots. Pour l'entraînement, nous reformons leur ordre en laissant les jetons dans chaque fenêtre dans l'ordre. Cela change quels exemples arrivent ensemble, mais il n'empêche pas l'ajustement excessif. Pour l'évaluation, nous conservons un ordre fixe afin que nous puissions comparer les mêmes fenêtres que les progrès de l'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de faire des mises à jour, gardons une suite de ce modèle nouvellement initialisé. Nous utiliserons les mêmes paramètres d'échantillonnage et de prompt et nous donnerons un exemple concret de la façon dont sa sortie change."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "prompt_text = \"One day, a little girl\"\nprompt_ids = torch.tensor([encoder.encode_ordinary(prompt_text)], device=device)   # (1, T)\ntorch.manual_seed(123)                   # the same random draws before and after training\nbefore_training = generate(story_model, prompt_ids, 60, temperature=0.8, top_k=40, eos_id=encoder.eot_token)\nprint(encoder.decode(before_training[0].tolist()))",
+      "language": "python"
+    },
+    {
+      "kind": "heading",
+      "id": "training-and-measuring-progress",
+      "level": 1,
+      "title": "Formation et évaluation des progrès"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous avons maintenant un échantillon de la production du modèle non formé. Mais un passage généré ne nous donne qu'une petite vue de ses prévisions. Pour mesurer les progrès de façon plus cohérente, nous traquerons également la perte moyenne du prochain jeton sur des échantillons fixes provenant des fractions de formation et de validation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "L'évaluation utilise le même type de prédictions et de cibles que la formation, mais ne fait aucune mise à jour de paramètres. Nous utilisons au plus 10 lots de chaque chargeur pour garder ces mesures courtes, de sorte que les valeurs rapportées décrivent ces fenêtres plutôt que l'ensemble de données complet."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Chaque perte de lot est déjà une moyenne. Avant de combiner les lots, nous le multiplions par le nombre de cibles dans ce lot, puis nous divisons le total par le nombre de cibles global. Cela donne à chaque cible un poids égal, même si le lot final est plus petit."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "@torch.no_grad()\ndef evaluate(model, loader, max_batches=10):\n    was_training = model.training\n    model.eval()                                  # switch off dropout while measuring\n    total_loss, total_tokens = 0.0, 0\n    model_device = next(model.parameters()).device\n    for batch_index, (x, y) in enumerate(loader):\n        if batch_index >= max_batches:\n            break\n        x, y = x.to(model_device), y.to(model_device)\n        _, loss = model(x, y)                     # the mean loss over this batch\n        total_loss += loss.item() * y.numel()     # back to a sum over its targets\n        total_tokens += y.numel()\n    model.train(was_training)                     # leave the model as we found it\n    return total_loss / total_tokens",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de lire les valeurs de perte, il aide à avoir un point de référence. Si chaque entrée de vocabulaire avait la même probabilité, la perte serait "
+        },
+        {
+          "kind": "math",
+          "text": "\\ln(V)"
+        },
+        {
+          "text": ", où "
+        },
+        {
+          "kind": "math",
+          "text": "V"
+        },
+        {
+          "text": " est la taille du vocabulaire. Pour le vocabulaire de GPT-2, c'est-à-dire environ 10.8249. Un réseau initialisé aléatoirement n'a pas besoin de produire des probabilités exactement uniformes, donc sa perte de départ n'a pas besoin d'égaler cette valeur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avec l'évaluation en place, nous pouvons exécuter le même cycle d'apprentissage qui a adapté la séquence de quatre-symboles, maintenant sur des lots de fenêtres d'histoire. "
+        },
+        {
+          "text": "mises à jour",
+          "kind": "strong"
+        },
+        {
+          "text": ", avec chaque mise à jour consistant en un lot, un arriéré et un pas d'optimisation. "
+        },
+        {
+          "text": "époque",
+          "kind": "strong"
+        },
+        {
+          "text": " Notre boucle compte explicitement les mises à jour et redémarre le chargeur seulement lorsqu'il est épuisé."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous gardons la vitesse d'apprentissage constante pour faciliter la boucle. C'est un réglage de démonstration, pas un programme d'entraînement original ou optimal. Avant chaque étape d'optimisation, le raccourcissement des gradients s'effectue par des échelles de gradients si leur norme combinée dépasse 1,0. Cela peut limiter les grands gradients, mais ne garantit pas une formation stable. "
+        },
+        {
+          "text": "Découpe du gradient PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/docs/stable/generated/torch.nn.utils.clip_grad_norm_.html"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "def train_steps(model, optimizer, train_loader, train_eval_loader, validation_loader,\n                steps, start_step=0, history=None):\n    history = [] if history is None else history\n    model_device = next(model.parameters()).device\n\n    def record(step):\n        # measure both splits and keep the numbers for the plot\n        train_loss = evaluate(model, train_eval_loader)\n        val_loss = evaluate(model, validation_loader)\n        history.append({\"step\": step, \"train\": train_loss, \"validation\": val_loss})\n        print(f\"update {step:4d} | train {train_loss:.4f} | validation {val_loss:.4f}\")\n\n    if not history:\n        record(start_step)                        # the loss before any update\n    batches = iter(train_loader)\n    model.train()\n    for step in range(start_step + 1, start_step + steps + 1):\n        try:\n            x, y = next(batches)\n        except StopIteration:                     # out of batches, start another epoch\n            batches = iter(train_loader)\n            x, y = next(batches)\n        x, y = x.to(model_device), y.to(model_device)\n        optimizer.zero_grad(set_to_none=True)     # the same four steps as the toy loop\n        _, loss = model(x, y)\n        loss.backward()\n        # scale the gradients down if their combined norm is above 1.0\n        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)\n        optimizer.step()\n        if step % 100 == 0 or step == start_step + steps:\n            record(step)\n    return history\n\noptimizer = torch.optim.AdamW(story_model.parameters(), lr=1e-3, weight_decay=0.01)\nsteps = 1000 if device.type == \"cuda\" else 50\nprint(f\"Uniform-prediction loss {math.log(encoder.n_vocab):.4f}\")\nstarted = time.perf_counter()\nhistory = train_steps(story_model, optimizer, train_loader, train_eval_loader, validation_loader, steps)\ncompleted_steps = steps\nprint(f\"Elapsed seconds {time.perf_counter() - started:.1f}\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le budget par défaut est de 1 000 mises à jour sur un GPU et 50 sur un CPU. Le raccourci CPU permet de vérifier le processus de formation avec un calcul à contre-courant, bien que son texte généré puisse encore être principalement incohérent. Vous pouvez modifier "
+        },
+        {
+          "text": "steps",
+          "kind": "code"
+        },
+        {
+          "text": " pour donner au modèle plus de mises à jour, avec un temps d'exécution dépendant du matériel. L'optimiseur applique ici la désintégration du poids de façon uniforme pour la simplicité, y compris aux paramètres d'encastrement et de normalisation."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans ces mises à jour, les paramètres changent par le même chemin que celui suivi dans les chapitres précédents. La perte de prédiction produit des gradients pour la projection de sortie, les blocs et les embarquations. Backpropagation calcule ces gradients, et AdamW les utilise pour mettre à jour les paramètres enregistrés. Le tokenizer et notre largeur d'intégration choisie restent fixes tandis que les valeurs apprises changent."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous pouvons donc maintenant examiner ce que ces mises à jour ont accompli. La cellule suivante trace les pertes que nous avons effectivement enregistrées et génère une autre suite avec les mêmes paramètres d'échantillonnage et de prompt comme avant."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "plt.figure(figsize=(7, 4))\nplt.plot([r[\"step\"] for r in history], [r[\"train\"] for r in history], label=\"Training windows\")\nplt.plot([r[\"step\"] for r in history], [r[\"validation\"] for r in history], label=\"Validation windows\")\nplt.xlabel(\"Optimizer updates\")\nplt.ylabel(\"Mean next-token loss\")\nplt.legend()\nplt.tight_layout()\nplt.show()\n\ntorch.manual_seed(123)                   # the same draws as the sample before training\nafter_training = generate(story_model, prompt_ids, 60, temperature=0.8, top_k=40, eos_id=encoder.eot_token)\nprint(encoder.decode(after_training[0].tolist()))",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si les deux diminutions, le modèle s'est amélioré sur les deux échantillons mesurés. Si la perte de formation diminue pendant que la perte de validation augmente, cela nous donne une raison d'étudier la suradaptation. Un plateau ou une courbe bruyante est moins spécifique, alors vérifiez les données, mise à jour du nombre, taux d'apprentissage et taille du modèle avant de l'ajouter à une cause."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le passage généré ajoute une autre vue du même modèle. Lors de l'évaluation des pertes, nous fournissons les jetons d'entrées du texte. Pendant la génération, le modèle utilise à plusieurs reprises ses propres choix dans le cadre de la prochaine entrée. Ainsi, une perte de validation améliorée peut coexister avec des phrases répétitives ou incohérentes dans un court échantillon. Nous avons mis en œuvre le processus de préformation, avec la qualité du texte en fonction de la quantité et de la qualité du modèle."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si une cellule échoue, arrêtez-vous là au lieu de courir des cellules dépendantes. "
+        },
+        {
+          "text": "NameError",
+          "kind": "code"
+        },
+        {
+          "text": " souvent signifie qu'une cellule antérieure a été sautée ou l'exécution redémarrée. Si la mémoire s'épuise, réduire "
+        },
+        {
+          "text": "batch_size",
+          "kind": "code"
+        },
+        {
+          "text": " et rediriger les cellules de charge avant l'entraînement. Si un téléchargement échoue, rediriger sa cellule après la connexion récupère. Ne remplacez pas différents identifiants de jeton ou un tokenizer différent dans un modèle existant."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "saving-and-loading-our-model",
+      "level": 1,
+      "title": "Enregistrer et charger notre modèle"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Une fois que le modèle a appris quelque chose, nous avons besoin d'un moyen de le garder. Le stockage d'exécution de Colab est temporaire, et l'enregistrement du carnet ne préserve pas ses fichiers de modèle formés. Donc, nous allons enregistrer ceux séparément et les télécharger avant que l'exécution ne disparaisse. "
+        },
+        {
+          "text": "FAQ de Colab",
+          "kind": "link",
+          "href": "https://research.google.com/colaboratory/faq.html"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour charger le modèle plus tard, nous avons besoin de plus que ses tenseurs appris. Leurs formes dépendent de la configuration, et la signification des lignes de vocabulaire dépend du tokenizer. Nous épargnons donc à la fois les poids. Nous enregistrons également la révision de l'ensemble de données, le compte de mise à jour et l'historique des pertes afin de savoir d'où vient l'entraînement."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Si nous voulons continuer la formation, l'optimiseur a aussi la peine de préserver l'état. AdamW garde les statistiques des gradients antérieurs, donc nous les épargnons plutôt que de commencer l'optimiseur à nouveau. "
+        },
+        {
+          "text": "Tutoriel de contrôle PyTorch",
+          "kind": "link",
+          "href": "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "checkpoint_path = Path(\"gpt2_story_checkpoint.pt\")\ntorch.save({\n    \"config\": asdict(story_config),           # enough to rebuild the same network\n    \"tokenizer\": \"gpt2\",\n    \"dataset_revision\": DATASET_REVISION,\n    \"model\": story_model.state_dict(),        # every learned tensor, by name\n    \"optimizer\": optimizer.state_dict(),      # AdamW's running statistics\n    \"completed_steps\": completed_steps,\n    \"history\": history,\n}, checkpoint_path)\nprint(\"Saved\", checkpoint_path)",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous utilisons d'abord la configuration enregistrée pour construire le réseau, qui recrée également l'intégration partagée et le poids de sortie. Ensuite, nous copieons les tenseurs enregistrés dans ce réseau et restaurons l'état de l'optimiseur."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour ce faire, lancez le point de contrôle dans le panneau Fichiers, l'installation, les importations et la définition de modèle, puis lancez la cellule de restauration ci-dessous. Lancez également la cellule qui définit "
+        },
+        {
+          "text": "generate",
+          "kind": "code"
+        },
+        {
+          "text": " si vous voulez générer du texte. Vous n'avez pas besoin de l'ensemble de données pour charger le modèle. Ne pas re-réutiliser la cellule de sauvegarde d'abord, parce que cela écraserait le point de contrôle téléchargé."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "checkpoint_path = Path(\"gpt2_story_checkpoint.pt\")\ncheckpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)\nencoder = tiktoken.get_encoding(checkpoint[\"tokenizer\"])\nrestored = GPT(GPTConfig(**checkpoint[\"config\"])).to(device)   # a fresh network, same shape\nrestored.load_state_dict(checkpoint[\"model\"])                   # then the trained weights\nrestored.eval()\nrestored_optimizer = torch.optim.AdamW(restored.parameters(), lr=1e-3, weight_decay=0.01)\nrestored_optimizer.load_state_dict(checkpoint[\"optimizer\"])\nprint(\"Restored model after\", checkpoint[\"completed_steps\"], \"updates.\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Nous utilisons "
+        },
+        {
+          "text": "weights_only=True",
+          "kind": "code"
+        },
+        {
+          "text": " parce que ce point de contrôle contient des tenseurs et des données ordinaires. Chargement sans erreur est utile, mais nous pouvons vérifier le résultat plus directement alors que le modèle original est encore disponible. Les deux copies devraient produire les mêmes logits pour la même entrée."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "La cellule suivante fait cette comparaison et vérifie que les poids restaurés sont toujours liés. Passez-la lors du chargement dans une session fraîche, où le modèle original n'est plus disponible pour se comparer."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "story_model.eval()\nwith torch.no_grad():\n    expected_logits, _ = story_model(prompt_ids)\n    restored_logits, _ = restored(prompt_ids)\ntorch.testing.assert_close(expected_logits, restored_logits)        # the same predictions\nassert restored.lm_head.weight is restored.transformer.wte.weight   # still one shared matrix\nprint(\"Checkpoint reloaded with matching predictions.\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour générer avec le modèle restauré, utilisez la même "
+        },
+        {
+          "text": "generate",
+          "kind": "code"
+        },
+        {
+          "text": " Pour poursuivre la formation, recréer les données et les chargeurs en utilisant la révision de l'ensemble de données enregistrée et "
+        },
+        {
+          "text": "restored.config.block_size",
+          "kind": "code"
+        },
+        {
+          "text": ", puis les met à "
+        },
+        {
+          "text": "train_steps",
+          "kind": "code"
+        },
+        {
+          "text": " avec "
+        },
+        {
+          "text": "restored",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "restored_optimizer",
+          "kind": "code"
+        },
+        {
+          "text": ". Utiliser la sauvegarde "
+        },
+        {
+          "text": "completed_steps",
+          "kind": "code"
+        },
+        {
+          "text": " comme "
+        },
+        {
+          "text": "start_step",
+          "kind": "code"
+        },
+        {
+          "text": " et l'histoire sauvée comme "
+        },
+        {
+          "text": "history",
+          "kind": "code"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce point de contrôle ne préserve pas la position du chargeur ou tout état aléatoire, donc reprendre un nouveau passage et n'est pas un replay exact d'une course ininterrompue."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Lorsque vous voulez télécharger le point de contrôle, définissez "
+        },
+        {
+          "text": "DOWNLOAD_CHECKPOINT",
+          "kind": "code"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "text": "True",
+          "kind": "code"
+        },
+        {
+          "text": " Dans Colab, il ouvre un téléchargement dans votre navigateur. Le portable lui-même peut être téléchargé séparément via le menu Fichier."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "DOWNLOAD_CHECKPOINT = False  # Change to True when you want the browser download.\nif DOWNLOAD_CHECKPOINT:\n    from google.colab import files\n    files.download(str(checkpoint_path))",
+      "language": "python"
+    },
+    {
+      "kind": "heading",
+      "id": "an-optional-safetensors-export",
+      "level": 2,
+      "title": "Une exportation optionnelle de SafeTensors"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le point de contrôle ci-dessus inclut l'état d'optimisation que nous devons reprendre la formation. Pour utiliser le modèle formé, nous pouvons aussi vouloir une exportation qui laisse cet état. SafeTensors stocke les tenseurs du modèle, tandis qu'un fichier JSON séparé enregistre la configuration."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Il y a un détail à reporter de notre architecture. Le stockage de tête d'intégration et de sortie, donc nous utilisons "
+        },
+        {
+          "text": "save_model",
+          "kind": "code"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "load_model",
+          "kind": "code"
+        },
+        {
+          "text": ", qui gère les tenseurs partagés, au lieu de passer le dictionnaire d'état directement à "
+        },
+        {
+          "text": "save_file",
+          "kind": "code"
+        },
+        {
+          "text": ". Nous chargeons ensuite l'exportation dans un nouveau modèle et comparons ses prévisions, comme nous l'avons fait avec le point de contrôle d'entraînement. "
+        },
+        {
+          "text": "SafeTensors partage de la documentation sur les niveaux de sécurité",
+          "kind": "link",
+          "href": "https://huggingface.co/docs/safetensors/torch_shared_tensors"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from safetensors.torch import save_model, load_model\n\nsave_model(story_model, \"gpt2_story.safetensors\")   # stores the shared matrix once\nPath(\"gpt2_story_config.json\").write_text(           # the configuration, as plain JSON\n    json.dumps({\"config\": asdict(story_config), \"tokenizer\": \"gpt2\"}, indent=2),\n    encoding=\"utf-8\",\n)\n\n# rebuild the model from the two files alone\nexport_config = json.loads(Path(\"gpt2_story_config.json\").read_text(encoding=\"utf-8\"))\nassert export_config[\"tokenizer\"] == encoder.name\nexported_model = GPT(GPTConfig(**export_config[\"config\"]))\nload_model(exported_model, \"gpt2_story.safetensors\", device=\"cpu\")\nexported_model.eval()\nwith torch.no_grad():\n    exported_logits, _ = exported_model(prompt_ids.cpu())\n# the same predictions as the model we trained\ntorch.testing.assert_close(expected_logits.cpu(), exported_logits, atol=1e-4, rtol=1e-4)\nprint(\"SafeTensors export reloaded with matching predictions.\")",
+      "language": "python"
+    },
+    {
+      "kind": "heading",
+      "id": "checking-compatibility-with-released-gpt-2",
+      "level": 1,
+      "title": "Vérification de la compatibilité avec le GPT-2 libéré"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Notre petite tâche a montré que le modèle pouvait apprendre et l'expérience de l'histoire a étendu ce test au texte réel. Mais un modèle avec une erreur d'implémentation pourrait encore réduire sa perte. Aucun résultat seul ne nous dit que ses calculs correspondent GPT-2."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour vérifier cela plus directement, nous allons donner à notre modèle les mêmes poids et entrées que la mise en œuvre de référence et comparer leurs logits. L'appariement des formes de poids n'est que la première étape. Un masque causal différent ou l'ordre résiduel pourrait encore produire des prédictions différentes."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Avant de copier les poids, nous devons expliquer comment les deux implémentations les stockent. "
+        },
+        {
+          "text": "Conv1D",
+          "kind": "code"
+        },
+        {
+          "text": ", et sa mise en page de poids est la transposition de PyTorch "
+        },
+        {
+          "text": "nn.Linear",
+          "kind": "code"
+        },
+        {
+          "text": " Nous transposons donc les quatre projections des matrices dans chaque bloc comme nous les recopions. Les autres tenseurs apprises ont déjà la disposition dont nous avons besoin. "
+        },
+        {
+          "text": "Mise en œuvre de la projection Hugging Face",
+          "kind": "link",
+          "href": "https://github.com/huggingface/transformers/blob/v5.17.0/src/transformers/pytorch_utils.py"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "from transformers import GPT2Config as HFConfig, GPT2LMHeadModel\n\n@torch.no_grad()\ndef copy_reference_weights(ours, reference):\n    source = reference.state_dict()          # name to tensor, for their model\n    destination = ours.state_dict()          # name to tensor, for ours\n    assert set(source) == set(destination), \"The model's state names differ.\"\n    # Conv1D stores these four as (inputs, outputs), nn.Linear as (outputs, inputs)\n    transpose_suffixes = (\n        \"attn.c_attn.weight\", \"attn.c_proj.weight\",\n        \"mlp.c_fc.weight\", \"mlp.c_proj.weight\",\n    )\n    for name, target in destination.items():\n        value = source[name]\n        if name.endswith(transpose_suffixes):\n            value = value.t()\n        assert value.shape == target.shape, name\n        target.copy_(value)                  # overwrite our tensor in place\n\n# a randomly initialized Hugging Face model with our toy configuration\nreference_config = HFConfig(\n    vocab_size=4, n_positions=16, n_layer=2, n_head=2, n_embd=32,\n    resid_pdrop=0.0, embd_pdrop=0.0, attn_pdrop=0.0,\n    bos_token_id=3, eos_token_id=3,\n    attn_implementation=\"eager\",\n)\ntiny_reference = GPT2LMHeadModel(reference_config).eval()\ntiny_copy = GPT(toy_config).eval()\ncopy_reference_weights(tiny_copy, tiny_reference)\nwith torch.no_grad():\n    tiny_expected = tiny_reference(x_toy.cpu(), use_cache=False).logits\n    tiny_actual, _ = tiny_copy(x_toy.cpu())\n# the same weights must give the same logits\ntorch.testing.assert_close(tiny_actual, tiny_expected, atol=1e-5, rtol=1e-4)\nprint(\"Small reference-model comparison passed.\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cette première comparaison utilise une référence par initialisation aléatoire avec la même configuration minuscule. Parce que les deux modèles reçoivent les mêmes poids, nous pouvons vérifier si leurs calculs sont d'accord sans télécharger un modèle pré-formé. L'affirmation compare chaque position et score de vocabulaire pour ces entrées."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Maintenant nous pouvons répéter la comparaison avec les poids libérés. La plus petite configuration GPT-2 utilise 12 blocs, 12 têtes, largeur 768 et longueur de contexte 1.024. Avec des ancrages liés, notre implémentation compte 124,439,808 paramètres uniques. Le papier énumère ce modèle comme 117M, mais OpenAI a noté plus tard que ses nombres de paramètres originaux étaient erronés. "
+        },
+        {
+          "text": "Configuration publiée",
+          "kind": "link",
+          "href": "https://huggingface.co/openai-community/gpt2/blob/607a30d783dfa663caf39e06633721c8d4cfcd7e/config.json"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "Radford et al., 2019, Tableau 2",
+          "kind": "link",
+          "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "text": " , "
+        },
+        {
+          "text": "OpenAI GPT-2 README",
+          "kind": "link",
+          "href": "https://github.com/openai/gpt-2"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Cela nécessite un téléchargement de poids d'environ 550 Mo et une mémoire CPU suffisante pour deux modèles grandeur nature. "
+        },
+        {
+          "text": "RUN_PRETRAINED_CHECK",
+          "kind": "code"
+        },
+        {
+          "text": " à "
+        },
+        {
+          "text": "True",
+          "kind": "code"
+        },
+        {
+          "text": " Nous utilisons le processeur et le flotteur32 afin que la comparaison ne concurrence pas la mémoire GPU utilisée par l'expérience de l'histoire."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les poids de cette dernière expérience ont déjà été formés. Les charger nous permet de tester notre implémentation à la taille libérée, tandis que "
+        },
+        {
+          "text": "story_model",
+          "kind": "code"
+        },
+        {
+          "text": " reste le modèle plus petit que nous avons formé de zéro."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "value": "RUN_PRETRAINED_CHECK = False\nif RUN_PRETRAINED_CHECK:\n    MODEL_REVISION = \"607a30d783dfa663caf39e06633721c8d4cfcd7e\"\n    reference = GPT2LMHeadModel.from_pretrained(\n        \"openai-community/gpt2\",\n        revision=MODEL_REVISION,\n        use_safetensors=True,\n        attn_implementation=\"eager\",\n        dtype=torch.float32,\n        token=False,\n    ).cpu().eval()\n    # the released size, with its dropout, which eval() switches off\n    full_config = GPTConfig(block_size=1024, n_layer=12, n_head=12, n_embd=768, dropout=0.1)\n    pretrained_copy = GPT(full_config).cpu().eval()\n    copy_reference_weights(pretrained_copy, reference)\n    assert sum(p.numel() for p in pretrained_copy.parameters()) == 124439808\n\n    for prompt in [\"Hello, I'm a language model,\", \"The cat sat on\", \"One day, a little girl\"]:\n        tokens = torch.tensor([encoder.encode_ordinary(prompt)], dtype=torch.long)\n        with torch.no_grad():\n            expected_logits = reference(tokens, use_cache=False).logits\n            actual_logits, _ = pretrained_copy(tokens)\n        error = (expected_logits - actual_logits).abs().max().item()\n        torch.testing.assert_close(actual_logits, expected_logits, atol=2e-4, rtol=1e-4)\n        print(f\"Maximum logit difference {error:.8f} | {prompt!r}\")\n\n    # the five most likely next tokens after \"The cat sat on\", from our copy\n    tokens = torch.tensor([encoder.encode_ordinary(\"The cat sat on\")], dtype=torch.long)\n    with torch.no_grad():\n        logits, _ = pretrained_copy(tokens)\n    probs = F.softmax(logits[0, -1], dim=-1)          # the last position predicts next\n    top = torch.topk(probs, 5)\n    for p, token_id in zip(top.values.tolist(), top.indices.tolist()):\n        print(f\"{encoder.decode([token_id])!r} {p:.3f}\")\n\n    completion = generate(pretrained_copy, tokens, 30, temperature=0, eos_id=encoder.eot_token)\n    print(encoder.decode(completion[0].tolist()))\n    del reference, pretrained_copy\nelse:\n    print(\"Pretrained comparison skipped. Set RUN_PRETRAINED_CHECK to True to run it.\")",
+      "language": "python"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les tolérances permettent de petites différences de points flottants entre les implémentations. Si les comparaisons ne permettent pas, les deux modèles conviennent des entrées testées dans ces tolérances. Ceci est plus évident que la correspondance des formes de paramètres, bien qu'il ne soit pas une preuve de chaque entrée ou exécution de formation possible."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les poids libérés nous ramènent aussi à l'invite avec laquelle nous avons commencé. Lorsque nous avons couru cette cellule, notre copie de GPT-2 a donné « la » probabilité d'environ 0,45 comme prochain jeton après « Le chat s'est assis », suivi de « a », « elle », « son » et « son » à 0,08 et 0,11 chacun. La dernière cellule imprime ces probabilités avant de générer une continuation, afin que nous puissions voir les scores qui mènent à l'étape de sélection des jetons."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Les trois expériences ont suivi le même chemin à différentes échelles. La tâche de quatre-symboles nous permet de vérifier une suite que nous connaissions à l'avance. L'expérience de l'histoire a utilisé des erreurs de prédiction pour mettre à jour un nouveau modèle. Et les poids libérés nous permettent de comparer notre implémentation avec un modèle GPT-2 existant."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Dans chaque cas, les ID de jeton sont devenus des ancrages, les blocs de transformateur ont mis à jour leurs vecteurs, et la projection finale a produit des scores de jeton suivant. La formation a changé les paramètres le long de ce chemin."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "C'est là que "
+        },
+        {
+          "text": "après la formation",
+          "kind": "link",
+          "href": "/en/llm-fundamentals/post-training/overview",
+          "lessonId": "llm-fundamentals/post-training/overview"
+        },
+        {
+          "text": " prend son essor. Le réglage de l'instruction ou la formation de préférence modifie les exemples ou l'objectif utilisés pour mettre à jour ce genre de modèle de prochain jeton."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "try-your-own-experiment",
+      "level": 1,
+      "title": "Essayez votre propre expérience"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Le modèle de l'histoire nous donne un point de départ pour nos propres expériences. Quelle est la taille de la version en gardant la même perte de validation? Ou un taux d'apprentissage différent peut-il l'aider à en apprendre davantage dans le même nombre de mises à jour?"
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Tout d'abord, enregistrez les résultats des paramètres actuels comme base de référence. Ensuite, choisissez un changement à étudier."
+        }
+      ]
+    },
+    {
+      "kind": "list",
+      "ordered": false,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Ajouter "
+              },
+              {
+                "text": "n_layer=2",
+                "kind": "code"
+              },
+              {
+                "text": " à l'appel qui crée "
+              },
+              {
+                "text": "story_config",
+                "kind": "code"
+              },
+              {
+                "text": ", réduisant le modèle de quatre blocs de convertisseurs à deux."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Essaie "
+              },
+              {
+                "text": "n_embd=64",
+                "kind": "code"
+              },
+              {
+                "text": " dans "
+              },
+              {
+                "text": "story_config",
+                "kind": "code"
+              },
+              {
+                "text": " au lieu de la largeur par défaut de 128."
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Changer l'optimiseur d'histoire "
+              },
+              {
+                "text": "lr",
+                "kind": "code"
+              },
+              {
+                "text": " de "
+              },
+              {
+                "text": "1e-3",
+                "kind": "code"
+              },
+              {
+                "text": " à "
+              },
+              {
+                "text": "3e-4",
+                "kind": "code"
+              },
+              {
+                "text": "."
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Ce sont des expériences possibles, pas des réglages qui sont garantis pour mieux fonctionner. "
+        },
+        {
+          "text": "n_layer",
+          "kind": "code"
+        },
+        {
+          "text": " est une façon simple d'ajouter ou de supprimer des blocs entiers. Utilisez le nombre de paramètres imprimé pour voir combien la taille du modèle change réellement. "
+        },
+        {
+          "text": "story_config",
+          "kind": "code"
+        },
+        {
+          "text": ", et garder "
+        },
+        {
+          "text": "n_embd",
+          "kind": "code"
+        },
+        {
+          "text": " divisible par "
+        },
+        {
+          "text": "n_head",
+          "kind": "code"
+        },
+        {
+          "text": " donc les têtes d'attention sont toujours en forme."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour chaque comparaison, rediriger la cellule qui crée "
+        },
+        {
+          "text": "story_model",
+          "kind": "code"
+        },
+        {
+          "text": ", puis les cellules suivantes par l'entraînement et le tracé de perte finale et l'échantillon généré. Cela crée un nouveau modèle et un optimisation. Redrunning seulement la cellule d'entraînement continuerait à mettre à jour le modèle précédent, donc il ne serait plus une comparaison depuis la même étape de départ."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Gardez l'ensemble de données, tokenizer, "
+        },
+        {
+          "text": "batch_size",
+          "kind": "code"
+        },
+        {
+          "text": ", "
+        },
+        {
+          "text": "block_size",
+          "kind": "code"
+        },
+        {
+          "text": ", mise à jour du nombre et des graines aléatoires les mêmes pour ces premières comparaisons. "
+        },
+        {
+          "text": "top_k",
+          "kind": "code"
+        },
+        {
+          "text": " Les résultats sont plus faciles à interpréter, même si un essai n'est que peu de preuves. Répétez une comparaison prometteuse avec une autre graine avant de tirer une conclusion solide."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Partagez ce que vous trouvez dans le "
+        },
+        {
+          "text": "Chaîne de discorde intuitive AI Academy",
+          "kind": "link",
+          "href": "https://discord.gg/mbjMcECCv"
+        },
+        {
+          "text": ". Inclure les changements que vous avez apportés, le nombre de paramètres, les mises à jour de formation, le matériel, le temps écoulé et la perte finale de validation pour la base et votre expérience, ainsi que les continuations générées. Expliquez ce que vous attendez et ce que vous avez observé. Un changement qui rend le modèle pire peut encore nous apprendre quelque chose sur la raison pour laquelle le design original fonctionne."
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "references",
+      "level": 1,
+      "title": "Références"
+    },
+    {
+      "kind": "list",
+      "ordered": true,
+      "start": 1,
+      "items": [
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et coll., Améliorer la compréhension linguistique par une préformation génératrice",
+                "kind": "link",
+                "href": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Radford et al., Les modèles linguistiques sont des apprenants multitâches non supervisés",
+                "kind": "link",
+                "href": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Appuyez sur et Wolf, en utilisant l'intégration de sortie pour améliorer les modèles de langage",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/1608.05859"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "OpenAI, mise en œuvre du modèle GPT-2",
+                "kind": "link",
+                "href": "https://github.com/openai/gpt-2/blob/master/src/model.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Hugging Face, implémentation GPT-2 utilisée pour la comparaison",
+                "kind": "link",
+                "href": "https://github.com/huggingface/transformers/blob/v5.17.0/src/transformers/models/gpt2/modeling_gpt2.py"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "Eldan et Li, TinyStories",
+                "kind": "link",
+                "href": "https://arxiv.org/abs/2305.07759"
+              }
+            ]
+          }
+        ],
+        [
+          {
+            "kind": "paragraph",
+            "parts": [
+              {
+                "text": "PyTorch, Modèles d'économie et de chargement",
+                "kind": "link",
+                "href": "https://docs.pytorch.org/tutorials/beginner/saving_loading_models.html"
+              }
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Pour une autre mise en œuvre, voir "
+        },
+        {
+          "text": "Vidéo GPT-2 d'Aredj Karpathy",
+          "kind": "link",
+          "href": "https://www.youtube.com/watch?v=l8pRSuU81PU"
+        },
+        {
+          "text": " et "
+        },
+        {
+          "text": "Les LLM de Sebastian Raschka de Scratch",
+          "kind": "link",
+          "href": "https://github.com/rasbt/LLMs-from-scratch"
+        },
+        {
+          "text": "."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Jeu facultatif"
+        }
+      ]
+    },
+    {
+      "kind": "heading",
+      "id": "ready-to-check-your-understanding",
+      "level": 2,
+      "title": "Prêt à vérifier votre compréhension?"
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez un court chapitre quiz et de revoir tous les concepts qui nécessitent un autre regard.7 questions. 3 min6 sections sont encore en cours de lecture."
+        }
+      ]
+    },
+    {
+      "kind": "paragraph",
+      "parts": [
+        {
+          "text": "Prenez le chapitre quiz ",
+          "kind": "link",
+          "href": "/en/quiz/llm-fundamentals/architecture",
+          "lessonId": "llm-fundamentals/architecture/chapter-quiz"
+        }
+      ]
+    }
+  ],
+  "sourceDigest": "2d48364c5e9e418a090d73822622cafbc66e4e2f95a0064d24a010e1f61e8097",
+  "translation": "machine"
+}

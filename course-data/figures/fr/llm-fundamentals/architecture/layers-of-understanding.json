@@ -1,0 +1,307 @@
+{
+  "sourceDigest": "3e45650061e39a55636894972e29f62d69a1ac44745d6ed1cd6176e178f64161",
+  "figures": [
+    {
+      "id": "layer_paths",
+      "captured": true,
+      "graphics": [
+        "0165fdbcbaa7fdbc005906cd8a8610ce4ccff41fe4ffc8f75941adaabb7384f0.svg"
+      ],
+      "lines": [
+        "Comment l'information passe par les couches",
+        "une route",
+        "ce qui peut atteindre une boîte",
+        "route jusqu'à",
+        "1",
+        "2",
+        "3",
+        "connexion directe",
+        "mat",
+        "in",
+        "couche 3",
+        "contient des informations qui ont commencé à",
+        "cat",
+        "l'itinéraire",
+        "autres sources autorisées",
+        "mat dans la couche 3 contient des informations qui ont commencé à chat"
+      ],
+      "controls": [
+        "one route",
+        "what can reach a box",
+        "1",
+        "2",
+        "3",
+        "direct connection",
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "residual_add",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "La mise à jour résiduelle pour sat",
+        "entrée pour la sat",
+        "0.3",
+        "-0.3",
+        "0.7",
+        "0.15",
+        "+",
+        "sa mise à jour",
+        "de retour par attention",
+        "0.094",
+        "0.132",
+        "0.068",
+        "-0.030",
+        "=",
+        "après l'ajout",
+        "0.394",
+        "-0.168",
+        "0.768",
+        "0.120",
+        "La mise à jour pour le sat à partir du chapitre attention. Attention lit l'entrée et renvoie une mise à jour, et la connexion résiduelle l'ajoute à nouveau."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "layernorm_steps",
+      "captured": true,
+      "graphics": [
+        "31c0b6241a9629d343a1c4807ebb25e60e0b3455e3447fbf58ca001fb7bcd9cb.svg"
+      ],
+      "lines": [
+        "Ce que la normalisation fait à un vecteur",
+        "Caractéristique 1",
+        "2.00",
+        "Caractéristique 2",
+        "0.50",
+        "Caractéristique 3",
+        "−1.00",
+        "Caractéristique 4",
+        "1.50",
+        "toutes les fonctionnalités",
+        "ajouter 1",
+        "sous-traction 1",
+        "double",
+        "moitié",
+        "réinitialiser",
+        "LayerNorm, comme dans le GPT-2",
+        "RMSnorm, comme dans la Llama",
+        "moyen d'entrée",
+        "0.750",
+        "écart type",
+        "1.146",
+        "moyenne de la production, variance",
+        "0.00, 1.00",
+        "Produit 1.09, −0,22, −1,53, 0,65."
+      ],
+      "controls": [
+        "add 1",
+        "subtract 1",
+        "double",
+        "halve",
+        "reset",
+        "LayerNorm, as in GPT-2",
+        "RMSNorm, as in Llama"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "boundary_line",
+      "captured": true,
+      "graphics": [
+        "48411dcfd54a7f027c3980be9ac4990521a4a4a367f5083aec07aa814a2283b3.svg"
+      ],
+      "lines": [
+        "Une limite droite",
+        "Deux groupes qu'une ligne droite sépare. La ligne est où une somme pondérée des deux coordonnées, plus un biais, franchit le seuil."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "boundary_ring",
+      "captured": true,
+      "graphics": [
+        "ea13e862b8fba46b5f0b97241fa93dd2aba0c710ca88618e297395ce152dd7c0.svg"
+      ],
+      "lines": [
+        "Une limite faite de morceaux droits",
+        "Aucune ligne droite ne sépare ces groupes. Cette limite a été apprise par une couche cachée de quatre neurones ReLU, et elle est faite de segments droits."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "relu_hinges",
+      "captured": true,
+      "graphics": [
+        "c63606e049633e421adefbe62dbb242ccdc55885fd7a3255c54b8745da430fc2.svg"
+      ],
+      "lines": [
+        "Construire une forme à partir des charnières",
+        "une charnière",
+        "une rampe qui se trouve en dehors de la zone de sécurité",
+        "une bosse",
+        "neurone 1",
+        "charnière",
+        "0.0",
+        "Poids",
+        "1.0",
+        "neurone 2",
+        "charnière",
+        "−1.5",
+        "Poids",
+        "0.0",
+        "neurone 3",
+        "charnière",
+        "1.5",
+        "Poids",
+        "0.0",
+        "1",
+        "- Bend, alors.",
+        "2",
+        "morceaux droits",
+        "neurone 1",
+        "neurone 2",
+        "neurone 3",
+        "Montant",
+        "2 morceaux droits."
+      ],
+      "controls": [
+        "one hinge",
+        "a ramp that levels off",
+        "a bump"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "gelu_curve",
+      "captured": true,
+      "graphics": [
+        "274483a41b2c848a553335faff9b9e8eb913493d28ee0eccc8a40c69747fec5f.svg"
+      ],
+      "lines": [
+        "ReLU et GELU côte à côte",
+        "entrée x",
+        "−2.00",
+        "courbe entière",
+        "près de zéro",
+        "Afficher Φ(x)",
+        "GELU",
+        "ReLU",
+        "Φ(x)",
+        "0.023",
+        "GÉLU, xΦ(x)",
+        "−0.0455",
+        "ReLU",
+        "0.000",
+        "Forme de tangh du GPT-2",
+        "−0.0454",
+        "x −2.00, GELU −0.046, ReLU 0,000."
+      ],
+      "controls": [
+        "whole curve",
+        "near zero",
+        "show Φ(x)"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "ffn_width",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Élargissement et rétrécissement du réseau de transmission",
+        "1. entrée",
+        "…",
+        "768 numéros",
+        "multiplier par W",
+        "1",
+        ", une matrice 768 × 3 072",
+        "2. élargir",
+        "…",
+        "3 072 numéros",
+        "appliquer GELU à chacun des 3 072 numéros",
+        "3. activer",
+        "…",
+        "3 072 numéros",
+        "multiplier par W",
+        "2",
+        ", une matrice de 3 072 × 768",
+        "4. étroite",
+        "…",
+        "768 numéros",
+        "Un jeton dans le réseau de flux du plus petit GPT-2. Son vecteur est multiplié par quatre, passé par GELU et réduit à 768."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "block_order",
+      "captured": true,
+      "graphics": [
+        "04bf7ffd0e0768089f2b7248cc993eaa97102402105485595fcaaf6365dc349a.svg"
+      ],
+      "lines": [
+        "Où va la normalisation",
+        "Après le départ",
+        "Pré-Norm",
+        "parallèle",
+        "U = X + Attention(LN₁(X)), Y = U + FFN(LN₂(U))",
+        "sur le sentier direct,",
+        "ajouter, ajouter",
+        "chemin direct",
+        "normalisation",
+        "normalisation sur le chemin direct",
+        "Pré-Norm. Sur le chemin direct, ajouter, ajouter."
+      ],
+      "controls": [
+        "Post-Norm",
+        "Pre-Norm",
+        "parallel",
+        "play"
+      ],
+      "language": "fr"
+    },
+    {
+      "id": "next_token_loss",
+      "captured": true,
+      "graphics": [],
+      "lines": [
+        "Probabilités de la prochaine ligne",
+        "L'artiste a peint un beau ...",
+        "peinture",
+        "0.35",
+        "portrait",
+        "0.20",
+        "paysage",
+        "0.15",
+        "photo",
+        "0.10",
+        "coucher du soleil",
+        "0.08",
+        "le jeton du texte continue en fait avec",
+        "Fleur",
+        "0.05",
+        "reste du vocabulaire",
+        "0.07",
+        "Probabilités de prochaine minute dans un vocabulaire simplifié. Le texte continue avec le coucher du soleil, donc la formation regarde sa probabilité, 0.08, pas le choix le plus élevé."
+      ],
+      "controls": [
+        "play"
+      ],
+      "language": "fr"
+    }
+  ]
+}

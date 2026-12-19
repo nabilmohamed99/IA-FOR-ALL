@@ -1,0 +1,142 @@
+{
+  "llm-fundamentals/architecture/introduction": {
+    "title": "Présentation",
+    "translation": "machine"
+  },
+  "llm-fundamentals/architecture/tokenization": {
+    "title": "Tokenisation",
+    "translation": "machine"
+  },
+  "llm-fundamentals/architecture/the-embedding-layer": {
+    "title": "La couche d'intégration",
+    "translation": "machine"
+  },
+  "llm-fundamentals/architecture/positional-encoding": {
+    "title": "Encodage positionnel",
+    "translation": "machine"
+  },
+  "llm-fundamentals/architecture/attention": {
+    "title": "Attention",
+    "translation": "reviewed"
+  },
+  "llm-fundamentals/architecture/layers-of-understanding": {
+    "title": "Couches de compréhension",
+    "translation": "machine"
+  },
+  "llm-fundamentals/architecture/gpt-2-from-scratch": {
+    "title": "GPT-2 de Scratch",
+    "translation": "machine"
+  },
+  "llm-fundamentals/architecture/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/overview": {
+    "title": "Aperçu général",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/training-objectives-and-architectural-details": {
+    "title": "Objectifs de la formation et détails architecturaux",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/scaling-laws-and-optimization": {
+    "title": "Élargissement des lois et optimisation",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/training-data-engineering": {
+    "title": "Formation Ingénierie des données",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/training-infrastructure-and-systems": {
+    "title": "Infrastructure et systèmes de formation",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/advanced-pretraining-objectives": {
+    "title": "Objectifs avancés de préformation",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/evaluation-during-pretraining": {
+    "title": "Évaluation pendant la préformation",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/case-study-llama-3": {
+    "title": "Étude de cas - LLaMA 3",
+    "translation": "machine"
+  },
+  "llm-fundamentals/pre-training/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "llm-fundamentals/post-training/overview": {
+    "title": "Aperçu général",
+    "translation": "machine"
+  },
+  "llm-fundamentals/post-training/supervised-fine-tuning": {
+    "title": "Fine-tuning supervisée",
+    "translation": "machine"
+  },
+  "llm-fundamentals/post-training/preference-optimization": {
+    "title": "Optimisation de la préférence",
+    "translation": "machine"
+  },
+  "llm-fundamentals/post-training/tools-and-safety-tuning": {
+    "title": "Outils et Tutoriel de sécurité",
+    "translation": "machine"
+  },
+  "llm-fundamentals/post-training/case-study-on-tulu-3": {
+    "title": "Étude de cas sur Tulu 3",
+    "translation": "machine"
+  },
+  "llm-fundamentals/post-training/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "advanced/distillation/distillation": {
+    "title": "Distillation",
+    "translation": "machine"
+  },
+  "advanced/distillation/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "advanced/linear-attention/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "advanced/lora/lora": {
+    "title": "LORA",
+    "translation": "machine"
+  },
+  "advanced/lora/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "advanced/mixture-of-experts/mixture-of-experts-moe": {
+    "title": "Mélange d'experts (MoE)",
+    "translation": "machine"
+  },
+  "advanced/mixture-of-experts/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "advanced/optimizers/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "advanced/reinforcement-learning/reinforcement-learning-fundamentals": {
+    "title": "Les principes fondamentaux",
+    "translation": "machine"
+  },
+  "advanced/reinforcement-learning/rlhf": {
+    "title": "RLHF",
+    "translation": "machine"
+  },
+  "advanced/reinforcement-learning/chapter-quiz": {
+    "title": "Chapitre",
+    "translation": "machine"
+  },
+  "vlm/foundations/introduction": {
+    "title": "Présentation",
+    "translation": "machine"
+  }
+}

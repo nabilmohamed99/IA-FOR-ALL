@@ -1,0 +1,3 @@
+# Archive translation digests and media filenames depend on exact file bytes.
+/course-data/** -text
+/public/course-media/** -text
