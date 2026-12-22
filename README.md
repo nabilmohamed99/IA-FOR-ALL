@@ -1,4 +1,4 @@
-# IA For All · Intuitive AI
+9# IA For All · Intuitive AI
 
 **Comprendre l’intelligence artificielle, une notion à la fois.**
 
@@ -39,13 +39,9 @@ Les scripts utilisent Webpack pour le développement et la compilation, après u
 
 ## Contenus pédagogiques
 
-Le parcours complet reprend les contenus pédagogiques disponibles d’[Intuitive AI Academy](https://www.intuitiveai.academy/), avec autorisation de publication. La plateforme associe le texte anglais, sa traduction française, les visualisations et les interactions reconstituées. Les références scientifiques et les exemples de code sont conservés.
+
 
 La page [État des contenus](http://127.0.0.1:3000/fr/diagnostic) expose l’inventaire public et les écarts. Le fichier `src/content/archive-audit.json` contient les compteurs et les états par capture. L’audit a recensé 1 144 fichiers, 3 cours, 10 chapitres, 26 leçons et 9 pages de quiz. Le menu d’origine annonce 28 leçons. Les captures de la leçon d’attention linéaire et de celle sur les optimiseurs sont absentes. L’inventaire source indique qu’il n’a pas été achevé.
-
-Les neuf captures de quiz contiennent neuf questions visibles sur 55 annoncées. L’import conserve le texte et les choix visibles. Les corrections d’origine et les questions suivantes sont indisponibles.
-
-L’extraction a compté 514 titres de section, 1 350 expressions LaTeX, 99 blocs de code et 160 emplacements de visualisation. Elle a récupéré les 100 occurrences d’images, soit 99 fichiers uniques. Les sept SVG animés de l’introduction aux modèles vision-langage conservent leurs animations et disposent de libellés français. La vidéo du chapitre MoE est accessible depuis sa miniature et son lien d’origine. Le diagnostic public décrit la couverture des captures source, qui sont en anglais.
 
 ## Parcours complet en local
 
